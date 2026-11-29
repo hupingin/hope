@@ -149,7 +149,7 @@ cmake --build build
 - 无文件参数 → 内置空白页；窗口模式顶部带可输入本地路径的地址栏
   （Enter 加载、Esc 还原并失焦、Backspace/Delete 删字符或选区、方向键/Home/End 移动、
   Shift+移动扩展选区、Ctrl+A/C/X/V 全选/复制/剪切/粘贴、Ctrl+Backspace/Delete 删一个词）。
-- 交互：滚轮滚动、F5 重新加载、Esc 退出。
+- 交互：滚轮滚动、F5 重新加载、Esc 退出；把本地 `.html`/`.htm` 文件拖到窗口即自动打开（页面已消费 `drop` 事件或拖入非 HTML 文件时不导航）。
 - 回归自检：`./docs/run_tests.sh`（脚本位于 `docs/`，内部自行 `cd` 到项目根；逐字节像素基线
   `build/baseline/*.bmp` + `js-modern.html`/`js-builtins.html`/`dom-mutation.html`/`html-parse.html` 断言 +
   headless 模块校验 + C 随机单测与覆盖率审计；`--rebase` 刷新基线）。

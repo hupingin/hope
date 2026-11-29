@@ -1260,6 +1260,12 @@ cmake --build build
   `setData` 的值存在 `_data_<format>` 属性，`files` / `types` 为普通数组属性。
   页面内拖拽用 6px 平方阈值启动，`dragover` 的 `preventDefault()` 置 `drag_allowed`
   决定是否 `drop`；本地文件经 `WM_DROPFILES` → `DragQueryFileW` → UTF-8 路径写入 `files`。
+- **文件拖入自动打开**：`hpe_engine_drop_files()` 派发完 `dragover`/`drop`/`dragend` 后，
+  若页面没有消费 `drop`（无监听器触发）且首个拖入路径以 `.html` / `.htm` 结尾
+  （大小写不敏感），则像真实浏览器的默认行为一样调 `hpe_engine_load_file()` 自动导航
+  （地址栏文本与导航历史随加载流程一并更新，`main.c` 依返回值触发重绘）。
+  `drop_open_local_file()` 用静态 `busy` 护栏防止无头钩子在加载管线内递归导航；
+  非 HTML 文件或页面接住了拖放时保持原行为不变。
 - **测试钩子**：`HOPE_TEST_POINTER` / `HOPE_TEST_CONTEXTMENU` / `HOPE_TEST_WHEEL_EX` /
   `HOPE_TEST_BODY_IME` / `HOPE_TEST_DRAG` / `HOPE_TEST_DROP_FILES` 位于引擎级
   `run_test_hooks()`，保证在 `HOPE_TEST_WAIT` 排空定时器之前派发，脚本断言才能看到结果。

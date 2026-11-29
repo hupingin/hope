@@ -2373,17 +2373,74 @@ int hpe_engine_drag_event(HpeEngine *engine, int x, int y, int kind)
     return fired;
 }
 
+/**
+ * @brief 判断路径后缀是否匹配（大小写不敏感） / Whether the path suffix matches (case-insensitive)
+ *
+ * @param[in] path   待检查的文件路径 / The file path to check
+ * @param[in] suffix 小写后缀（含点），如 ".html" / Lower-case suffix including the dot, e.g. ".html"
+ *
+ * @return 匹配返回 1，否则 0 / 1 when matching, otherwise 0
+ */
+static int drop_suffix_is(const char *path, const char *suffix)
+{
+    size_t n = strlen(path), m = strlen(suffix), i;
+    if (n < m)
+        return 0;
+    for (i = 0; i < m; i++) {
+        char a = path[n - m + i];
+        if (a >= 'A' && a <= 'Z')
+            a = (char)(a - 'A' + 'a');
+        if (a != suffix[i])
+            return 0;
+    }
+    return 1;
+}
+
+/**
+ * @brief 页面未消费拖放时，自动打开拖入的第一个本地 HTML 文件 / Auto-open the first dropped local HTML file when the page did not consume the drop
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     paths  拖入的文件路径列表 / The dropped file paths
+ * @param[in]     count  路径个数 / Number of paths
+ *
+ * @return 已导航打开返回 1，否则 0 / 1 when the navigation happened, otherwise 0
+ *
+ * @note 只有 `.html` / `.htm`（大小写不敏感）才自动打开；`busy` 护栏防止无头测试钩子
+ *       在加载管线内再次触发拖放导致的递归加载 / Only `.html` / `.htm` (case-insensitive) auto-opens; the
+ *       `busy` guard stops recursive loads when the headless test hook fires a drop inside the load pipeline
+ */
+static int drop_open_local_file(HpeEngine *engine, const char **paths, int count)
+{
+    static int busy;
+    int opened;
+    if (busy || count <= 0 || !paths || !paths[0])
+        return 0;
+    if (!drop_suffix_is(paths[0], ".html") && !drop_suffix_is(paths[0], ".htm"))
+        return 0;
+    busy = 1;
+    opened = hpe_engine_load_file(engine, paths[0]);
+    busy = 0;
+    return opened;
+}
+
 int hpe_engine_drop_files(HpeEngine *engine, int x, int y, const char **paths, int count)
 {
     int i, fired = 0;
-    if (!engine || !engine->js)
+    if (!engine)
         return 0;
-    hpe_js_dom_drag_data_clear(engine->js);
-    for (i = 0; i < count; i++)
-        hpe_js_dom_drag_data_add_file(engine->js, paths[i]);
-    hpe_engine_drag_event(engine, x, y, 1); /* dragover: page may preventDefault */
-    fired = hpe_engine_drag_event(engine, x, y, 2); /* drop */
-    hpe_engine_drag_event(engine, x, y, 3); /* dragend */
+    if (engine->js) {
+        hpe_js_dom_drag_data_clear(engine->js);
+        for (i = 0; i < count; i++)
+            hpe_js_dom_drag_data_add_file(engine->js, paths[i]);
+        hpe_engine_drag_event(engine, x, y, 1); /* dragover: page may preventDefault */
+        fired = hpe_engine_drag_event(engine, x, y, 2); /* drop */
+        hpe_engine_drag_event(engine, x, y, 3); /* dragend */
+    }
+    /* the page did not consume the drop: a local .html/.htm acts like the
+     * browser default action — navigate to it (chrome address + history are
+     * updated inside hpe_engine_load_file) */
+    if (!fired && drop_open_local_file(engine, paths, count))
+        fired = 1;
     return fired;
 }
 
