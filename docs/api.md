@@ -1,6 +1,6 @@
 # Hope UI 引擎 API 参考文档
 
-本文档由 `tools/gen_api_docs.py` 从 `src/` 下的头文件自动抽取生成，共覆盖 29 个头文件、436 个函数、123 个类型定义。内容以各声明上方的 Doxygen 注释（`@brief`/`@details`/`@param`/`@return`/`@retval`/`@note`/`@see`）为准，仅保留中文部分。重复运行脚本会整体覆盖本文件。
+本文档由 `tools/gen_api_docs.py` 从 `src/` 下的头文件自动抽取生成，共覆盖 31 个头文件、444 个函数、123 个类型定义。内容以各声明上方的 Doxygen 注释（`@brief`/`@details`/`@param`/`@return`/`@retval`/`@note`/`@see`）为准，仅保留中文部分。重复运行脚本会整体覆盖本文件。
 
 > 标注「内部」的章节属于引擎内部实现接口（`*_internal.h`），不作为对外 API 使用。
 
@@ -11,7 +11,7 @@
 - [src/css（CSS 解析与样式）](#srccsscss-解析与样式) —— 27 个函数 / 51 个类型
 - [src/dom（DOM 树）](#srcdomdom-树) —— 21 个函数 / 4 个类型
 - [src/html（HTML 解析）](#srchtmlhtml-解析) —— 3 个函数 / 1 个类型
-- [src/js（JavaScript 引擎）](#srcjsjavascript-引擎) —— 162 个函数 / 30 个类型
+- [src/js（JavaScript 引擎）](#srcjsjavascript-引擎) —— 170 个函数 / 30 个类型
 - [src/layout（布局）](#srclayout布局) —— 5 个函数 / 7 个类型
 - [src/paint（绘制）](#srcpaint绘制) —— 12 个函数 / 2 个类型
 - [src/platform（平台层）](#srcplatform平台层) —— 34 个函数 / 7 个类型
@@ -2778,7 +2778,7 @@ typedef struct HpeJsModuleLoader {
 
 ### hpe_js_dom.h
 
-7 个函数，1 个类型。
+9 个函数，1 个类型。
 
 **函数**
 
@@ -2907,6 +2907,49 @@ int hpe_js_dom_dispatch_self(HpeJs *js, HpeDomNode *target, const char *type, co
 **返回**：有处理函数被调用返回 1
 
 **注意**：`mouseenter` / `mouseleave` 不冒泡，用它派发；`relatedTarget` 照常写入
+
+#### `hpe_js_dom_node_rect`
+
+```c
+int hpe_js_dom_node_rect(HpeJs *js, HpeDomNode *node, float *x, float *y, float *w, float *h);
+```
+
+读取元素的视口矩形
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+| `node` | in | 目标元素 |
+| `x` | out | 左边界 |
+| `y` | out | 上边界 |
+| `w` | out | 宽度 |
+| `h` | out | 高度 |
+
+**返回**：元素已有盒时返回 1
+
+**注意**：读取前强制布局，与 `getBoundingClientRect` 一致
+
+**参见**：`hpe_js_dom_viewport`
+
+#### `hpe_js_dom_viewport`
+
+```c
+void hpe_js_dom_viewport(HpeJs *js, float *w, float *h);
+```
+
+读取视口尺寸
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+| `w` | out | 视口宽度 |
+| `h` | out | 视口高度 |
+
+**参见**：`hpe_js_dom_node_rect`
 
 #### `hpe_js_dom_active_element`
 
@@ -5697,6 +5740,68 @@ typedef struct HpeJsMutationState {
 } HpeJsMutationState;
 ```
 
+### hpe_js_observer.h
+
+3 个函数，0 个类型。
+
+**函数**
+
+#### `hpe_js_observer_install`
+
+```c
+void hpe_js_observer_install(HpeJs *js);
+```
+
+注册 `ResizeObserver` 与 `IntersectionObserver` 构造函数
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+
+**注意**：由 `hpe_js_dom_install` 调用；状态挂在解释器上，随 JS 上下文销毁
+
+**参见**：`hpe_js_observers_reset`
+
+#### `hpe_js_observers_pump`
+
+```c
+void hpe_js_observers_pump(HpeJs *js);
+```
+
+检查所有观察者的目标几何并投递变化回调
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+
+**注意**：由引擎在 tick 与渲染前调用；仅在尺寸/相交状态变化时回调，重入时直接返回
+
+**参见**：`hpe_js_observer_install`
+
+#### `hpe_js_observers_reset`
+
+```c
+void hpe_js_observers_reset(HpeJs *js);
+```
+
+摘除某 JS 上下文的全部观察者
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | 即将销毁的 JS 上下文 |
+
+**注意**：必须在 `hpe_js_destroy` 之前调用，避免帧泵碰到已释放的 arena
+
+**类型**
+
+无。
+
 ### hpe_js_selection.h
 
 0 个函数，0 个类型。
@@ -5704,6 +5809,80 @@ typedef struct HpeJsMutationState {
 **函数**
 
 无。
+
+**类型**
+
+无。
+
+### hpe_js_traversal.h
+
+3 个函数，0 个类型。
+
+**函数**
+
+#### `hpe_js_create_node_iterator`
+
+```c
+JsValue hpe_js_create_node_iterator(HpeJs *js, HpeDomNode *doc, JsValue *args, int argc);
+```
+
+实现 `document.createNodeIterator`
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+| `doc` | in,out | 文档根节点（无 root 实参时作默认根） |
+| `args` | in | 实参：root |
+| `argc` | in | 实参个数 |
+
+**返回**：新建的 NodeIterator 对象
+
+**注意**：遍历状态存于普通 JS 对象属性，随 JS GC 生命周期管理，C 侧无独立分配
+
+**参见**：`hpe_js_create_tree_walker`
+
+#### `hpe_js_create_tree_walker`
+
+```c
+JsValue hpe_js_create_tree_walker(HpeJs *js, HpeDomNode *doc, JsValue *args, int argc);
+```
+
+实现 `document.createTreeWalker`
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+| `doc` | in,out | 文档根节点（无 root 实参时作默认根） |
+| `args` | in | 实参：root |
+| `argc` | in | 实参个数 |
+
+**返回**：新建的 TreeWalker 对象
+
+**注意**：与 NodeIterator 共用遍历核心，仅暴露的导航方法不同
+
+**参见**：`hpe_js_create_node_iterator`
+
+#### `hpe_js_node_filter_object`
+
+```c
+JsValue hpe_js_node_filter_object(HpeJs *js);
+```
+
+构造 `NodeFilter` 常量对象
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+
+**返回**：含 FILTER_* 与 SHOW_* 常量的普通对象
+
+**注意**：由 `install_window_builtins` 同时挂到 `window` 与全局对象
 
 **类型**
 

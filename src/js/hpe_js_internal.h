@@ -1044,6 +1044,7 @@ struct HpeJs {
     int strict;              /* global "use strict" */
     int array_methods_done;  /* Array.prototype methods installed once */
     void *mutation_state;    /* HpeJsMutationState (see hpe_js_mutation.h) */
+    void *observer_state;    /* ObsState (see hpe_js_observer.c), arena-owned */
     /* conservative GC state */
     void *gc_free;           /* free-chunk list (payload of a freed chunk holds next) / 空闲块链表 */
     size_t gc_total;         /* bytes allocated in the arena / arena 已分配字节数 */

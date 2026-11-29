@@ -1,6 +1,8 @@
 /* Hope UI Engine - javascript DOM bridge implementation */
 #include "js/hpe_js_dom.h"
 #include "js/hpe_js_canvas.h"
+#include "js/hpe_js_traversal.h"
+#include "js/hpe_js_observer.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -110,6 +112,10 @@ static float (*g_scroll_getter)(void *ud, HpeDomNode *node, int axis);
 static void *g_scroll_getter_ud;
 static void (*g_write_hook)(void *ud, const char *text);
 static void *g_write_hook_ud;
+/* the element currently in fullscreen (mirrors the engine's top layer) */
+static HpeDomNode *g_fullscreen_element = NULL;
+static void (*g_fullscreen_hook)(void *ud, HpeDomNode *node, int kind);
+static void *g_fullscreen_hook_ud;
 
 /**
  * @brief 请求引擎立即排版 / Ask the engine to lay out right now
@@ -705,6 +711,73 @@ static JsValue dm_create_text_node(HpeJs *js, HpeDomNode *node, JsValue *args, i
 }
 
 /**
+ * @brief 拼接 `document.write` / `writeln` 的实参并交给引擎 / Join the arguments of `document.write` / `writeln` and hand the text to the engine
+ *
+ * @param[in,out] js      JS 运行时上下文 / JS runtime context
+ * @param[in]     args    实参数组 / Actual arguments
+ * @param[in]     argc    实参个数 / Argument count
+ * @param[in]     newline 1 表示 `writeln`（末尾补换行）/ 1 for `writeln`, which appends a newline
+ *
+ * @note 引擎侧把文本当作 HTML 片段解析后插到当前脚本节点之前 / The engine parses the text as an HTML fragment and inserts it before the current script node
+ *
+ * @see dm_document_write dm_document_writeln hpe_js_dom_set_write_hook
+ */
+static void write_args(HpeJs *js, JsValue *args, int argc, int newline)
+{
+    SB sb;
+    int i;
+    if (!g_write_hook)
+        return;
+    sb_init(&sb);
+    for (i = 0; i < argc; i++) {
+        const char *s = js_to_string(js, args[i]);
+        sb_add(&sb, s, strlen(s));
+    }
+    if (newline)
+        sb_add(&sb, "\n", 1);
+    g_write_hook(g_write_hook_ud, sb.s);
+    sb_free(&sb);
+}
+
+/**
+ * @brief `document.write` 的实现 / Implementation of `document.write`
+ *
+ * @param[in,out] js   JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 文档节点（未使用）/ Document node (unused)
+ * @param[in]     args 实参数组 / Actual arguments
+ * @param[in]     argc 实参个数 / Argument count
+ *
+ * @return 总是返回 `undefined` / Always returns `undefined`
+ *
+ * @see write_args
+ */
+static JsValue dm_document_write(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HPE_UNUSED(node);
+    write_args(js, args, argc, 0);
+    return js_undef();
+}
+
+/**
+ * @brief `document.writeln` 的实现 / Implementation of `document.writeln`
+ *
+ * @param[in,out] js   JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 文档节点（未使用）/ Document node (unused)
+ * @param[in]     args 实参数组 / Actual arguments
+ * @param[in]     argc 实参个数 / Argument count
+ *
+ * @return 总是返回 `undefined` / Always returns `undefined`
+ *
+ * @see write_args
+ */
+static JsValue dm_document_writeln(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HPE_UNUSED(node);
+    write_args(js, args, argc, 1);
+    return js_undef();
+}
+
+/**
  * @brief `removeChild` 的实现 / Implementation of `removeChild`
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
@@ -1091,6 +1164,106 @@ static JsValue dm_get_bounding_client_rect(HpeJs *js, HpeDomNode *node, JsValue 
 }
 
 /**
+ * @brief 读取元素的视口矩形 / Read an element's viewport-space rectangle
+ *
+ * @param[in,out] js   JS 运行时上下文（未使用）/ JS runtime context (unused)
+ * @param[in]     node 目标元素 / Target element
+ * @param[out]    x    左边界 / Left edge
+ * @param[out]    y    上边界 / Top edge
+ * @param[out]    w    宽度 / Width
+ * @param[out]    h    高度 / Height
+ *
+ * @return 元素已有盒时返回 1 / 1 when the element has a layout box
+ *
+ * @note 观察者在每帧读取它；读取前强制布局 / Observers read it once per frame; layout is forced first
+ *
+ * @see hpe_js_dom_viewport dm_get_bounding_client_rect
+ */
+int hpe_js_dom_node_rect(HpeJs *js, HpeDomNode *node, float *x, float *y, float *w, float *h)
+{
+    HpeBox *box;
+    float sx = 0.0f, sy = 0.0f, vw = 0.0f, vh = 0.0f;
+    HPE_UNUSED(js);
+    *x = *y = *w = *h = 0.0f;
+    if (!node)
+        return 0;
+    ensure_layout();
+    box = (HpeBox *)node->box;
+    if (!box)
+        return 0;
+    read_viewport(&vw, &vh, &sx, &sy);
+    *x = box->border_box.x - sx;
+    *y = box->border_box.y - sy;
+    *w = box->border_box.w;
+    *h = box->border_box.h;
+    return 1;
+}
+
+/**
+ * @brief 读取视口尺寸 / Read the viewport size
+ *
+ * @param[in,out] js JS 运行时上下文（未使用）/ JS runtime context (unused)
+ * @param[out]    w  视口宽度 / Viewport width
+ * @param[out]    h  视口高度 / Viewport height
+ *
+ * @see hpe_js_dom_node_rect
+ */
+void hpe_js_dom_viewport(HpeJs *js, float *w, float *h)
+{
+    float sx = 0.0f, sy = 0.0f;
+    HPE_UNUSED(js);
+    read_viewport(w, h, &sx, &sy);
+}
+
+/**
+ * @brief `element.requestFullscreen()` 的实现 / Implementation of `element.requestFullscreen()`
+ *
+ * @param[in,out] js   JS 运行时上下文（未使用）/ JS runtime context (unused)
+ * @param[in,out] node 请求全屏的元素 / Element requesting fullscreen
+ * @param[in]     args 实参数组（未使用）/ Actual arguments (unused)
+ * @param[in]     argc 实参个数（未使用）/ Argument count (unused)
+ *
+ * @return 总是返回 `undefined`（规范为 Promise）/ Always returns `undefined` (the spec returns a Promise)
+ *
+ * @note 切换目标时先让引擎恢复旧元素的样式 / When switching targets the engine first restores the previous element's style
+ */
+static JsValue dm_request_fullscreen(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HPE_UNUSED(js);
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    if (g_fullscreen_element && g_fullscreen_element != node && g_fullscreen_hook)
+        g_fullscreen_hook(g_fullscreen_hook_ud, g_fullscreen_element, 1);
+    g_fullscreen_element = node;
+    if (g_fullscreen_hook)
+        g_fullscreen_hook(g_fullscreen_hook_ud, node, 0);
+    return js_undef();
+}
+
+/**
+ * @brief `document.exitFullscreen()` 的实现 / Implementation of `document.exitFullscreen()`
+ *
+ * @param[in,out] js   JS 运行时上下文（未使用）/ JS runtime context (unused)
+ * @param[in,out] node 文档节点（未使用）/ Document node (unused)
+ * @param[in]     args 实参数组（未使用）/ Actual arguments (unused)
+ * @param[in]     argc 实参个数（未使用）/ Argument count (unused)
+ *
+ * @return 总是返回 `undefined`（规范为 Promise）/ Always returns `undefined` (the spec returns a Promise)
+ */
+static JsValue dm_exit_fullscreen(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HpeDomNode *prev = g_fullscreen_element;
+    HPE_UNUSED(js);
+    HPE_UNUSED(node);
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    g_fullscreen_element = NULL;
+    if (prev && g_fullscreen_hook)
+        g_fullscreen_hook(g_fullscreen_hook_ud, prev, 1);
+    return js_undef();
+}
+
+/**
  * @brief 从一个普通对象里读字段 / Read a field off a plain object
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
@@ -1464,6 +1637,12 @@ static const struct {
     { "close",                  dm_dialog_close },
     { "getContext",             hpe_js_canvas_get_context },
     { "scrollIntoView",         dm_scroll_into_view },
+    { "write",                  dm_document_write },
+    { "writeln",                dm_document_writeln },
+    { "createNodeIterator",     hpe_js_create_node_iterator },
+    { "createTreeWalker",       hpe_js_create_tree_walker },
+    { "requestFullscreen",      dm_request_fullscreen },
+    { "exitFullscreen",         dm_exit_fullscreen },
     { NULL, NULL }
 };
 
@@ -1542,7 +1721,10 @@ static int method_is(const char *prop)
            !strcmp(prop, "submit") || !strcmp(prop, "reset") ||
            !strcmp(prop, "checkValidity") || !strcmp(prop, "show") ||
            !strcmp(prop, "showModal") || !strcmp(prop, "close") ||
-           !strcmp(prop, "getContext") || !strcmp(prop, "scrollIntoView");
+           !strcmp(prop, "getContext") || !strcmp(prop, "scrollIntoView") ||
+           !strcmp(prop, "write") || !strcmp(prop, "writeln") ||
+           !strcmp(prop, "createNodeIterator") || !strcmp(prop, "createTreeWalker") ||
+           !strcmp(prop, "requestFullscreen") || !strcmp(prop, "exitFullscreen");
 }
 
 /* ---------------- events ---------------- */
@@ -3545,6 +3727,14 @@ static int document_vt_get(HpeJs *js, void *target, const char *prop, JsValue *o
         *out = g_active_element ? node_value(js, g_active_element) : js_null();
         return 1;
     }
+    if (!strcmp(prop, "fullscreenElement")) {
+        *out = g_fullscreen_element ? node_value(js, g_fullscreen_element) : js_null();
+        return 1;
+    }
+    if (!strcmp(prop, "fullscreenEnabled")) {
+        *out = js_bool(1);
+        return 1;
+    }
     if (!strcmp(prop, "forms")) {
         JsObj *arr = js_array_new(js);
         int count = 0;
@@ -4434,6 +4624,23 @@ static void install_window_globals(HpeJs *js, JsObj *win)
 }
 
 /**
+ * @brief 安装 `NodeFilter` 常量对象 / Install the `NodeFilter` constants object
+ *
+ * @param[in,out] js  JS 运行时上下文 / JS runtime context
+ * @param[in,out] win `window` 宿主对象 / The `window` host object
+ *
+ * @note 常量对象同时挂到 `window` 与全局对象，裸标识符与 `window.NodeFilter` 都可用 / The constants object is attached to both `window` and the global object, so bare identifiers and `window.NodeFilter` both work
+ *
+ * @see hpe_js_node_filter_object
+ */
+static void install_node_filter(HpeJs *js, JsObj *win)
+{
+    JsValue nf = hpe_js_node_filter_object(js);
+    set_prop(js, win, "NodeFilter", nf);
+    js_obj_set(js, js->global_obj, "NodeFilter", nf);
+}
+
+/**
  * @brief 注册 location/navigator/window 等浏览器全局对象 / Register browser globals such as `location`, `navigator` and `window`
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
@@ -4490,6 +4697,7 @@ static void install_window_builtins(HpeJs *js, HpeDomNode *document)
     js_obj_set(js, js->global_obj, "self", js_objval(win));
     /* `new Event(type)` is how a page builds an object for `dispatchEvent` */
     js_obj_set(js, js->global_obj, "Event", js_objval(js_native_new(js, native_event_ctor, NULL)));
+    install_node_filter(js, win);
     install_window_globals(js, win);
 }
 
@@ -4514,6 +4722,7 @@ void hpe_js_dom_install(HpeJs *js, HpeDomNode *document)
     hpe_js_mutation_install(js);
     hpe_js_mutation_install_ctor(js);
     hpe_js_sel_install(js);
+    hpe_js_observer_install(js);
 }
 
 /**
@@ -4561,6 +4770,20 @@ void hpe_js_dom_set_write_hook(void (*fn)(void *ud, const char *text), void *ud)
 {
     g_write_hook = fn;
     g_write_hook_ud = ud;
+}
+
+/**
+ * @brief 注册 Fullscreen 状态回调 / Register the Fullscreen state callback
+ *
+ * @param[in]     fn 回调；kind 0 = 进入全屏、1 = 退出全屏 / Callback; kind 0 = enter, 1 = exit
+ * @param[in,out] ud 用户数据 / User data
+ *
+ * @see dm_request_fullscreen dm_exit_fullscreen
+ */
+void hpe_js_dom_set_fullscreen_hook(void (*fn)(void *ud, HpeDomNode *node, int kind), void *ud)
+{
+    g_fullscreen_hook = fn;
+    g_fullscreen_hook_ud = ud;
 }
 
 /**

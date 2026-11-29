@@ -61,6 +61,22 @@
 25. ✅ `<canvas>` 2D context（v0.27）：`src/canvas/hpe_canvas.{c,h}` 离屏 32bpp 表面注册表 +
     `src/js/hpe_js_canvas.{c,h}` JS 桥；getContext('2d') + 矩形/路径/变换/样式/getImageData·putImageData；
     `examples/canvas.html` 16 断言 + 像素级绘制验证。
+26. ✅ 滚动 API 与导航类事件（v0.28）：JS 侧新增 scroll hook / getter（另预留 write hook），
+    `window.scrollTo` / `scrollBy`、`scrollX` / `scrollY` / `pageXOffset` / `pageYOffset` 访问器、
+    `element.scrollTop` / `scrollLeft` 读写与 `scrollIntoView()`；引擎侧 `hope_scroll_hook`
+    统一处理 5 类滚动并派发文档级 `scroll` 事件，`hope_scroll_getter` 读页面/容器偏移。
+    `window.addEventListener` 挂到 document 监听链，`DOMContentLoaded`（文档脚本执行后）、
+    `beforeunload`（加载新文档前）、`hashchange`（`location.hash` 访问器）、
+    `popstate`（`history.pushState` + `back`）按序派发；`examples/scroll-nav.html` 13 断言 + 像素基线。
+    `document.write` / `writeln` 经 write hook 把 HTML 片段插到当前脚本节点之前（引擎先建 DOM
+    再跑脚本，无真正解析器重入，内含 `<script>` 不二次执行）；`src/js/hpe_js_traversal.{c,h}`
+    提供 createNodeIterator / createTreeWalker / NodeFilter 常量，遍历状态全存 JS 对象属性
+    由 GC 管理；`examples/dom-traversal.html` 35 断言 + 像素基线。
+    `src/js/hpe_js_observer.{c,h}` 新增 ResizeObserver / IntersectionObserver：状态挂在
+    解释器 arena，引擎在 tick 与 render 前调用 `hpe_js_observers_pump()`，仅在尺寸变化或
+    跨越 threshold 时投递回调；几何经新导出的 `hpe_js_dom_node_rect()` / `hpe_js_dom_viewport()`。
+    Fullscreen 用 `hope_fullscreen_hook()` 注入内联 fixed 覆盖样式（退出还原）并派发
+    `fullscreenchange`；`examples/observer-fullscreen.html` 20 断言 + 像素基线。
 
 > 注：早期规划中的「float / flex 属绘制补全」已在 v0.4 / v0.6 提前落地，本列表据实回填。
 
@@ -1170,7 +1186,8 @@ cmake --build build
 > 外壳（插入符闪烁、I 形光标、前进/后退/刷新、**多标签页**、**IME 组合输入**）、
 > **竖排文本**（`writing-mode: vertical-rl/lr`）、**动画插值时钟**（v0.22）、
 > **表单控件与表单事件**（v0.23）、**CSS 自定义属性**（v0.24）、**Selection / Range API**（v0.25）、
-> **`<details>` / `<summary>` 与 `<dialog>`**（v0.26）、**`<canvas>` 2D context**（v0.27）。
+> **`<details>` / `<summary>` 与 `<dialog>`**（v0.26）、**`<canvas>` 2D context**（v0.27）、
+> **滚动 API 与导航类事件**、**DOM 遍历与 `document.write`**、**Observer 与 Fullscreen**（v0.28）。
 > 以下为**当前**仍存在的缺口：
 
 0. **HTML 解析**：仍不是完整 HTML5 状态机——未实现 `<frameset>`、`<form>` 的隐式闭合细节、
@@ -1198,6 +1215,15 @@ cmake --build build
    静态位置绘制遮罩）、`returnValue` / `close()` 参数。
 10. **`<canvas>` 2D**（v0.27 已覆盖主体，剩余）：文本绘制（fillText/strokeText/measureText）、
     drawImage、渐变与图案样式、lineCap/lineJoin/setLineDash、非零环绕填充、3D context、toDataURL。
+11. **滚动 / 导航**（v0.28 已覆盖主体，剩余）：平滑滚动与 `scrollIntoView` 对齐选项、
+    `scrollWidth` / `clientHeight` 等尺寸属性、嵌套滚动容器链、真实历史栈与
+    `popstate.state`、资源加载 `error`、`beforeunload` 阻止卸载语义。
+12. **DOM 遍历 / `document.write`**（v0.28 已覆盖主体，剩余）：真正的解析器重入与跨
+    write 的未闭合标签、写入片段内 `<script>` 的执行、`document.open()` / `close()`、
+    `SHOW_COMMENT` 与 `NodeFilter.acceptNode` 静态方法。
+13. **Observer / Fullscreen**（v0.28 已覆盖主体，剩余）：IntersectionObserver 的自定义
+    root / rootMargin / 数组 threshold、异步微任务投递（当前为帧泵内同步回调）、
+    Fullscreen 的 Promise 返回值 / `fullscreenerror` / 真正的 top layer 绘制 / Esc 退出。
 
 ---
 

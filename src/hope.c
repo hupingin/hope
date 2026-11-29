@@ -18,6 +18,7 @@
 #include "js/hpe_js.h"
 #include "js/hpe_js_dom.h"
 #include "js/hpe_js_selection.h"
+#include "js/hpe_js_observer.h"
 #include "layout/hpe_layout.h"
 #include "paint/hpe_paint.h"
 #include "paint/hpe_paint_form.h"
@@ -31,6 +32,8 @@ static void hope_dialog_hook(void *ud, HpeDomNode *dialog, int kind);
 static void hope_scroll_hook(void *ud, HpeDomNode *node, int kind, float x, float y);
 static float hope_scroll_getter(void *ud, HpeDomNode *node, int axis);
 static void hope_canvas_invalidate(void);
+static void hope_write_hook(void *ud, const char *text);
+static void hope_fullscreen_hook(void *ud, HpeDomNode *node, int kind);
 static void hope_sel_get(void *ud, HpeDomNode **anchor, int *anchor_off, HpeDomNode **focus,
                          int *focus_off);
 static void hope_sel_set(void *ud, HpeDomNode *anchor, int anchor_off, HpeDomNode *focus,
@@ -40,6 +43,10 @@ static void type_into_by_id(HpeEngine *engine, const char *spec);
 static void form_snap_by_id(HpeEngine *engine, const char *id);
 /* the engine instance canvas invalidation marks dirty (single-instance API) */
 static HpeEngine *g_canvas_engine = NULL;
+/* script node currently running; document.write inserts just before it */
+static HpeDomNode *g_cur_script = NULL;
+/* original inline style of the fullscreen element, restored on exit */
+static char *g_fs_style_backup = NULL;
 
 #define HPE_MAX_SCRIPTS 64
 
@@ -903,6 +910,84 @@ static void run_one_script(HpeEngine *engine, HpeDomNode *node, const char *dir)
 }
 
 /**
+ * @brief 把 `document.write` 文本解析成 HTML 片段并插到当前脚本节点之前 / Parse `document.write` text as an HTML fragment and insert it before the running script node
+ *
+ * @param[in,out] ud   引擎实例 / Engine instance
+ * @param[in]     text 脚本写入的 HTML 文本 / HTML text written by the script
+ *
+ * @note 引擎先完整建 DOM 再跑脚本，做不到真正的解析器重入；写入内容在当前脚本位置展开，内含的 `<script>` 不会二次执行。`hpe_dom_insert_before` 不发变更通知，故这里显式抬升重排级别 / The engine builds the whole DOM before running scripts, so true parser re-entry is impossible: written content expands at the running script's position and nested `<script>` elements are not executed. `hpe_dom_insert_before` emits no mutation notice, so the reflow level is raised explicitly here
+ *
+ * @see run_scripts hpe_html_parse note_reflow
+ */
+static void hope_write_hook(void *ud, const char *text)
+{
+    HpeEngine *engine = (HpeEngine *)ud;
+    HpeDomNode *parsed, *src, *body, *frag, *child;
+    if (!engine || !text || !*text)
+        return;
+    parsed = hpe_html_parse(text, strlen(text));
+    src = parsed ? hpe_dom_find_tag(parsed, "body") : NULL;
+    body = hpe_dom_find_tag(engine->doc, "body");
+    if (!src || !body) {
+        if (parsed)
+            hpe_dom_free(parsed);
+        return;
+    }
+    frag = hpe_dom_fragment();
+    while ((child = src->first_child) != NULL) {
+        hpe_dom_detach(child);
+        hpe_dom_append(frag, child);
+    }
+    hpe_dom_insert_before(body, frag, g_cur_script);
+    hpe_dom_free(parsed);
+    note_reflow(engine, HPE_REFLOW_LAYOUT);
+    engine->dirty = HPE_DIRTY_FULL;
+}
+
+/**
+ * @brief 进入/退出全屏：切换元素的固定定位样式并派发事件 / Enter or leave fullscreen: toggle the element's fixed overlay style and dispatch the event
+ *
+ * @param[in,out] ud   引擎实例 / Engine instance
+ * @param[in]     node 目标元素（退出时为原全屏元素）/ Target element (the previous fullscreen element on exit)
+ * @param[in]     kind 0 进入全屏、1 退出全屏 / 0 to enter, 1 to leave
+ *
+ * @note 采用内联 `position:fixed` + 视口像素尺寸覆盖页面，避免改动布局/绘制模块；原 style 属性保存在 `g_fs_style_backup`，退出时还原。每次切换派发 `fullscreenchange` / Uses inline `position:fixed` with viewport pixel dimensions to cover the page, avoiding changes to layout/paint; the original style is saved in `g_fs_style_backup` and restored on exit. Every transition dispatches `fullscreenchange`
+ *
+ * @see dm_request_fullscreen dm_exit_fullscreen
+ */
+static void hope_fullscreen_hook(void *ud, HpeDomNode *node, int kind)
+{
+    HpeEngine *engine = (HpeEngine *)ud;
+    char style[256];
+    const char *old;
+    if (!engine || !node)
+        return;
+    if (kind == 0) {
+        if (g_fs_style_backup) {
+            hpe_free(g_fs_style_backup);
+            g_fs_style_backup = NULL;
+        }
+        old = hpe_dom_attr(node, "style");
+        if (old && *old)
+            g_fs_style_backup = hpe_strdup(old);
+        snprintf(style, sizeof(style),
+                 "position:fixed;left:0;top:0;width:%dpx;height:%dpx;"
+                 "z-index:2147483647;background:#ffffff",
+                 engine->width, engine->height);
+    } else {
+        snprintf(style, sizeof(style), "%s", g_fs_style_backup ? g_fs_style_backup : "");
+        if (g_fs_style_backup) {
+            hpe_free(g_fs_style_backup);
+            g_fs_style_backup = NULL;
+        }
+    }
+    hpe_dom_set_attr(node, "style", style);
+    note_reflow(engine, HPE_REFLOW_LAYOUT);
+    engine->dirty = HPE_DIRTY_FULL;
+    hpe_js_dom_dispatch_self(engine->js, engine->doc, "fullscreenchange", NULL);
+}
+
+/**
  * @brief 把 DOM/表单/滚动/canvas 等钩子接入新建的 JS 上下文 / Wire DOM, form, scroll and canvas hooks into the fresh JS context
  *
  * @param[in,out] engine 引擎实例 / Engine instance
@@ -927,6 +1012,10 @@ static void install_script_hooks(HpeEngine *engine)
     hpe_js_dom_set_scroll_getter(hope_scroll_getter, engine);
     /* 2D canvas drawing marks the frame dirty even without a DOM mutation */
     hpe_canvas_set_invalidate(hope_canvas_invalidate);
+    /* document.write / writeln re-enter the parser as an inserted fragment */
+    hpe_js_dom_set_write_hook(hope_write_hook, engine);
+    /* fullscreen requests swap the element's inline overlay style */
+    hpe_js_dom_set_fullscreen_hook(hope_fullscreen_hook, engine);
     sel_api.ud = engine;
     sel_api.get = hope_sel_get;
     sel_api.set = hope_sel_set;
@@ -952,6 +1041,7 @@ static void run_scripts(HpeEngine *engine)
     HpeJsModuleLoader loader;
 
     if (engine->js) {
+        hpe_js_observers_reset(engine->js);
         hpe_js_destroy(engine->js);
         engine->js = NULL;
     }
@@ -969,8 +1059,11 @@ static void run_scripts(HpeEngine *engine)
     loader.ud = dir;
     hpe_js_set_module_loader(engine->js, &loader);
 
-    for (i = 0; i < count; i++)
+    for (i = 0; i < count; i++) {
+        g_cur_script = scripts[i];
         run_one_script(engine, scripts[i], dir);
+    }
+    g_cur_script = NULL;
     /* the document and its scripts are parsed: fire DOMContentLoaded on the
      * document node (window listeners share it) as browsers do */
     hpe_js_dom_dispatch_self(engine->js, engine->doc, "DOMContentLoaded", NULL);
@@ -1075,8 +1168,13 @@ void hpe_engine_destroy(HpeEngine *engine)
     hpe_css_free(&engine->sheet);
     hpe_pixmap_free(&engine->pm);
     if (engine->js) {
+        hpe_js_observers_reset(engine->js);
         hpe_js_destroy(engine->js);
         engine->js = NULL;
+    }
+    if (g_fs_style_backup) {
+        hpe_free(g_fs_style_backup);
+        g_fs_style_backup = NULL;
     }
     if (engine->path)
         hpe_free(engine->path);
@@ -2453,6 +2551,9 @@ void hpe_engine_render(HpeEngine *engine)
     double t0;
     if (!engine)
         return;
+    /* observers run before the damage check so their callbacks can dirty the frame */
+    if (engine->js)
+        hpe_js_observers_pump(engine->js);
     /* nothing changed since the last frame: skip the whole paint (this is what
      * makes a DOM mutation that turns out to be a no-op free) */
     if (engine->dirty == HPE_DIRTY_NONE && engine->painted) {
@@ -3045,6 +3146,7 @@ int hpe_engine_tick(HpeEngine *engine)
     if (!engine->js)
         return caret_repaint || anim_active;
     hpe_js_run_timers(engine->js, hpe_time_seconds(), &fired);
+    hpe_js_observers_pump(engine->js);
     if (fired) {
         hpe_engine_flush(engine, 0); /* only relayout if a timer touched the DOM */
         hpe_engine_refresh_status(engine);

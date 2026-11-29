@@ -33,7 +33,7 @@ fail=0
 # `--dump` is headless and chrome-less, so identical geometry gives identical bytes.
 # A non-zero exit is a hard failure: the engine must tear down cleanly even on
 # pages that register timers (a bad free() there once corrupted the heap at exit).
-for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas; do
+for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen; do
   html="examples/$f.html"
   [ -f "$html" ] || continue
   bmp="$OUT/$f.bmp"
@@ -230,6 +230,39 @@ if printf '%s\n' "$canvout" | grep -q 'PASS 16/16'; then
 else
   echo "  canvas       FAIL"
   printf '%s\n' "$canvout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a7. scroll API + navigation events (v0.28) ----------------
+snout="$(HOPE_TEST_WAIT=0.2 HOPE_TEST_TEXT=out "$BIN" examples/scroll-nav.html \
+        --width 500 --height 500 --dump "$OUT/scroll-nav.bmp" 2>&1)"
+if printf '%s\n' "$snout" | grep -q 'PASS 13/13'; then
+  echo "  scroll-nav   PASS 13/13"
+else
+  echo "  scroll-nav   FAIL"
+  printf '%s\n' "$snout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a8. NodeIterator / TreeWalker + document.write (v0.28) ----------------
+dtout="$(HOPE_TEST_TEXT=out "$BIN" examples/dom-traversal.html \
+        --width 500 --height 900 --dump "$OUT/dom-traversal.bmp" 2>&1)"
+if printf '%s\n' "$dtout" | grep -q 'PASS 35/35'; then
+  echo "  dom-traversal PASS 35/35"
+else
+  echo "  dom-traversal FAIL"
+  printf '%s\n' "$dtout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a9. Observers + Fullscreen (v0.28) ----------------
+ofout="$(HOPE_TEST_WAIT=0.3 HOPE_TEST_TEXT=out "$BIN" examples/observer-fullscreen.html \
+        --width 500 --height 500 --dump "$OUT/observer-fullscreen.bmp" 2>&1)"
+if printf '%s\n' "$ofout" | grep -q 'PASS 20/20'; then
+  echo "  observers    PASS 20/20"
+else
+  echo "  observers    FAIL"
+  printf '%s\n' "$ofout" | grep 'FAIL' | head -5
   fail=1
 fi
 

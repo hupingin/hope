@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DOM traversal</title>
+<style>
+body { font: 13px sans-serif; margin: 8px; }
+#out { font: 12px monospace; white-space: pre; }
+.ok { color: #0a7a0a; font-weight: bold; }
+.fail { color: #d93025; font-weight: bold; }
+</style>
+</head>
+<body>
+<h3>DOM Traversal &amp; document.write</h3>
+<div id="root"><p id="p1">alpha</p><p id="p2">beta <span id="s1">gamma</span></p><p id="p3">delta</p></div>
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+function nm(n) {
+  return n ? (n.id || (n.tagName ? n.tagName.toLowerCase() : "text")) : "null";
+}
+function seq(it) {
+  var a = [], n;
+  while ((n = it.nextNode()) !== null) a.push(nm(n));
+  return a.join(",");
+}
+
+/* ---- document.write / writeln ---- */
+document.write("<div id='written'>written-before-script</div>");
+document.writeln("<div id='written2'>writeln-content</div>");
+var w1 = document.getElementById("written");
+var w2 = document.getElementById("written2");
+var bodyHtml = document.body.innerHTML;
+ck("write inserted", !!w1, true);
+ck("write content", w1 ? w1.textContent : "null", "written-before-script");
+ck("writeln inserted", !!w2, true);
+ck("writeln content", w2 ? w2.textContent : "null", "writeln-content");
+ck("write order", bodyHtml.indexOf("written-before-script") < bodyHtml.indexOf("writeln-content"), true);
+ck("write landed in body", bodyHtml.indexOf("written-before-script") >= 0, true);
+
+/* ---- NodeFilter constants ---- */
+ck("SHOW_ALL", NodeFilter.SHOW_ALL, 4294967295);
+ck("SHOW_ELEMENT", NodeFilter.SHOW_ELEMENT, 1);
+ck("SHOW_TEXT", NodeFilter.SHOW_TEXT, 4);
+ck("FILTER_REJECT", NodeFilter.FILTER_REJECT, 2);
+
+var root = document.getElementById("root");
+
+/* ---- NodeIterator: elements ---- */
+var it = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT);
+ck("iter root", it.root.id, "root");
+ck("iter whatToShow", it.whatToShow, 1);
+ck("iter pointerBefore", it.pointerBeforeReferenceNode, true);
+ck("iter element sequence", seq(it), "root,p1,p2,s1,p3");
+ck("iter exhausted", it.nextNode(), null);
+ck("iter prev #1", nm(it.previousNode()), "p3");
+ck("iter prev #2", nm(it.previousNode()), "s1");
+ck("iter referenceNode", it.referenceNode.id, "s1");
+
+/* ---- NodeIterator: text ---- */
+var ti = document.createNodeIterator(root, NodeFilter.SHOW_TEXT);
+var ts = [], tn;
+while ((tn = ti.nextNode()) !== null) ts.push(tn.textContent);
+ck("iter text sequence", ts.join("|"), "alpha|beta |gamma|delta");
+
+/* ---- NodeIterator: FILTER_REJECT / FILTER_SKIP ---- */
+var ri = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT, function (n) {
+  return n.id === "p2" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+});
+ck("iter FILTER_REJECT subtree", seq(ri), "root,p1,p3");
+var si = document.createNodeIterator(root, NodeFilter.SHOW_ELEMENT, {
+  acceptNode: function (n) {
+    return n.id === "s1" ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_ACCEPT;
+  }
+});
+ck("iter acceptNode FILTER_SKIP", seq(si), "root,p1,p2,p3");
+ck("iter default whatToShow", document.createNodeIterator(root).whatToShow, 4294967295);
+
+/* ---- TreeWalker ---- */
+var tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+ck("walker currentNode", tw.currentNode.id, "root");
+ck("walker firstChild", nm(tw.firstChild()), "p1");
+ck("walker nextSibling", nm(tw.nextSibling()), "p2");
+ck("walker firstChild p2", nm(tw.firstChild()), "s1");
+ck("walker parentNode", nm(tw.parentNode()), "p2");
+ck("walker parentNode 2", nm(tw.parentNode()), "root");
+ck("walker lastChild", nm(tw.lastChild()), "p3");
+ck("walker previousSibling", nm(tw.previousSibling()), "p2");
+tw.currentNode = document.getElementById("p1");
+ck("walker currentNode writable", tw.currentNode.id, "p1");
+ck("walker nextNode", nm(tw.nextNode()), "p2");
+ck("walker previousNode", nm(tw.previousNode()), "p1");
+ck("walker previousNode to root", nm(tw.previousNode()), "root");
+ck("walker previousNode exhausted", tw.previousNode(), null);
+
+/* ---- finish ---- */
+lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+var el = document.getElementById("out");
+for (var i = 0; i < lines.length; i++) {
+  var row = document.createElement("div");
+  row.className = "row " + (i === 0 ? (passCount === total ? "ok" : "fail") : "");
+  row.textContent = lines[i];
+  el.appendChild(row);
+}
+document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+</script>
+<div id="out"></div>
+</body>
+</html>

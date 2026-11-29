@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>observers &amp; fullscreen</title>
+<style>
+body { font: 13px sans-serif; margin: 8px; }
+#out { font: 12px monospace; white-space: pre; }
+.ok { color: #0a7a0a; font-weight: bold; }
+.fail { color: #d93025; font-weight: bold; }
+#box { width: 120px; height: 40px; background: #cde; }
+#inside { height: 30px; background: #dec; }
+#fs { width: 100px; height: 30px; background: #cdd; }
+#far { margin-top: 2000px; height: 30px; background: #edc; }
+</style>
+</head>
+<body>
+<h3>Observers &amp; Fullscreen</h3>
+<div id="box">resize me</div>
+<div id="inside">in viewport</div>
+<div id="fs">fullscreen target</div>
+<div id="far">off screen</div>
+<div id="out"></div>
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+
+var roCalls = 0, roFirst = -1, roLast = -1, roSizeOk = false, roObserverOk = false;
+var ioCalls = 0, ioInside = null, ioFar = null, ioObserverOk = false;
+var fsEvents = 0;
+document.addEventListener("fullscreenchange", function () { fsEvents++; });
+
+/* ---- Fullscreen (synchronous state + event) ---- */
+var fs = document.getElementById("fs");
+ck("fullscreenElement initially null", document.fullscreenElement, null);
+ck("fullscreenEnabled", document.fullscreenEnabled, true);
+fs.requestFullscreen();
+ck("fullscreenElement set", document.fullscreenElement.id, "fs");
+ck("fullscreenchange fired", fsEvents, 1);
+ck("fullscreen style applied", fs.getAttribute("style").indexOf("position:fixed") >= 0, true);
+document.exitFullscreen();
+ck("fullscreenElement cleared", document.fullscreenElement, null);
+ck("fullscreenchange on exit", fsEvents, 2);
+ck("fullscreen style restored", fs.getAttribute("style"), "");
+
+/* ---- ResizeObserver ---- */
+var box = document.getElementById("box");
+var ro = new ResizeObserver(function (entries, obs) {
+  roCalls++;
+  if (obs && obs.disconnect) roObserverOk = true;
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    if (e.target.id !== "box") continue;
+    if (roCalls === 1) roFirst = e.contentRect.width;
+    roLast = e.contentRect.width;
+    if (e.borderBoxSize && e.borderBoxSize.length === 1) roSizeOk = true;
+  }
+});
+ck("ResizeObserver observe method", typeof ro.observe, "function");
+ck("ResizeObserver takeRecords", typeof ro.takeRecords, "function");
+ro.observe(box);
+
+/* ---- IntersectionObserver ---- */
+var io = new IntersectionObserver(function (entries, obs) {
+  ioCalls++;
+  if (obs && obs.disconnect) ioObserverOk = true;
+  for (var i = 0; i < entries.length; i++) {
+    if (entries[i].target.id === "inside") ioInside = entries[i].isIntersecting;
+    if (entries[i].target.id === "far") ioFar = entries[i].isIntersecting;
+  }
+});
+io.observe(document.getElementById("inside"));
+io.observe(document.getElementById("far"));
+
+/* resize after the observers have delivered their initial reports */
+setTimeout(function () { box.setAttribute("style", "width:260px"); }, 20);
+
+setTimeout(function () {
+  ck("ResizeObserver initial callback", roCalls >= 1, true);
+  ck("ResizeObserver resize callback", roCalls >= 2, true);
+  ck("ResizeObserver first width", roFirst > 0, true);
+  ck("ResizeObserver width changed", roLast > roFirst, true);
+  ck("ResizeObserver borderBoxSize", roSizeOk, true);
+  ck("ResizeObserver observer arg", roObserverOk, true);
+  ck("IntersectionObserver callback", ioCalls >= 1, true);
+  ck("IntersectionObserver inside", ioInside, true);
+  ck("IntersectionObserver offscreen", ioFar, false);
+  ck("IntersectionObserver observer arg", ioObserverOk, true);
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  var el = document.getElementById("out");
+  for (var i = 0; i < lines.length; i++) {
+    var row = document.createElement("div");
+    row.className = "row " + (i === 0 ? (passCount === total ? "ok" : "fail") : "");
+    row.textContent = lines[i];
+    el.appendChild(row);
+  }
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}, 60);
+</script>
+</body>
+</html>

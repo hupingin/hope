@@ -119,6 +119,11 @@ examples/                hello.html（浅色卡片页） boxes.html（盒模型/
                          hover.html（:hover 伪类/mousemove 监听）
                          float.html（float:left/right 环绕/clear:both）
                          timers.html（querySelector/querySelectorAll/setTimeout/setInterval/rAF）
+                         anim.html / form.html / css-vars.html / sel-api.html / details-dialog.html /
+                         canvas.html / scroll-nav.html / dom-traversal.html /
+                         observer-fullscreen.html（v0.22~v0.28 各批次断言页：动画时钟、表单、
+                         自定义属性、Selection/Range、details/dialog、canvas 2D、滚动与导航事件、
+                         DOM 遍历与 document.write、Observer 与 Fullscreen）
 copyResource/            真实参考页面（aim.html：思维导图，用 Chrome 渲染做逐区域对齐基准）— 当前不在工作区
 docs/                    design.md（设计文档）、需求.md（需求清单）、
                          AI代码生成规范.md（代码生成规范）、
@@ -316,6 +321,46 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
     字节序）；绘制后经 invalidate 回调标记引擎重绘，无需 DOM mutation。
   - **验证**：`examples/canvas.html` 像素基线 + 16/16 断言、像素级确认离屏内容绘制到页面、
     零泄漏、全量回归通过。遗留（fillText/drawImage/渐变/lineCap/3D 等）见 `docs/需求.md` §14.1。
+
+- **滚动 API / 导航事件 / DOM 遍历 / `document.write` / Observer / Fullscreen（v0.28）**：
+  `src/js/hpe_js_dom.c/.h`、`src/js/hpe_js_traversal.c/.h`、`src/js/hpe_js_observer.c/.h`
+  与 `src/hope.c` 引擎侧实现；测试页 `examples/scroll-nav.html`、
+  `examples/dom-traversal.html`、`examples/observer-fullscreen.html`。
+  - **滚动**：`hpe_js_dom_set_scroll_hook()` / `hpe_js_dom_set_scroll_getter()` 把
+    `window.scrollTo` / `scrollBy`、`scrollX` / `scrollY` / `pageXOffset` / `pageYOffset`
+    访问器、`element.scrollTop` / `scrollLeft` 读写与 `scrollIntoView()` 回传引擎；
+    `hope_scroll_hook` 按 5 类请求调整页面或盒滚动偏移，并派发文档级 `scroll` 事件
+    （原先仅派发到 `<html>` 元素，已改到 document 节点以覆盖 window 监听器）。
+  - **导航**：`window.addEventListener` / `removeEventListener` 复用 document 监听链；
+    `DOMContentLoaded`（文档脚本执行后）、`beforeunload`（加载新文档前）、
+    `hashchange`（`location.hash` 改为访问器）、`popstate`（`history.pushState` /
+    `replaceState` / `back`，无真实导航栈，仅事件语义）。
+  - **验证**：`examples/scroll-nav.html` 像素基线 + 13/13 断言、零泄漏、全量回归通过。
+    **注意**：`HPE_ALLOC_STATS` 泄漏检查必须带 `--dump`（或 `--bench`）走 headless 完整销毁
+    路径；否则 main 会进入窗口模式阻塞、被超时强杀后误报数百个存活块。
+    遗留项（平滑滚动、尺寸属性、真实历史栈等）见 `docs/需求.md` §14.3 / §14.4。
+  - **DOM 遍历**：`src/js/hpe_js_traversal.c/.h` 提供 `document.createNodeIterator` /
+    `createTreeWalker` 与 `NodeFilter` 常量；文档前序遍历 + whatToShow 掩码 + 函数/对象
+    filter（FILTER_REJECT 跳过整棵子树）。遍历状态全存普通 JS 对象属性由 GC 管理，
+    C 侧无独立分配，故零泄漏。
+  - **`document.write`**：`hpe_js_dom_set_write_hook()` 把拼接文本回 `hope.c` 的
+    `hope_write_hook()`，用 `hpe_html_parse()` 解析成片段后插到当前脚本节点之前
+    （`g_cur_script`），并显式 `note_reflow(HPE_REFLOW_LAYOUT)` 触发布局重建
+    （`hpe_dom_insert_before` 不发变更通知）。引擎先建 DOM 再跑脚本，非真正解析器重入。
+  - **验证**：`examples/dom-traversal.html` 像素基线 + 35/35 断言（元素/文本序列、
+    REJECT/SKIP、TreeWalker 七种导航）、盒树与位图确认写入内容真实绘制、零泄漏、
+    全量回归通过。遗留项见 `docs/需求.md` §14.3。
+  - **Observer**：`src/js/hpe_js_observer.c/.h` 实现 ResizeObserver / IntersectionObserver；
+    状态存于 `js->observer_state`（JS arena，上下文销毁前 `hpe_js_observers_reset()` 摘除），
+    引擎在 `hpe_engine_tick` 与 `hpe_engine_render` 调用 `hpe_js_observers_pump()`，
+    几何取自新导出的 `hpe_js_dom_node_rect()` / `hpe_js_dom_viewport()`。
+    仅在尺寸变化或跨越 threshold 时同步投递回调（非微任务）。
+  - **Fullscreen**：`requestFullscreen()` / `exitFullscreen()` / `document.fullscreenElement`
+    / `fullscreenEnabled` / `fullscreenchange`；`hope_fullscreen_hook()` 注入内联
+    `position:fixed` + 视口像素尺寸的覆盖样式，原 style 存在 `g_fs_style_backup` 退出还原，
+    并 `note_reflow(HPE_REFLOW_LAYOUT)` + 全帧脏标记。
+  - **验证**：`examples/observer-fullscreen.html` 像素基线 + 20/20 断言（初始与尺寸变化回调、
+    视口内/外相交、observer 参数、全屏状态/事件/样式还原）、零泄漏、全量回归通过。
 
 ## JS 引擎（v0.7）
 纯 C 手写，无第三方依赖。执行时机：DOM 解析 + 样式收集完成后、首次布局之前（等价于 defer 脚本）。

@@ -221,6 +221,45 @@ void hpe_js_dom_set_scroll_getter(float (*fn)(void *ud, HpeDomNode *node, int ax
 void hpe_js_dom_set_write_hook(void (*fn)(void *ud, const char *text), void *ud);
 
 /**
+ * @brief 注册 Fullscreen 状态回调 / Register the Fullscreen state callback
+ *
+ * @param[in]     fn 回调；kind 0 = 请求全屏（node 为目标）、1 = 退出全屏（node 为原目标）/ Callback; kind 0 = request (node is the target), 1 = exit (node is the previous target)
+ * @param[in,out] ud 用户数据 / User data
+ *
+ * @note 引擎据此注入/恢复全屏元素的固定定位样式并派发 `fullscreenchange` / The engine injects/restores the fullscreen element's fixed-position style and dispatches `fullscreenchange`
+ */
+void hpe_js_dom_set_fullscreen_hook(void (*fn)(void *ud, HpeDomNode *node, int kind), void *ud);
+
+/**
+ * @brief 读取元素的视口矩形 / Read an element's viewport-space rectangle
+ *
+ * @param[in,out] js   JS 运行时上下文 / JS runtime context
+ * @param[in]     node 目标元素 / Target element
+ * @param[out]    x    左边界 / Left edge
+ * @param[out]    y    上边界 / Top edge
+ * @param[out]    w    宽度 / Width
+ * @param[out]    h    高度 / Height
+ *
+ * @return 元素已有盒时返回 1 / 1 when the element has a layout box
+ *
+ * @note 读取前强制布局，与 `getBoundingClientRect` 一致 / Forces layout before reading, like `getBoundingClientRect`
+ *
+ * @see hpe_js_dom_viewport
+ */
+int hpe_js_dom_node_rect(HpeJs *js, HpeDomNode *node, float *x, float *y, float *w, float *h);
+
+/**
+ * @brief 读取视口尺寸 / Read the viewport size
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[out]    w  视口宽度 / Viewport width
+ * @param[out]    h  视口高度 / Viewport height
+ *
+ * @see hpe_js_dom_node_rect
+ */
+void hpe_js_dom_viewport(HpeJs *js, float *w, float *h);
+
+/**
  * @brief 查询当前拥有 `:focus` 的元素 / Query the element that currently owns `:focus`
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context

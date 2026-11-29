@@ -44,6 +44,8 @@ set(HOPE_CORE_SOURCES
     src/hope_details.c
     src/canvas/hpe_canvas.c
     src/js/hpe_js_canvas.c
+    src/js/hpe_js_traversal.c
+    src/js/hpe_js_observer.c
     src/hope_chrome.c
     src/hope_sel.c
 )
