@@ -307,7 +307,11 @@ static int reflow_for_props(uint64_t set, uint64_t set2)
                            HPE_PROP2_WORD_SPACING | HPE_PROP2_TEXT_INDENT |
                            HPE_PROP2_VERTICAL_ALIGN | HPE_PROP2_LIST_STYLE_TYPE |
                            HPE_PROP2_LIST_STYLE_POSITION | HPE_PROP2_BACKGROUND_IMAGE |
-                           HPE_PROP2_TRANSFORM;
+                           HPE_PROP2_TRANSFORM |
+                           /* `contain` can introduce a formatting context, so it
+                            * has to reflow; `isolation` / `will-change` only
+                            * change painting and stay in the paint bucket */
+                           HPE_PROP2_CONTAIN;
     if ((set & geom) || (set2 & geom2))
         return HPE_REFLOW_LAYOUT;
     if (set || set2)
@@ -2522,29 +2526,72 @@ static int dirty_disabled(void)
     return flag;
 }
 
+/* One box that has to be repainted verbatim after the scroll strip shift, together
+ * with the device rect it occupies this frame. */
+typedef struct HpeOverlay {
+    HpeBox *box;
+    HpeRect clip; /* device-space rect, ready to hand to hpe_paint_region */
+} HpeOverlay;
+
 /**
- * @brief 收集 `position:fixed` 的盒 / Collect `position:fixed` boxes
+ * @brief 判断盒树中是否存在 `position:sticky` 盒 / Test whether the box tree contains a `position:sticky` box
  *
- * @param[in,out] box 起始盒，递归其子树 / Starting box, recursing into its subtree
- * @param[out]    out 接收 fixed 盒的数组 / Array that receives the fixed boxes
- * @param[in]     max 数组容量上限 / Maximum number of array entries
- * @param[in,out] count 已收集个数 / Number collected so far
+ * @param[in] box 起始盒，递归其子树 / Starting box, recursing into its subtree
  *
- * @note 递归子树，最多 `max` 个；供仅滚动的局部重绘使用 / Recurses the subtree, at most `max` entries; used by the scroll-only partial repaint
+ * @return 存在返回 1，否则 0 / 1 when one exists, otherwise 0
+ *
+ * @note sticky 盒的吸附位置随滚动偏移而变，而滚动条带只能平移像素：被顶出视口的
+ *       那一块残留在条带够不到的地方。因此页面只要含 sticky 盒就退回整帧重绘，
+ *       而不是让增量路径产生与全量不一致的画面。
+ *       A sticky box's clamp depends on the live scroll offset while the strip can only
+ *       translate pixels: what it pushes out of the viewport is left behind where the
+ *       strip cannot reach. A page carrying one therefore falls back to a full repaint
+ *       instead of letting the incremental path drift away from the full one.
  *
  * @see render_scrolled
  */
-static void collect_fixed_boxes(HpeBox *box, HpeBox **out, int max, int *count)
+static int tree_has_sticky(HpeBox *box)
 {
     HpeBox *child;
     for (child = box->first_child; child; child = child->next) {
-        if (child->style.position == HPE_POS_FIXED && *count < max)
-            out[(*count)++] = child;
-        collect_fixed_boxes(child, out, max, count);
+        if (child->style.position == HPE_POS_STICKY || tree_has_sticky(child))
+            return 1;
     }
+    return 0;
 }
 
 static void page_scrollbar_seek(HpeEngine *engine, float pointer_y);
+
+/**
+ * @brief 收集 `position:fixed` 的盒及其设备矩形 / Collect the `position:fixed` boxes with their device rects
+ *
+ * @param[in,out] box 起始盒，递归其子树 / Starting box, recursing into its subtree
+ * @param[out]    out 接收盒与矩形的数组 / Array that receives each box and its rect
+ * @param[in]     max 数组容量上限 / Maximum number of array entries
+ * @param[in,out] count 已收集个数 / Number collected so far
+ * @param[in]     origin_y 视口内容顶边的设备 y / Device y of the viewport content's top edge
+ *
+ * @note 递归子树，最多 `max` 个；供仅滚动的局部重绘使用。fixed 盒的布局坐标已是
+ *       视口坐标，抬到 `origin_y` 之下即在屏幕上就位。
+ *       Recurses the subtree, at most `max` entries; used by the scroll-only partial
+ *       repaint. A fixed box is already laid out in viewport coordinates, so lifting it
+ *       below `origin_y` puts it where the screen shows it.
+ *
+ * @see render_scrolled
+ */
+static void collect_fixed_boxes(HpeBox *box, HpeOverlay *out, int max, int *count, float origin_y)
+{
+    HpeBox *child;
+    for (child = box->first_child; child; child = child->next) {
+        if (child->style.position == HPE_POS_FIXED && *count < max) {
+            out[*count].box = child;
+            out[*count].clip = child->border_box;
+            out[*count].clip.y += origin_y;
+            (*count)++;
+        }
+        collect_fixed_boxes(child, out, max, count, origin_y);
+    }
+}
 
 /**
  * @brief 绘制页面级滚动条（仅启用外壳时）/ Paint the page-level scrollbar (only when chrome is enabled)
@@ -2699,9 +2746,15 @@ static void page_scrollbar_seek(HpeEngine *engine, float pointer_y)
  *
  * @param[in,out] engine 引擎实例 / Engine instance
  *
- * @note 先按滚动差竖直平移已有像素并重绘露出的条带；位移达到整屏则回退为 `hpe_paint_document` 全量；`fixed` 盒不随滚动移动，最后覆盖其区域 / Shifts the existing pixels by the scroll delta then repaints the exposed strip; a delta of a full viewport or more falls back to a full `hpe_paint_document`; `fixed` boxes do not move and their regions are repainted last
+ * @note 先按滚动差竖直平移已有像素并重绘露出的条带；位移达到整屏则回退为
+ *       `hpe_paint_document` 全量；`fixed` 盒与 `sticky` 盒的位置依赖当前滚动偏移，
+ *       不能靠平移像素得到，最后按其覆盖范围整块重绘。
+ *       Shifts the existing pixels by the scroll delta then repaints the exposed strip;
+ *       a delta of a full viewport or more falls back to a full `hpe_paint_document`;
+ *       `fixed` and `sticky` boxes depend on the live scroll offset and cannot be
+ *       produced by shifting pixels, so their extents are repainted last.
  *
- * @see hpe_engine_render collect_fixed_boxes
+ * @see hpe_engine_render collect_overlay_boxes
  */
 static void render_scrolled(HpeEngine *engine)
 {
@@ -2710,12 +2763,14 @@ static void render_scrolled(HpeEngine *engine)
     int dyi = (int)(dy >= 0.0f ? dy + 0.5f : dy - 0.5f);
     int origin_y = engine->chrome_h;
     int view_h = hpe_engine_view_height(engine);
-    HpeBox *fixed[64];
+    HpeOverlay fixed[64];
     int fc = 0, i;
 
     if (dyi == 0)
         return; /* sub-pixel remainder: keep accumulating for next time */
-    if (dyi >= view_h || dyi <= -view_h) {
+    /* a sticky box's clamp moves with the scroll offset and the strip cannot undo
+     * the part it pushed off screen, so such a page takes the full repaint */
+    if (dyi >= view_h || dyi <= -view_h || tree_has_sticky(engine->root)) {
         hpe_paint_document(&engine->pm, engine->root, engine->scroll_y, bg, (float)origin_y);
         hpe_chrome_paint(engine);
         paint_page_scrollbar(engine);
@@ -2744,13 +2799,11 @@ static void render_scrolled(HpeEngine *engine)
 
     /* fixed boxes stay glued to the viewport: repaint their regions over the
      * shifted content (the region repaint replays the whole tree clipped) */
-    collect_fixed_boxes(engine->root, fixed, (int)(sizeof(fixed) / sizeof(fixed[0])), &fc);
-    for (i = 0; i < fc; i++) {
-        HpeRect clip = fixed[i]->border_box;
-        clip.y += (float)origin_y;
-        hpe_paint_region(&engine->pm, engine->root, engine->painted_scroll, bg, clip,
+    collect_fixed_boxes(engine->root, fixed, (int)(sizeof(fixed) / sizeof(fixed[0])), &fc,
+                        (float)origin_y);
+    for (i = 0; i < fc; i++)
+        hpe_paint_region(&engine->pm, engine->root, engine->painted_scroll, bg, fixed[i].clip,
                          (float)origin_y);
-    }
 
     /* the scrollbar is chrome: it must sit on top of the shifted content */
     paint_page_scrollbar(engine);

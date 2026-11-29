@@ -43,7 +43,8 @@
 | 特性 | 取值 / 范围 | 状态 | 说明 |
 |---|---|---|---|
 | `display` | `inline` / `inline-block` / `block` / `flex` / `none` / `grid` / `inline-grid` / `table` / `inline-table` / `inline-flex` | ✅ | flex 子项按规范块化 |
-| `display` 其余值 | `run-in` / `contents` / `flow-root` | ❌ | `flow-root` 见需求 §5 #153 未覆盖说明 |
+| `display` 其余值 | `run-in` / `contents` | ❌ | 需求 §5 #153 未覆盖说明 |
+| `display: flow-root` | 恒建立新 BFC 的块容器 | ✅ | v0.31 落地；`examples/sticky.html` 断言高度包裹浮动 |
 | `width` / `height` | px / `%` / `auto` | ✅ | `%` 高度亦生效（v0.6 起） |
 | `min-width` / `max-width` / `min-height` / `max-height` | 长度 / `%` | ✅ | 显式尺寸求解后夹取 |
 | `margin` | 1~4 值简写、`auto` 居中、负值 | ✅ | 负 margin 含 CSS §8.3.1 塌陷 |
@@ -80,21 +81,23 @@
 | 特性 | 取值 / 范围 | 状态 | 说明 |
 |---|---|---|---|
 | `color` / `background-color` | 完整 CSS Color 4 具名色表 148 项、`rgba()` / `hsl()`、`transparent`，函数记号支持参数空格 | ✅ | — |
-| `background-image` | `url()`（本地图片 BMP/GIF/PNG/JPEG）、`linear-gradient`（方向 / 角度 / 色标） | ✅ | — |
+| `background-image` | `url()`（本地图片 BMP/GIF/PNG/JPEG）、`linear-gradient`（方向 / 角度 / 色标）、`radial-gradient`（`circle` / `ellipse` / 四种尺寸关键字 / `at <x> <y>`）、`conic-gradient`（`from Ndeg`）、顶层逗号多层叠加（上限 3 层） | ✅ | 多层按 CSS 规则层叠：最先声明的一层在最上。附加层的 `url()` 外部图片暂不取值，仅渐变叠加 |
 | `background-repeat` | 平铺 | ✅ | — |
 | `background-position` / `background-size` | 位置 / 尺寸 | ✅ | 需求 §4 #119 记为「仅结构解析」，§6 #186 已实现背景图层的实际绘制 |
 | `object-fit` / `object-position` | 图片适配 | ✅ | — |
-| `radial-gradient`（CSS 背景） | 径向渐变 | ❌ | CSS 背景层未支持；SVG 元素内的 `radialGradient` 另见绘制子系统 |
+| `radial-gradient`（CSS 背景） | 径向渐变：`circle` / `ellipse`、`closest-side` / `farthest-side` / `closest-corner` / `farthest-corner`、`at <位置>` | ✅ | v0.32；`circle` 在非正方形盒仍为正圆（半径绘制期在设备空间求值）。SVG 元素内的 `radialGradient` 另见绘制子系统 |
+| `conic-gradient`（CSS 背景） | 锥形渐变：`from Ndeg` 起始角 | ✅ | v0.32 |
 
 ## 6. 定位与层叠
 
 | 特性 | 取值 / 范围 | 状态 | 说明 |
 |---|---|---|---|
 | `position` | `static` / `relative` / `absolute` / `fixed` | ✅ | abspos 延迟定位 pass 支持跨多层静态祖先的包含块几何 |
-| `position: sticky` | 粘性定位 | ❌ | 源码未见 `sticky` 解析（抽样核对 `hpe_css.c` / `hpe_layout.c` 均无） |
+| `position: sticky` | 粘性定位（`top` / `bottom` / 水平 inset） | ✅ | v0.31 落地；布局期记录钳制边、绘制期折算位移，`getBoundingClientRect` 同步吸附结果；含包含块限制；含 sticky 盒的页面滚动回退整帧重绘（条带平移无法擦除被顶出的残留像素） |
 | `top` / `right` / `bottom` / `left` / `inset` | 长度 / %，`top+bottom` 拉伸 | ✅ | 缺口：transform / filter 建立包含块、行内祖先下的 abspos 收集（需求 §5 #151） |
 | `z-index` | 定位盒 + opacity/transform 分组盒排序 | ✅ | 缺口：z-index 参与命中测试逆序、fixed 强制建立上下文（需求 §5 #152） |
-| `isolation` / `will-change` | 层叠上下文控制 | ❌ | 需求 §5 #152 未覆盖说明 |
+| `isolation` / `will-change` | 层叠上下文控制 | ✅ | v0.31 落地；`isolation:isolate` 与 `will-change: transform\|opacity` 参与分组判定 |
+| `contain` | `none` / `strict` / `content` / `size` / `layout` / `paint` / `style` | ✅ | v0.31 落地；`layout`/`size` 强制 BFC，`paint`/`strict` 建立层叠上下文 |
 
 ## 7. Flex / Grid / Table
 

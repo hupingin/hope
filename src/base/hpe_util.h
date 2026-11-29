@@ -388,4 +388,64 @@ int hpe_is_strict_reserved(const char *name);
  */
 int hpe_intl_plural_one(double n);
 
+/* how a radial gradient's extent keywords resolve to an ellipse size */
+typedef enum HpeRadialSize {
+    HPE_RADIAL_FARTHEST_CORNER = 0, /* the CSS initial value */
+    HPE_RADIAL_FARTHEST_SIDE,
+    HPE_RADIAL_CLOSEST_SIDE,
+    HPE_RADIAL_CLOSEST_CORNER
+} HpeRadialSize;
+
+/**
+ * @brief 求 `position:sticky` 盒的纵向钳制位移 / Vertical clamp shift of a `position:sticky` box
+ *
+ * @param[in] box_top    盒边框盒在文档坐标的上边 / Document y of the box's border-box top
+ * @param[in] box_h      盒边框盒高度 / Border-box height of the box
+ * @param[in] inset_top  解析后的 `top` 像素值；负数表示该 longhand 为 `auto` /
+ *                       Resolved `top` in pixels; negative means the longhand was `auto`
+ * @param[in] inset_bottom 解析后的 `bottom` 像素值；负数表示 `auto` /
+ *                       Resolved `bottom` in pixels; negative means `auto`
+ * @param[in] port_top   滚动端口上边的文档 y / Document y of the scrollport's top edge
+ * @param[in] port_bottom 滚动端口下边的文档 y / Document y of the scrollport's bottom edge
+ *
+ * @return 相对自然位置的像素位移；不适用或无需钳制时为 0 / Pixel shift from the natural
+ *         position, 0 when it does not apply or no clamp is needed
+ *
+ * @note 上边与下边同时给定时先满足 `top`（与浏览器一致）；盒不低于滚动端口高时或端口
+ *       高度非正时不钳制，避免把整块内容推出视口。纯数值计算，无布局/绘制上下文依赖。
+ *       When both edges are given `top` wins, matching browsers; a box at least as
+ *       tall as the scrollport, or a non-positive port height, is never clamped
+ *       (which would push it entirely out of view). A pure numeric helper with no
+ *       layout/paint context.
+ *
+ * @see hpe_layout_sticky_delta
+ */
+float hpe_sticky_clamp_shift(float box_top, float box_h, float inset_top, float inset_bottom,
+                             float port_top, float port_bottom);
+
+/**
+ * @brief 求径向渐变在设备空间的椭圆两轴半径 / Device-space ellipse radii of a radial gradient
+ *
+ * @param[in] mode     尺寸模式（`HpeRadialSize` 取值）/ Size mode (`HpeRadialSize` values)
+ * @param[in] shape_circle 非 0 表示 `circle` / Non-zero for `circle`
+ * @param[in] cx       中心 X（相对定位区左边）/ Centre X relative to the positioning area's left
+ * @param[in] cy       中心 Y（相对定位区上边）/ Centre Y relative to the positioning area's top
+ * @param[in] w        定位区宽 / Positioning-area width
+ * @param[in] h        定位区高 / Positioning-area height
+ * @param[out] rx      接收半径 X / Receives the radius along X
+ * @param[out] ry      接收半径 Y / Receives the radius along Y
+ *
+ * @note `farthest-side` 取中心到最远边的距离、`farthest-corner` 取到最远角、
+ *       `closest-side` / `closest-corner` 相应取最近者；`circle` 把两轴统一为较大的
+ *       那一支，从而在非正方形区域内仍渲染为正圆。纯数值计算，无绘制上下文依赖。
+ *       `farthest-side` uses the distance from the centre to the farthest edge,
+ *       `farthest-corner` to the farthest corner, and the `closest-*` modes take
+ *       the nearest analog; `circle` unifies both axes to the larger branch so it
+ *       stays round even inside a non-square area. A pure numeric helper.
+ *
+ * @see paint_gradient_layer
+ */
+void hpe_radial_radii(int mode, int shape_circle, float cx, float cy, float w, float h,
+                      float *rx, float *ry);
+
 #endif /* HPE_UTIL_H */

@@ -148,6 +148,47 @@ void hpe_fill_round_rect_gradient(HpePixmap *pm, HpeRect rect, float radius, flo
                                   const HpeRasterStop *stops, int stop_count);
 
 /**
+ * @brief 在矩形内填充径向渐变 / Fill a rectangle with a radial gradient
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     rect 目标矩形（用户空间坐标）/ Target rectangle in user-space coordinates
+ * @param[in]     radius 圆角半径，不超过 0.5 时按直角处理 / Corner radius; at most 0.5 means square corners
+ * @param[in]     cx 中心 X / Centre X
+ * @param[in]     cy 中心 Y / Centre Y
+ * @param[in]     rx 水平半径，须为正 / Horizontal radius, must be positive
+ * @param[in]     ry 垂直半径，须为正 / Vertical radius, must be positive
+ * @param[in]     stops 色标数组 / Colour stop array
+ * @param[in]     stop_count 色标个数 / Number of colour stops
+ *
+ * @note 参数 t 取归一化椭圆距离 `sqrt(((x-cx)/rx)^2 + ((y-cy)/ry)^2)` 并夹到 1 / The
+ *       parameter t is the normalised elliptical distance, clamped to 1
+ *
+ * @see hpe_fill_conic_gradient hpe_fill_round_rect_gradient
+ */
+void hpe_fill_radial_gradient(HpePixmap *pm, HpeRect rect, float radius, float cx, float cy,
+                              float rx, float ry, const HpeRasterStop *stops, int stop_count);
+
+/**
+ * @brief 在矩形内填充锥形渐变 / Fill a rectangle with a conic gradient
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     rect 目标矩形（用户空间坐标）/ Target rectangle in user-space coordinates
+ * @param[in]     radius 圆角半径，不超过 0.5 时按直角处理 / Corner radius; at most 0.5 means square corners
+ * @param[in]     cx 中心 X / Centre X
+ * @param[in]     cy 中心 Y / Centre Y
+ * @param[in]     from_deg 起始角（度），0 指向正上方、顺时针为正 / Start angle in degrees, 0 points up and increases clockwise
+ * @param[in]     stops 色标数组 / Colour stop array
+ * @param[in]     stop_count 色标个数 / Number of colour stops
+ *
+ * @note 参数 t 取从 `from_deg` 起顺时针扫过一周的归一化角度 / The parameter t is the
+ *       normalised angle swept clockwise from `from_deg` across one full turn
+ *
+ * @see hpe_fill_radial_gradient hpe_fill_round_rect_gradient
+ */
+void hpe_fill_conic_gradient(HpePixmap *pm, HpeRect rect, float radius, float cx, float cy,
+                             float from_deg, const HpeRasterStop *stops, int stop_count);
+
+/**
  * @brief 在矩形周围绘制柔和投影 / Draw a soft drop shadow around a rectangle
  *
  * @details 用若干层同心圆角矩形（alpha 由外向内递增）近似高斯模糊，最内层保持完全不透明。

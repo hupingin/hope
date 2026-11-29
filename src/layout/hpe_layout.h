@@ -109,6 +109,12 @@ typedef struct HpeBox {
     float scroll_port_h; /* the visible (padding-box) height used to clamp */
     float scroll_content_h; /* natural (unclamped) content height */
     int is_scroll_container;
+    /* `position:sticky` resolved insets, in pixels, for the `top` and `bottom`
+     * edges. A negative value means the longhand was `auto`, i.e. that side
+     * imposes no clamp. The actual clamp is applied at paint time, because the
+     * scrollport edge the box sticks to moves with the current scroll offset. */
+    float sticky_inset_top;
+    float sticky_inset_bottom;
 } HpeBox;
 
 /**
@@ -169,5 +175,20 @@ float hpe_layout_content_height(HpeBox *root);
  *         (except button types) and for `select` / `progress` / `meter`
  */
 int form_is_replaced_control(const HpeDomNode *node);
+
+/**
+ * @brief 求 `position:sticky` 盒在当前滚动下的纵向钳制量 / Vertical clamp of a `position:sticky` box under the current scroll
+ *
+ * @param[in] box 目标盒 / The box
+ * @param[in] origin 滚动端口上边的文档 y / Document y of the scrollport's top edge
+ * @param[in] port_h 滚动端口的高度 / Height of the scrollport
+ *
+ * @return 相对自然位置的像素位移；不适用或无需钳制时为 0 / Pixel shift from the natural position, 0 when it does not apply or no clamp is needed
+ *
+ * @note sticky 不是布局期的静态偏移：吸附边随滚动移动，所以判定放在绘制阶段
+ *       / Sticky is not a static layout offset: the edge it sticks to moves with the
+ *       scroll, so the decision belongs in the paint pass
+ */
+float hpe_layout_sticky_delta(const HpeBox *box, float origin, float port_h);
 
 #endif /* HPE_LAYOUT_H */

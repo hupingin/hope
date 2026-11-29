@@ -1307,3 +1307,114 @@ int hpe_intl_plural_one(double n)
 {
     return n == 1.0 || n == -1.0;
 }
+
+/**
+ * @brief 求 `position:sticky` 盒的纵向钳制位移 / Vertical clamp shift of a `position:sticky` box
+ *
+ * @param[in] box_top    盒边框盒在文档坐标的上边 / Document y of the box's border-box top
+ * @param[in] box_h      盒边框盒高度 / Border-box height of the box
+ * @param[in] inset_top  解析后的 `top` 像素值；负数表示 `auto` / Resolved `top`; negative means `auto`
+ * @param[in] inset_bottom 解析后的 `bottom` 像素值；负数表示 `auto` / Resolved `bottom`; negative means `auto`
+ * @param[in] port_top   滚动端口上边的文档 y / Document y of the scrollport's top edge
+ * @param[in] port_bottom 滚动端口下边的文档 y / Document y of the scrollport's bottom edge
+ *
+ * @return 相对自然位置的像素位移，无需钳制时为 0 / Pixel shift from the natural position, 0 when no clamp applies
+ *
+ * @note 两边都给定时 `top` 优先；盒不低于端口高时既不吸顶也不吸底 /
+ *       `top` wins when both edges are set; a box at least as tall as the port sticks to neither edge
+ *
+ * @see hpe_layout_sticky_delta
+ */
+float hpe_sticky_clamp_shift(float box_top, float box_h, float inset_top, float inset_bottom,
+                             float port_top, float port_bottom)
+{
+    float port_h = port_bottom - port_top;
+    float shift = 0.0f;
+    float edge, d;
+    if (inset_top < 0.0f && inset_bottom < 0.0f)
+        return 0.0f;
+    if (port_h <= 0.0f || box_h >= port_h)
+        return 0.0f;
+    if (inset_top >= 0.0f) {
+        edge = port_top + inset_top;
+        d = edge - box_top;
+        if (d > 0.0f)
+            shift = d;
+    }
+    if (inset_bottom >= 0.0f) {
+        edge = port_bottom - inset_bottom;
+        d = edge - (box_top + box_h);
+        /* `top` already claimed the box: the two edges must not fight over it */
+        if (d < 0.0f && (inset_top < 0.0f || shift == 0.0f))
+            shift = d;
+    }
+    return shift;
+}
+
+/**
+ * @brief 求径向渐变在设备空间的椭圆两轴半径 / Device-space ellipse radii of a radial gradient
+ *
+ * @param[in] mode     尺寸模式（`HpeRadialSize` 取值）/ Size mode (`HpeRadialSize` values)
+ * @param[in] shape_circle 非 0 表示 `circle` / Non-zero for `circle`
+ * @param[in] cx       中心 X（相对定位区左边）/ Centre X relative to the positioning area's left
+ * @param[in] cy       中心 Y（相对定位区上边）/ Centre Y relative to the positioning area's top
+ * @param[in] w        定位区宽 / Positioning-area width
+ * @param[in] h        定位区高 / Positioning-area height
+ * @param[out] rx      接收半径 X / Receives the radius along X
+ * @param[out] ry      接收半径 Y / Receives the radius along Y
+ *
+ * @note `ellipse` 的两个半轴分别取该轴到边/角的距离；`circle` 只取一个半径——`closest-*`
+ *       取各轴中较小者、`farthest-*` 取较大者（角类关键字本就只有一个值），因此非正方形
+ *       区域内仍渲染为正圆。中心被夹进定位区。纯数值计算，无绘制上下文依赖。
+ *       An `ellipse` takes each axis' distance to the relevant edge or corner; a
+ *       `circle` uses one radius — the smaller axis for `closest-*` and the larger
+ *       for `farthest-*` (corner keywords already yield a single value) — so it
+ *       stays round inside a non-square area. The centre is clamped into the
+ *       area. A pure numeric helper.
+ *
+ * @see paint_gradient_layer
+ */
+void hpe_radial_radii(int mode, int shape_circle, float cx, float cy, float w, float h,
+                      float *rx, float *ry)
+{
+    float dx, dy, fx, fy;
+
+    if (cx < 0.0f)
+        cx = 0.0f;
+    else if (cx > w)
+        cx = w;
+    if (cy < 0.0f)
+        cy = 0.0f;
+    else if (cy > h)
+        cy = h;
+    /* perpendicular distances to the nearest and farthest edges per axis */
+    dx = cx < w - cx ? cx : w - cx;
+    dy = cy < h - cy ? cy : h - cy;
+    fx = w - dx;
+    fy = h - dy;
+    switch (mode) {
+    case HPE_RADIAL_CLOSEST_SIDE:
+        *rx = dx;
+        *ry = dy;
+        break;
+    case HPE_RADIAL_FARTHEST_SIDE:
+        *rx = fx;
+        *ry = fy;
+        break;
+    case HPE_RADIAL_CLOSEST_CORNER:
+        *rx = *ry = (float)sqrt((double)(dx * dx + dy * dy));
+        break;
+    default: /* HPE_RADIAL_FARTHEST_CORNER, the CSS initial value */
+        *rx = *ry = (float)sqrt((double)(fx * fx + fy * fy));
+        break;
+    }
+    if (shape_circle) {
+        float r;
+        /* side keywords give two axis distances; a circle must pick one */
+        if (mode == HPE_RADIAL_CLOSEST_SIDE)
+            r = *rx < *ry ? *rx : *ry;
+        else
+            r = *rx > *ry ? *rx : *ry;
+        *rx = *ry = r;
+    }
+}

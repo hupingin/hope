@@ -418,3 +418,206 @@ HPE_TEST_CASE(dummy_task9, plural_one)
         HPE_TEST_ASSERT_INT(hpe_intl_plural_one(v), 0);
     }
 }
+
+/* ---------------- Task #10 Phase A pure helper ---------------- */
+
+/**
+ * @brief hpe_sticky_clamp_shift：黏性钳制几何的边界与随机输入
+ *        Boundary and random inputs for the sticky clamp rule
+ *
+ * @note 不变量：端口高非正或盒不低于端口高时既不吸顶也不吸底；两边都给定时
+ *       `top` 优先；吸顶后盒顶恰为 `port_top + inset_top`（包含块限制另行施加）。
+ *       Invariants: a non-positive port height, or a box at least as tall as the
+ *       port, yields no clamp; `top` wins when both edges are set; after clamping
+ *       to the top the box top is exactly `port_top + inset_top`.
+ */
+HPE_TEST_CASE(dummy_task10, sticky_clamp)
+{
+    HpeTestRng rng;
+    int i;
+    float box_top, box_h, inset_top, inset_bot, port_top, port_h, shift;
+
+    hpe_test_rng_init(&rng, 4001u);
+
+    /* no inset at all: both longhands are `auto` */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(100.0f, 20.0f, -1.0f, -1.0f, 0.0f, 300.0f),
+                         0.0f, 1e-6);
+    /* the classic case: the box has scrolled above its top inset, so it snaps down */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(0.0f, 20.0f, 4.0f, -1.0f, 50.0f, 350.0f),
+                         54.0f, 1e-6);
+    /* already below the inset: no movement at all */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(200.0f, 20.0f, 4.0f, -1.0f, 50.0f, 350.0f),
+                         0.0f, 1e-6);
+    /* bottom-only: the box is pushed up so its bottom lands on the bottom inset */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(330.0f, 20.0f, -1.0f, 6.0f, 50.0f, 350.0f),
+                         -6.0f, 1e-6);
+    /* both edges set and `top` wins: the box must not be dragged back by `bottom` */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(0.0f, 20.0f, 4.0f, 6.0f, 50.0f, 350.0f),
+                         54.0f, 1e-6);
+    /* a box taller than the port sticks to neither edge */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(-100.0f, 400.0f, 4.0f, 6.0f, 50.0f, 350.0f),
+                         0.0f, 1e-6);
+    /* a degenerate (zero-height) port must not produce a garbage shift */
+    HPE_TEST_ASSERT_NEAR(hpe_sticky_clamp_shift(10.0f, 4.0f, 4.0f, 6.0f, 80.0f, 80.0f),
+                         0.0f, 1e-6);
+
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        port_top = hpe_test_rng_edge_float(&rng, i, 0.0f, 1000.0f);
+        port_h = hpe_test_rng_edge_float(&rng, i, 1.0f, 900.0f);
+        box_h = hpe_test_rng_edge_float(&rng, i, 1.0f, 400.0f);
+        inset_top = hpe_test_rng_edge_float(&rng, i, 0.0f, 40.0f);
+        inset_bot = hpe_test_rng_edge_float(&rng, i, 0.0f, 40.0f);
+        box_top = hpe_test_rng_float(&rng, -500.0f, 1500.0f);
+        shift = hpe_sticky_clamp_shift(box_top, box_h, inset_top, inset_bot,
+                                       port_top, port_top + port_h);
+        if (box_h >= port_h) {
+            HPE_TEST_ASSERT_NEAR(shift, 0.0f, 1e-6); /* too tall to stick */
+            continue;
+        }
+        if (shift > 0.0f) {
+            /* pushed down: it lands exactly on the top inset (or is `top`-limited) */
+            HPE_TEST_ASSERT_NEAR(box_top + shift, port_top + inset_top, 1e-3);
+        } else if (shift < 0.0f) {
+            /* pulled up: its bottom lands exactly on the bottom inset */
+            HPE_TEST_ASSERT_NEAR(box_top + box_h + shift, port_top + port_h - inset_bot, 1e-3);
+        } else {
+            /* no movement is only legal when already inside the inset window */
+            HPE_TEST_ASSERT(box_top >= port_top + inset_top - 1e-3f);
+            HPE_TEST_ASSERT(box_top + box_h <= port_top + port_h - inset_bot + 1e-3f);
+        }
+    }
+}
+
+/* ---------------- Task #10 Phase B: radial / conic gradients ---------------- */
+
+/**
+ * @brief hpe_radial_radii：四种尺寸关键字 + 圆/椭圆 + 中心夹取
+ *        The four size keywords, circle vs ellipse and centre clamping
+ *
+ * @details Invariants: radii are never negative; `circle` always yields equal
+ *          axes; `closest-side` never exceeds `farthest-side` on both axes;
+ *          a centre outside the area is clamped so the result stays finite.
+ *          不变量：半径非负；`circle` 两轴相等；`closest-side` 两轴均不超过
+ *          `farthest-side`；越界中心被夹取，结果保持有限。
+ */
+HPE_TEST_CASE(dummy_task10b, radial_radii)
+{
+    HpeTestRng rng;
+    int i, mode;
+    float cx, cy, w, h, rx, ry, rx2, ry2;
+
+    hpe_test_rng_init(&rng, 4101u);
+
+    /* a 100x50 box centred at 50%/50%: side distances are 50 and 25 */
+    hpe_radial_radii(HPE_RADIAL_CLOSEST_SIDE, 0, 50.0f, 25.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, 50.0f, 1e-4);
+    HPE_TEST_ASSERT_NEAR(ry, 25.0f, 1e-4);
+    hpe_radial_radii(HPE_RADIAL_FARTHEST_SIDE, 0, 50.0f, 25.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, 50.0f, 1e-4);
+    HPE_TEST_ASSERT_NEAR(ry, 25.0f, 1e-4);
+    /* the corner is sqrt(50^2 + 25^2) away, for both corner keywords */
+    hpe_radial_radii(HPE_RADIAL_FARTHEST_CORNER, 0, 50.0f, 25.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, 55.9017f, 1e-3);
+    HPE_TEST_ASSERT_NEAR(ry, 55.9017f, 1e-3);
+    hpe_radial_radii(HPE_RADIAL_CLOSEST_CORNER, 0, 50.0f, 25.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, 55.9017f, 1e-3);
+    /* `circle` in the same non-square box must stay round */
+    hpe_radial_radii(HPE_RADIAL_CLOSEST_SIDE, 1, 50.0f, 25.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, ry, 1e-5);
+    HPE_TEST_ASSERT_NEAR(rx, 25.0f, 1e-4); /* circle takes the smaller axis here */
+    hpe_radial_radii(HPE_RADIAL_FARTHEST_SIDE, 1, 50.0f, 25.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, ry, 1e-5);
+    HPE_TEST_ASSERT_NEAR(rx, 50.0f, 1e-4); /* and the larger for farthest-* */
+    /* a centre outside the area is clamped into it */
+    hpe_radial_radii(HPE_RADIAL_FARTHEST_CORNER, 0, -40.0f, 900.0f, 100.0f, 50.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, 111.8034f, 1e-2); /* from the (0, 50) corner */
+    /* a degenerate area yields zero radii rather than NaN */
+    hpe_radial_radii(HPE_RADIAL_FARTHEST_CORNER, 0, 0.0f, 0.0f, 0.0f, 0.0f, &rx, &ry);
+    HPE_TEST_ASSERT_NEAR(rx, 0.0f, 1e-6);
+    HPE_TEST_ASSERT_NEAR(ry, 0.0f, 1e-6);
+
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        w = hpe_test_rng_edge_float(&rng, i, 0.0f, 400.0f);
+        h = hpe_test_rng_edge_float(&rng, i, 0.0f, 400.0f);
+        cx = hpe_test_rng_float(&rng, -100.0f, 500.0f);
+        cy = hpe_test_rng_float(&rng, -100.0f, 500.0f);
+        mode = hpe_test_rng_int(&rng, 0, 3);
+        hpe_radial_radii(mode, 0, cx, cy, w, h, &rx, &ry);
+        HPE_TEST_ASSERT(rx >= 0.0f && ry >= 0.0f);
+        hpe_radial_radii(mode, 1, cx, cy, w, h, &rx2, &ry2);
+        HPE_TEST_ASSERT_NEAR(rx2, ry2, 1e-4); /* a circle has one radius */
+        hpe_radial_radii(HPE_RADIAL_CLOSEST_SIDE, 0, cx, cy, w, h, &rx, &ry);
+        hpe_radial_radii(HPE_RADIAL_FARTHEST_SIDE, 0, cx, cy, w, h, &rx2, &ry2);
+        HPE_TEST_ASSERT(rx <= rx2 + 1e-4f && ry <= ry2 + 1e-4f);
+    }
+}
+
+/**
+ * @brief hpe_fill_radial_gradient / hpe_fill_conic_gradient：随机冒烟 + 端点不变量
+ *        Random smoke tests plus endpoint invariants
+ *
+ * @details The stop list runs red -> blue, so the pixel at the centre must be
+ *          close to the first stop and the far corner close to the last; the
+ *          gradient must also cover the interior opaquely (the bug fixed in
+ *          `rrect_sdf` used to leave it at 50% coverage).
+ *          色标为红 -> 蓝，故中心像素须接近首色标、远角接近末色标；渐变还必须
+ *          不透明地覆盖内部（`rrect_sdf` 修好前这里只有 50% 覆盖率）。
+ */
+HPE_TEST_CASE(dummy_task10b, radial_conic_fill)
+{
+    HpeTestRng rng;
+    int i, w, h, n;
+    float radius, cx, cy, rx, ry, from;
+    HpePixmap pm;
+    HpeRect r;
+    HpeRasterStop stops[4];
+    uint32_t centre, edge;
+
+    hpe_test_rng_init(&rng, 4102u);
+
+    /* one deterministic case: a 64x64 box, centre red -> edge blue */
+    hpe_pixmap_init(&pm, 64, 64);
+    r = hpe_rect(0.0f, 0.0f, 64.0f, 64.0f);
+    stops[0].pos = 0.0f;
+    stops[0].color = hpe_rgb(255, 0, 0);
+    stops[1].pos = 1.0f;
+    stops[1].color = hpe_rgb(0, 0, 255);
+    hpe_fill_radial_gradient(&pm, r, 0.0f, 32.0f, 32.0f, 32.0f, 32.0f, stops, 2);
+    centre = pm.pixels[32u * 64u + 32u];
+    HPE_TEST_ASSERT(((centre >> 16) & 0xFFu) > 200u); /* near the first stop */
+    HPE_TEST_ASSERT((centre & 0xFFu) < 60u);
+    HPE_TEST_ASSERT(((centre >> 24) & 0xFFu) == 0xFFu); /* fully opaque */
+    edge = pm.pixels[1u * 64u + 32u]; /* above the circle: the last stop shows */
+    HPE_TEST_ASSERT((edge & 0xFFu) > 200u);
+    hpe_pixmap_free(&pm);
+
+    /* conic: the centre column above the box centre is t = 0 -> first stop */
+    hpe_pixmap_init(&pm, 64, 64);
+    hpe_fill_conic_gradient(&pm, r, 0.0f, 32.0f, 32.0f, 0.0f, stops, 2);
+    edge = pm.pixels[2u * 64u + 32u];
+    HPE_TEST_ASSERT(((edge >> 16) & 0xFFu) > 200u);
+    hpe_pixmap_free(&pm);
+
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        w = hpe_test_rng_edge_int(&rng, i, 8, 64);
+        h = hpe_test_rng_edge_int(&rng, i, 8, 64);
+        n = hpe_test_rng_edge_int(&rng, i, 1, 4);
+        radius = hpe_test_rng_edge_float(&rng, i, 0.0f, (float)(w / 2));
+        make_stops(&rng, stops, n);
+        hpe_pixmap_init(&pm, w, h);
+        r = hpe_rect(0.0f, 0.0f, (float)w, (float)h);
+        cx = hpe_test_rng_float(&rng, 0.0f, (float)w);
+        cy = hpe_test_rng_float(&rng, 0.0f, (float)h);
+        rx = hpe_test_rng_edge_float(&rng, i, 0.0f, (float)w);
+        ry = hpe_test_rng_edge_float(&rng, i, 0.0f, (float)h);
+        from = hpe_test_rng_edge_float(&rng, i, -720.0f, 720.0f);
+        hpe_fill_radial_gradient(&pm, r, radius, cx, cy, rx, ry, stops, n);
+        hpe_fill_conic_gradient(&pm, r, radius, cx, cy, from, stops, n);
+        HPE_TEST_ASSERT(pm.pixels != NULL);
+        /* degraded arguments must be no-ops rather than crashes */
+        hpe_fill_radial_gradient(&pm, r, radius, cx, cy, 0.0f, 0.0f, stops, n);
+        hpe_fill_conic_gradient(NULL, r, radius, cx, cy, from, stops, n);
+        hpe_fill_conic_gradient(&pm, r, radius, cx, cy, from, stops, 0);
+        hpe_pixmap_free(&pm);
+    }
+}

@@ -273,6 +273,14 @@ static void set_sides(HpeStyle *d, const char *value, int is_margin){
 
 /* ---------------- gradient / shadow / transform helpers ---------------- */
 
+/* defined further down with the other background longhands, but reused by the
+ * radial-gradient prelude parser above them */
+static void apply_background_position(HpeStyle *d, const char *value);
+
+/* the geometric output of a gradient prelude; kept separate from HpeStyle so the
+ * first layer and the stacked `bg_layers[]` entries share one code path */
+typedef HpeBgGeom HpeGradGeom;
+
 /**
  * @brief 解析角度/数值 token，支持 `deg`/`rad`/`turn` 等后缀 / Parse an angle or number token, accepting `deg`, `rad` and `turn` suffixes
  *
@@ -454,34 +462,47 @@ static void distribute_gradient_stops(HpeBackground *bg, int count)
 }
 
 /**
- * @brief 把 `linear-gradient(...)` 的参数体解析为色标数组 / Parse a `linear-gradient(...)` body into the stop array
+ * @brief 把渐变参数体解析为色标数组并取出前导段 / Parse a gradient body into stops and capture its prelude
  *
- * @details 按顶层逗号分段，跳过空段与方向段，颜色段写入 `bg->stops`（上限 `HPE_MAX_GRADIENT_STOPS`），同时输出首个方向段解析出的角度。
- *          The body is split on top-level commas; empty and direction segments are skipped, colour segments are written into `bg->stops` up to `HPE_MAX_GRADIENT_STOPS`, and the angle parsed from the leading direction segment is returned.
+ * @details 按顶层逗号分段；首个"不是颜色"的段被视为前导段（方向 / 形状 / 起点），
+ *          既用于线性渐变的 `to right`，也用于径向与锥形渐变的形状与 `at` 位置。
+ *          The body is split on top-level commas; the first segment that is not a
+ *          colour is taken as the prelude (direction, shape or start point), which
+ *          serves `to right` for linear gradients as well as the shape and `at`
+ *          position of radial and conic ones.
  *
  * @param[in,out] body 渐变的参数体（会被就地改写）/ Gradient argument body, modified in place
  * @param[in,out] bg 接收色标的渐变描述 / Gradient description that receives the stops
- * @param[out]    angle 渐变角度（度）/ Receives the gradient angle in degrees
+ * @param[in,out] angle 进入时为默认角度，前导段可改写它 / Default angle on entry, possibly rewritten by the prelude
+ * @param[out]    pre 前导段文本缓冲，可为 NULL / Prelude text buffer, may be NULL
+ * @param[in]     pcap `pre` 的容量 / Capacity of `pre`
  *
  * @return 写入的色标个数 / Number of stops written
  *
- * @see parse_linear_gradient distribute_gradient_stops
+ * @see parse_linear_gradient parse_radial_gradient parse_conic_gradient
  */
-static int collect_gradient_stops(char *body, HpeBackground *bg, float *angle)
+static int collect_gradient_stops(char *body, HpeBackground *bg, float *angle, char *pre,
+                                  size_t pcap)
 {
     char *seg[16];
     int nseg = split_top_level(body, seg, 16);
     int count = 0;
     int i;
 
+    if (pre && pcap)
+        pre[0] = '\0';
     for (i = 0; i < nseg; i++) {
         char *tok = hpe_trim(seg[i]);
         HpeColor c;
         float pos;
         if (!*tok)
             continue;
-        if (gradient_direction(tok, angle))
+        if (count == 0 && !parse_gradient_stop(tok, &c, &pos)) {
+            if (pre && pcap)
+                snprintf(pre, pcap, "%s", tok);
+            gradient_direction(tok, angle);
             continue;
+        }
         if (!parse_gradient_stop(tok, &c, &pos))
             continue;
         if (count < HPE_MAX_GRADIENT_STOPS) {
@@ -531,7 +552,7 @@ static int parse_linear_gradient(const char *value, HpeBackground *bg)
 
     {
         char *body = hpe_strndup(lp + 1, (size_t)(rp - lp - 1));
-        count = collect_gradient_stops(body, bg, &angle);
+        count = collect_gradient_stops(body, bg, &angle, NULL, 0);
         hpe_free(body);
     }
     if (count < 2)
@@ -539,6 +560,179 @@ static int parse_linear_gradient(const char *value, HpeBackground *bg)
     distribute_gradient_stops(bg, count);
     bg->kind = HPE_BG_LINEAR_GRADIENT;
     bg->angle_deg = angle;
+    bg->stop_count = count;
+    return 1;
+}
+
+/**
+ * @brief 解析径向渐变的形状与中心前导段 / Parse a radial gradient's shape and centre prelude
+ *
+ * @details 识别可选的 `circle` / `ellipse`、可选的半径尺寸关键字（`closest-side` /
+ *          `farthest-side` / `closest-corner` / `farthest-corner`）以及 `at <x> <y>`
+ *          位置。中心与半径都以定位区为基准存成 0..1 的比例。
+ *          It recognises the optional `circle` / `ellipse`, an optional extent
+ *          keyword (`closest-side`, `farthest-side`, `closest-corner`,
+ *          `farthest-corner`) and an `at <x> <y>` position. The centre and radii are
+ *          stored as 0..1 fractions of the positioning area.
+ *
+ * @param[in]     pre 前导段文本 / Prelude text
+ * @param[in,out] g 接收形状与中心 / Receives the shape and centre
+ *
+ * @note 缺省为 `ellipse farthest-corner at center`（与 CSS 初始值一致）/ The defaults
+ *       are `ellipse farthest-corner at center`, matching the CSS initial values
+ *
+ * @see parse_radial_gradient
+ */
+static void parse_radial_prelude(const char *pre, HpeGradGeom *g)
+{
+    char buf[128];
+    char *at;
+    g->radial = 1;
+    g->radial_circle = 0;
+    g->radial_size = HPE_RADIAL_FARTHEST_CORNER;
+    g->radial_cx = 0.5f;
+    g->radial_cy = 0.5f;
+    if (!pre || !*pre)
+        return;
+    snprintf(buf, sizeof(buf), "%s", pre);
+    if (strstr(buf, "circle"))
+        g->radial_circle = 1;
+    if (strstr(buf, "closest-side"))
+        g->radial_size = HPE_RADIAL_CLOSEST_SIDE;
+    else if (strstr(buf, "farthest-side"))
+        g->radial_size = HPE_RADIAL_FARTHEST_SIDE;
+    else if (strstr(buf, "closest-corner"))
+        g->radial_size = HPE_RADIAL_CLOSEST_CORNER;
+    at = strstr(buf, "at ");
+    if (at) {
+        HpeStyle tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        apply_background_position(&tmp, at + 3);
+        g->radial_cx = tmp.bg_pos.x_pct ? tmp.bg_pos.x * 0.01f : 0.5f;
+        g->radial_cy = tmp.bg_pos.y_pct ? tmp.bg_pos.y * 0.01f : 0.5f;
+    }
+}
+
+/**
+ * @brief 解析 `radial-gradient(...)` 为背景描述 / Parse `radial-gradient(...)` into a background description
+ *
+ * @details 色标解析与线性渐变共用，前导段交 `parse_radial_prelude` 处理形状、中心与半径。
+ *          Stop parsing is shared with the linear gradient; the prelude goes through
+ *          `parse_radial_prelude` for the shape, centre and radii.
+ *
+ * @param[in]     value 属性值文本 / Property value text
+ * @param[in,out] bg 接收解析结果的背景描述 / Background description that receives the result
+ * @param[out]    g 接收几何参数 / Receives the geometry
+ *
+ * @return 成功返回 1，否则返回 0 / 1 on success, 0 otherwise
+ *
+ * @see parse_radial_prelude parse_conic_gradient
+ */
+static int parse_radial_gradient(const char *value, HpeBackground *bg, HpeGradGeom *g)
+{
+    const char *lp, *rp;
+    char pre[128];
+    int count;
+    float angle = 0.0f;
+    bg->kind = HPE_BG_NONE;
+    bg->stop_count = 0;
+    if (!value)
+        return 0;
+    while (*value && hpe_is_space(*value))
+        value++;
+    if (!hpe_starts_with_i(value, "radial-gradient"))
+        return 0;
+    lp = strchr(value, '(');
+    if (!lp)
+        return 0;
+    rp = strrchr(lp, ')');
+    if (!rp || rp <= lp)
+        return 0;
+    {
+        char *body = hpe_strndup(lp + 1, (size_t)(rp - lp - 1));
+        count = collect_gradient_stops(body, bg, &angle, pre, sizeof(pre));
+        hpe_free(body);
+    }
+    if (count < 2)
+        return 0;
+    distribute_gradient_stops(bg, count);
+    parse_radial_prelude(pre, g);
+    bg->kind = HPE_BG_RADIAL_GRADIENT;
+    bg->stop_count = count;
+    return 1;
+}
+
+/**
+ * @brief 解析 `conic-gradient(...)` 起始角前导段 / Parse a conic gradient's start-angle prelude
+ *
+ * @details 识别 `from Ndeg`（也接受 `rad` / `turn` 后缀），缺省为 0（指向正上方）。
+ *          It recognises `from Ndeg` (also accepting `rad` / `turn`) and defaults to
+ *          0, pointing straight up.
+ *
+ * @param[in]     pre 前导段文本 / Prelude text
+ * @param[in,out] g 接收起始角 / Receives the start angle
+ *
+ * @see parse_conic_gradient
+ */
+static void parse_conic_prelude(const char *pre, HpeGradGeom *g)
+{
+    const char *from;
+    float v;
+    g->radial = 0;
+    g->conic_from = 0.0f;
+    if (!pre || !*pre)
+        return;
+    from = strstr(pre, "from ");
+    if (from && parse_float_token(hpe_trim((char *)from + 5), &v))
+        g->conic_from = v;
+}
+
+/**
+ * @brief 解析 `conic-gradient(...)` 为背景描述 / Parse `conic-gradient(...)` into a background description
+ *
+ * @details 色标解析与线性渐变共用，起始角由 `parse_conic_prelude` 取出并存入 `bg->angle_deg`。
+ *          Stop parsing is shared with the linear gradient; the start angle comes
+ *          from `parse_conic_prelude` and is stored in `bg->angle_deg`.
+ *
+ * @param[in]     value 属性值文本 / Property value text
+ * @param[in,out] bg 接收解析结果的背景描述 / Background description that receives the result
+ * @param[out]    g 接收起始角 / Receives the start angle
+ *
+ * @return 成功返回 1，否则返回 0 / 1 on success, 0 otherwise
+ *
+ * @see parse_conic_prelude parse_radial_gradient
+ */
+static int parse_conic_gradient(const char *value, HpeBackground *bg, HpeGradGeom *g)
+{
+    const char *lp, *rp;
+    char pre[128];
+    int count;
+    float angle = 0.0f;
+    bg->kind = HPE_BG_NONE;
+    bg->stop_count = 0;
+    if (!value)
+        return 0;
+    while (*value && hpe_is_space(*value))
+        value++;
+    if (!hpe_starts_with_i(value, "conic-gradient"))
+        return 0;
+    lp = strchr(value, '(');
+    if (!lp)
+        return 0;
+    rp = strrchr(lp, ')');
+    if (!rp || rp <= lp)
+        return 0;
+    {
+        char *body = hpe_strndup(lp + 1, (size_t)(rp - lp - 1));
+        count = collect_gradient_stops(body, bg, &angle, pre, sizeof(pre));
+        hpe_free(body);
+    }
+    if (count < 2)
+        return 0;
+    distribute_gradient_stops(bg, count);
+    parse_conic_prelude(pre, g);
+    bg->kind = HPE_BG_CONIC_GRADIENT;
+    bg->angle_deg = g->conic_from;
     bg->stop_count = count;
     return 1;
 }
@@ -959,8 +1153,8 @@ static HpeOverflow overflow_keyword(const char *tok)
 /**
  * @brief 把 `display` 声明写入样式 / Write a `display` declaration into the style
  *
- * @details 识别 `none`/`inline-block`/`flex`/`inline`，其余（含缺省）按 `block` 处理；`inline-flex` 因引擎没有行内级弹性容器而被提升为 `flex`。
- *          It recognises `none`, `inline-block`, `flex` and `inline` and treats everything else, including the default, as `block`; `inline-flex` is blockified to `flex` because the engine has no inline-level flex container.
+ * @details 识别 `none`/`inline-block`/`flex`/`grid`/各表格内显示值/`flow-root`/`inline`，其余（含缺省）按 `block` 处理；`inline-flex` 因引擎没有行内级弹性容器而被提升为 `flex`。
+ *          It recognises `none`, `inline-block`, `flex`, `grid`, every table-internal display, `flow-root` and `inline`, and treats everything else, including the default, as `block`; `inline-flex` is blockified to `flex` because the engine has no inline-level flex container.
  *
  * @param[in,out] d 目标样式 / Target style
  * @param[in]     value 声明值 / Declaration value
@@ -992,6 +1186,9 @@ static void apply_display(HpeStyle *d, const char *value)
         d->display = HPE_DISPLAY_TABLE_ROW_GROUP;
     else if (!strcmp(value, "table-caption"))
         d->display = HPE_DISPLAY_TABLE_CAPTION;
+    else if (!strcmp(value, "flow-root"))
+        /* `flow-root` is a block container that always establishes a new BFC */
+        d->display = HPE_DISPLAY_FLOW_ROOT;
     else if (!strcmp(value, "inline"))
         d->display = HPE_DISPLAY_INLINE;
     else
@@ -1022,43 +1219,98 @@ static void apply_color(HpeStyle *d, const char *value)
 /* the `background` shorthand and `object-position` reuse parsers that are
  * defined further down with the other background longhands */
 static int parse_bg_url(const char *value, HpeBackground *bg);
-static void apply_background_position(HpeStyle *d, const char *value);
+static void apply_background_image(HpeStyle *d, const char *value);
+static int bg_value_is_image_list(const char *value);
 
 /**
- * @brief 解析 `background`/`background-color` 简写 / Parse the `background`/`background-color` shorthand
+ * @brief 解析颜色 token 并写入背景色 / Parse a colour token and write the background colour
  *
- * @details 先尝试 `linear-gradient(...)` 并写入背景图层；`none`/`transparent` 置为透明色；否则先整体解析颜色（`rgba(...)` 等带空格的函数式写法不拆分），失败再取最后一个颜色 token（处理 `1px solid #ccc` 之类）。
- *          It first tries `linear-gradient(...)` and writes the image layer; `none`/`transparent` become transparent; otherwise the whole value is parsed as a colour first (so `rgba(...)` with spaces is not split) and on failure the last colour token is used, handling cases like `1px solid #ccc`.
+ * @details 先整体解析（`rgba(...)` 等带空格的函数式写法不拆分），失败再取最后一个颜色 token；命中即置位。
+ *          The whole value is tried first (so a functional notation such as
+ *          `rgba(...)` with spaces is never split) and on failure the last colour
+ *          token is used; a hit sets the presence bit.
  *
  * @param[in,out] d 目标样式 / Target style
  * @param[in]     value 声明值 / Declaration value
  *
- * @see parse_linear_gradient last_color_token
+ * @see apply_background apply_background_color
  */
-static void apply_background(HpeStyle *d, const char *value)
+static void background_set_color(HpeStyle *d, const char *value)
 {
     HpeColor c;
 
-    /* `background: linear-gradient(...)` also sets the image layer */
-    if (parse_linear_gradient(value, &d->background_image)) {
-        d->set2 |= HPE_PROP2_BACKGROUND_IMAGE;
-        return;
-    }
-    /* `background: url(...) ...` sets the external image layer; the colour, if
-     * any, is still picked up below by last_color_token */
-    if (parse_bg_url(value, &d->background_image))
-        d->set2 |= HPE_PROP2_BACKGROUND_IMAGE;
-    if (!strcmp(value, "none") || !strcmp(value, "transparent")) {
-        d->background = hpe_rgba(0, 0, 0, 0);
-        d->set |= HPE_PROP_BACKGROUND;
-        return;
-    }
-    /* try the whole value first: functional notations such as
-       `rgba(217, 48, 37, 0.45)` contain spaces and must not be split */
     if (hpe_color_parse(value, &c) || last_color_token(value, &c)) {
         d->background = c;
         d->set |= HPE_PROP_BACKGROUND;
     }
+}
+
+/**
+ * @brief 解析 `background-color` 长属性 / Parse the `background-color` longhand
+ *
+ * @details 只改背景色，绝不动图像图层——`background-color` 与 `background` 简写不同，
+ *          后者会重置其它背景分量，前者只负责颜色。
+ *          It only touches the colour and never the image layer: unlike the
+ *          `background` shorthand, which resets the other sub-properties,
+ *          `background-color` owns the colour alone.
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @see apply_background background_set_color
+ */
+static void apply_background_color(HpeStyle *d, const char *value)
+{
+    if (!value)
+        return;
+    if (!strcmp(value, "none") || !strcmp(value, "transparent"))
+        d->background = hpe_rgba(0, 0, 0, 0);
+    else
+        background_set_color(d, value);
+    d->set |= HPE_PROP_BACKGROUND;
+}
+
+/**
+ * @brief 解析 `background` 简写 / Parse the `background` shorthand
+ *
+ * @details 先按顶层逗号切分：只含图像分量时整条交 `apply_background_image` 处理（含多层叠加）；`none`/`transparent` 清空颜色并重置图像层；否则逐分量取图像层与最后一个颜色 token（`rgba(...)` 等带空格的函数式写法不拆分）。作为简写，它总会重置图像图层。
+ *          The value is first split on top-level commas: a pure image list goes
+ *          wholesale to `apply_background_image` (stacking supported); `none` /
+ *          `transparent` clear the colour and reset the image layer; otherwise
+ *          components contribute their image layer and the last colour token wins.
+ *          Being a shorthand it always resets the image layer.
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @see apply_background_color apply_background_image background_set_color
+ */
+static void apply_background(HpeStyle *d, const char *value)
+{
+    /* a pure image list (one or more gradients / url()s) is a layer stack */
+    if (bg_value_is_image_list(value)) {
+        apply_background_image(d, value);
+        return;
+    }
+    /* `background: none` / `transparent` clear the colour and the image layer */
+    if (!strcmp(value, "none") || !strcmp(value, "transparent")) {
+        d->background = hpe_rgba(0, 0, 0, 0);
+        d->set |= HPE_PROP_BACKGROUND;
+        d->set2 &= ~HPE_PROP2_BACKGROUND_IMAGE;
+        return;
+    }
+    /* an image component (with or without a colour) resets the image layer */
+    if (strstr(value, "gradient") || hpe_starts_with_i(value, "url(")) {
+        apply_background_image(d, value);
+    } else {
+        /* colour-only shorthand: the image layer is reset as well */
+        d->background_image.kind = HPE_BG_NONE;
+        d->background_image.stop_count = 0;
+        d->background_image.url[0] = '\0';
+        d->bg_layer_count = 0;
+        d->set2 &= ~HPE_PROP2_BACKGROUND_IMAGE;
+    }
+    background_set_color(d, value);
 }
 
 /**
@@ -1717,8 +1969,8 @@ static void apply_font_family(HpeStyle *d, const char *value)
 /**
  * @brief 把 `position` 声明写入样式 / Write a `position` declaration into the style
  *
- * @details 识别 `relative`、`absolute`、`fixed`，其余（含 `static`）为 `HPE_POS_STATIC`。
- *          It recognises `relative`, `absolute` and `fixed`; everything else, including `static`, is `HPE_POS_STATIC`.
+ * @details 识别 `relative`、`absolute`、`fixed`、`sticky`，其余（含 `static`）为 `HPE_POS_STATIC`。
+ *          It recognises `relative`, `absolute`, `fixed` and `sticky`; everything else, including `static`, is `HPE_POS_STATIC`.
  *
  * @param[in,out] d 目标样式 / Target style
  * @param[in]     value 声明值 / Declaration value
@@ -1733,6 +1985,10 @@ static void apply_position(HpeStyle *d, const char *value)
         d->position = HPE_POS_ABSOLUTE;
     else if (!strcmp(value, "fixed"))
         d->position = HPE_POS_FIXED;
+    else if (!strcmp(value, "sticky"))
+        /* `sticky` is relative-positioned until the scrollport would move it past
+         * its inset, then it clamps to that edge */
+        d->position = HPE_POS_STICKY;
     else
         d->position = HPE_POS_STATIC;
     d->set |= HPE_PROP_POSITION;
@@ -2217,28 +2473,191 @@ static int parse_bg_url(const char *value, HpeBackground *bg)
 }
 
 /**
+ * @brief 把渐变的几何写入首层标量成员 / Store gradient geometry into the first layer's scalars
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     g 已解析的几何 / Parsed geometry
+ *
+ * @see apply_background_image bg_geom_store_layer
+ */
+static void bg_geom_store(HpeStyle *d, HpeGradGeom g)
+{
+    d->bg_radial = g.radial;
+    d->bg_radial_circle = g.radial_circle;
+    d->bg_radial_size = g.radial_size;
+    d->bg_radial_cx = g.radial_cx;
+    d->bg_radial_cy = g.radial_cy;
+    d->bg_conic_from = g.conic_from;
+}
+
+/**
+ * @brief 把渐变的几何写入一个附加图层 / Store gradient geometry into one stacked layer
+ *
+ * @param[in,out] lay 目标图层 / Target layer
+ * @param[in]     g 已解析的几何 / Parsed geometry
+ *
+ * @see apply_background_image bg_geom_store
+ */
+static void bg_geom_store_layer(HpeBgLayer *lay, HpeGradGeom g)
+{
+    lay->radial = g.radial;
+    lay->radial_circle = g.radial_circle;
+    lay->radial_size = g.radial_size;
+    lay->radial_cx = g.radial_cx;
+    lay->radial_cy = g.radial_cy;
+    lay->conic_from = g.conic_from;
+}
+
+/**
+ * @brief 判断单个分量是否恰为一个图像 / Test whether one component is exactly an image
+ *
+ * @details 该分量必须**整个**是 `none`、一个渐变函数或一个 `url(...)`；`url(bg.png)
+ *          no-repeat #f5f5f5` 这类带尾随关键字/颜色的分量不算，因为那属于「图像 + 颜色」简写。
+ *          The component must be *entirely* `none`, one gradient function or one
+ *          `url(...)`; a component carrying trailing keywords or a colour such as
+ *          `url(bg.png) no-repeat #f5f5f5` does not qualify, since that is the
+ *          image-plus-colour shorthand.
+ *
+ * @param[in] tok 已去空白的单个分量 / One component, already trimmed
+ *
+ * @return 是图像返回 1 / 1 when the component is an image
+ *
+ * @see bg_value_is_image_list
+ */
+static int bg_token_is_image(const char *tok)
+{
+    const char *end;
+
+    if (!strcmp(tok, "none"))
+        return 1;
+    if (hpe_starts_with_i(tok, "url(") || hpe_starts_with_i(tok, "linear-gradient(") ||
+        hpe_starts_with_i(tok, "radial-gradient(") || hpe_starts_with_i(tok, "conic-gradient(")) {
+        end = strrchr(tok, ')');
+        if (!end)
+            return 0;
+        end++;
+        while (*end && hpe_is_space(*end))
+            end++;
+        return *end == '\0';
+    }
+    return 0;
+}
+
+/**
+ * @brief 判断一个 `background` 值是否纯由图像分量构成 / Test whether a `background` value is a pure image list
+ *
+ * @details 按顶层逗号切分后，每一个分量都必须整体是一个图像（见 `bg_token_is_image`）
+ *          才算纯图像表；任一分量不是图像即返回 0，交由调用方按「图像 + 颜色」处理。
+ *          After a top-level comma split every component must itself be an image
+ *          (see `bg_token_is_image`); a single non-image component makes the whole
+ *          value a mixed shorthand for the caller to handle.
+ *
+ * @param[in] value 声明值 / Declaration value
+ *
+ * @return 纯图像表返回 1 / 1 when the value is a pure image list
+ *
+ * @see apply_background bg_token_is_image
+ */
+static int bg_value_is_image_list(const char *value)
+{
+    char *list, *seg[HPE_BG_LAYER_MAX];
+    int n, i, ok = 1;
+
+    if (!value || (!strstr(value, "gradient") && !strstr(value, "url(")))
+        return 0;
+    list = hpe_strndup(value, strlen(value));
+    n = split_top_level(list, seg, HPE_BG_LAYER_MAX);
+    for (i = 0; i < n; i++) {
+        if (bg_token_is_image(hpe_trim(seg[i])))
+            continue;
+        ok = 0;
+        break;
+    }
+    hpe_free(list);
+    return ok;
+}
+
+/**
+ * @brief 解析单个 `background-image` 分量 / Parse one `background-image` component
+ *
+ * @details 按 linear → radial → conic → url → none 的顺序尝试，命中即写图层与几何并置位 `g->radial`。
+ *          Tries linear, radial, conic, url and `none` in order; the first hit writes
+ *          the layer plus its geometry and sets `g->radial` accordingly.
+ *
+ * @param[in]     tok 单个分量文本（已去空白）/ One component, already trimmed
+ * @param[in,out] bg 接收图层 / Receives the layer
+ * @param[in,out] g 接收几何 / Receives the geometry
+ *
+ * @return 成功返回 1，否则返回 0 / 1 on success, 0 otherwise
+ *
+ * @see parse_linear_gradient parse_radial_gradient parse_conic_gradient
+ */
+static int parse_bg_image_token(const char *tok, HpeBackground *bg, HpeGradGeom *g)
+{
+    g->radial = 0;
+    if (parse_linear_gradient(tok, bg))
+        return 1;
+    if (parse_radial_gradient(tok, bg, g))
+        return 1;
+    if (parse_conic_gradient(tok, bg, g))
+        return 1;
+    if (parse_bg_url(tok, bg))
+        return 1;
+    if (!strcmp(tok, "none")) {
+        bg->kind = HPE_BG_NONE;
+        bg->stop_count = 0;
+        bg->url[0] = '\0';
+        return 1;
+    }
+    return 0;
+}
+
+/**
  * @brief 把 `background-image` 声明写入背景图层 / Write a `background-image` declaration into the image layer
  *
- * @details 能解析为线性渐变则写入渐变图层，能解析为 `url(...)` 则写入外链图层，`none` 则把图层类型置为 `HPE_BG_NONE`；各种情形都置位背景图层属性位。
- *          A linear gradient is written into the gradient layer, a `url(...)` into the external
- *          image layer and `none` clears the layer kind to `HPE_BG_NONE`; every case sets the
- *          background-image property bit.
+ * @details 按顶层逗号切分分量：首分量写入标量图层，其余依序写入 `bg_layers[]`（上限 `HPE_BG_LAYER_MAX`，超出的忽略）。任一分量解析失败即整体失败、不改动样式。
+ *          Components are split on top-level commas: the first goes to the scalar
+ *          layer and the rest fill `bg_layers[]` in order (capped at
+ *          `HPE_BG_LAYER_MAX`, extras ignored). Any component that fails to parse
+ *          fails the whole declaration without touching the style.
  *
  * @param[in,out] d 目标样式 / Target style
  * @param[in]     value 声明值 / Declaration value
  *
- * @see parse_linear_gradient parse_bg_url apply_background
+ * @see parse_bg_image_token apply_background
  */
 static void apply_background_image(HpeStyle *d, const char *value)
 {
-    if (parse_linear_gradient(value, &d->background_image)) {
-        d->set2 |= HPE_PROP2_BACKGROUND_IMAGE;
-    } else if (parse_bg_url(value, &d->background_image)) {
-        d->set2 |= HPE_PROP2_BACKGROUND_IMAGE;
-    } else if (!strcmp(value, "none")) {
-        d->background_image.kind = HPE_BG_NONE;
-        d->set2 |= HPE_PROP2_BACKGROUND_IMAGE;
+    char *list = hpe_strndup(value ? value : "", strlen(value ? value : ""));
+    char *seg[HPE_BG_LAYER_MAX];
+    HpeStyle tmp;
+    int n = split_top_level(list, seg, HPE_BG_LAYER_MAX);
+    int i;
+
+    tmp = *d; /* parse into a copy so a bad component cannot half-apply */
+    tmp.bg_layer_count = 0;
+    for (i = 0; i < n; i++) {
+        HpeGradGeom g;
+        memset(&g, 0, sizeof(g)); /* a url()/none component writes no geometry */
+        if (i == 0) {
+            if (!parse_bg_image_token(hpe_trim(seg[i]), &tmp.background_image, &g))
+                goto fail;
+            bg_geom_store(&tmp, g);
+        } else {
+            HpeBgLayer *lay = &tmp.bg_layers[i - 1];
+            memset(lay, 0, sizeof(*lay));
+            if (!parse_bg_image_token(hpe_trim(seg[i]), &lay->image, &g))
+                goto fail;
+            bg_geom_store_layer(lay, g);
+            lay->pos.size_auto = 1;
+            lay->repeat = HPE_BG_REPEAT_REPEAT;
+            tmp.bg_layer_count = i;
+        }
     }
+    tmp.set2 |= HPE_PROP2_BACKGROUND_IMAGE | HPE_PROP2_RADIAL_GRADIENT;
+    *d = tmp;
+fail:
+    hpe_free(list);
 }
 
 /**
@@ -3186,6 +3605,114 @@ static void apply_writing_mode(HpeStyle *d, const char *value)
     d->set2 |= HPE_PROP2_WRITING_MODE;
 }
 
+/**
+ * @brief 把 `contain` 声明写入样式 / Write a `contain` declaration into the style
+ *
+ * @details 识别 `none`、`strict`（= size layout paint style）、`content`
+ *          （= layout paint style）与 size/layout/paint/style 关键字的任意组合；
+ *          未识别的关键字忽略。结果存为 `HPE_CONTAIN_*` 位掩码。
+ *          It recognises `none`, `strict` (= size layout paint style), `content`
+ *          (= layout paint style) and any combination of the size/layout/paint/style
+ *          keywords; unknown keywords are ignored. The result is stored as an
+ *          `HPE_CONTAIN_*` bit mask.
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @see apply_isolation apply_will_change
+ */
+static void apply_contain(HpeStyle *d, const char *value)
+{
+    char buf[64];
+    char *tok[8];
+    int n, i, flags = 0;
+    if (!value || strlen(value) >= sizeof(buf))
+        return;
+    snprintf(buf, sizeof(buf), "%s", value);
+    n = split_ws(buf, tok, 8);
+    for (i = 0; i < n; i++) {
+        if (hpe_str_ieq(tok[i], "none")) {
+            flags = 0;
+            break;
+        } else if (hpe_str_ieq(tok[i], "strict")) {
+            flags |= HPE_CONTAIN_SIZE | HPE_CONTAIN_LAYOUT | HPE_CONTAIN_PAINT | HPE_CONTAIN_STYLE;
+        } else if (hpe_str_ieq(tok[i], "content")) {
+            flags |= HPE_CONTAIN_LAYOUT | HPE_CONTAIN_PAINT | HPE_CONTAIN_STYLE;
+        } else if (hpe_str_ieq(tok[i], "size")) {
+            flags |= HPE_CONTAIN_SIZE;
+        } else if (hpe_str_ieq(tok[i], "layout")) {
+            flags |= HPE_CONTAIN_LAYOUT;
+        } else if (hpe_str_ieq(tok[i], "paint")) {
+            flags |= HPE_CONTAIN_PAINT;
+        } else if (hpe_str_ieq(tok[i], "style")) {
+            flags |= HPE_CONTAIN_STYLE;
+        }
+    }
+    d->contain = flags;
+    d->set2 |= HPE_PROP2_CONTAIN;
+}
+
+/**
+ * @brief 把 `isolation` 声明写入样式 / Write an `isolation` declaration into the style
+ *
+ * @details 只有 `isolate` 会开启标志，`auto`（缺省）与未知值都回到 0。
+ *          Only `isolate` turns the flag on; `auto` (the initial value) and any
+ *          unknown value fall back to 0.
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @see apply_contain
+ */
+static void apply_isolation(HpeStyle *d, const char *value)
+{
+    d->isolate = hpe_str_ieq(value, "isolate");
+    d->set2 |= HPE_PROP2_ISOLATION;
+}
+
+/**
+ * @brief 把 `will-change` 声明写入样式 / Write a `will-change` declaration into the style
+ *
+ * @details 值是以逗号分隔的属性名列表，只保留会改变绘制的四项提示（transform /
+ *          opacity / scroll-position / contents），其余名字忽略。结果存为 `HPE_WILL_*` 位掩码。
+ *          The value is a comma-separated property list; only the four hints that
+ *          change painting are kept (transform / opacity / scroll-position /
+ *          contents) and every other name is ignored. The result is stored as an
+ *          `HPE_WILL_*` bit mask.
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @see apply_contain
+ */
+static void apply_will_change(HpeStyle *d, const char *value)
+{
+    char buf[128];
+    char *tok[16];
+    int n, i, flags = 0;
+    size_t k;
+    if (!value || strlen(value) >= sizeof(buf))
+        return;
+    snprintf(buf, sizeof(buf), "%s", value);
+    for (k = 0; buf[k]; k++) {
+        if (buf[k] == ',') /* the value is a comma list, not a space list */
+            buf[k] = ' ';
+    }
+    n = split_ws(buf, tok, 16);
+    for (i = 0; i < n; i++) {
+        if (hpe_str_ieq(tok[i], "transform"))
+            flags |= HPE_WILL_TRANSFORM;
+        else if (hpe_str_ieq(tok[i], "opacity"))
+            flags |= HPE_WILL_OPACITY;
+        else if (hpe_str_ieq(tok[i], "scroll-position"))
+            flags |= HPE_WILL_SCROLL_POSITION;
+        else if (hpe_str_ieq(tok[i], "contents"))
+            flags |= HPE_WILL_CONTENTS;
+    }
+    d->will_change = flags;
+    d->set2 |= HPE_PROP2_WILL_CHANGE;
+}
+
 /* name -> applier registry; the single source of truth for the property surface */
 typedef void (*PropApplier)(HpeStyle *d, const char *value);
 typedef struct {
@@ -3197,7 +3724,7 @@ static const PropEntry k_prop_table[] = {
     {"display", apply_display},
     {"color", apply_color},
     {"background", apply_background},
-    {"background-color", apply_background},
+    {"background-color", apply_background_color},
     {"min-width", apply_min_width},
     {"width", apply_width},
     {"height", apply_height},
@@ -3311,6 +3838,9 @@ static const PropEntry k_prop_table[] = {
     {"direction", apply_direction},
     {"writing-mode", apply_writing_mode},
     {"scrollbar-width", apply_scrollbar_width},
+    {"contain", apply_contain},
+    {"isolation", apply_isolation},
+    {"will-change", apply_will_change},
 };
 
 /**
@@ -6200,10 +6730,15 @@ static const ScalarCopy k_scalars_word2[] = {
     SCALAR_COPY(HPE_PROP2_BACKGROUND_REPEAT, bg_repeat),
     SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial),
     SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial_circle),
+    SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial_size),
     SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial_cx),
     SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial_cy),
-    SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial_rx),
-    SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_radial_ry),
+    /* the conic start angle rides the same presence bit as the radial geometry */
+    SCALAR_COPY(HPE_PROP2_RADIAL_GRADIENT, bg_conic_from),
+    /* extra `background` layers from a comma list; they ride the image layer's own
+     * presence bit so a later single-layer `background-image` clears them too */
+    SCALAR_COPY(HPE_PROP2_BACKGROUND_IMAGE, bg_layers),
+    SCALAR_COPY(HPE_PROP2_BACKGROUND_IMAGE, bg_layer_count),
     /* grid container specs */
     SCALAR_COPY(HPE_PROP2_GRID_TEMPLATE_COLUMNS, grid_cols),
     SCALAR_COPY(HPE_PROP2_GRID_TEMPLATE_ROWS, grid_rows),
@@ -6223,6 +6758,10 @@ static const ScalarCopy k_scalars_word2[] = {
     SCALAR_COPY(HPE_PROP2_DIRECTION, direction_rtl),
     SCALAR_COPY(HPE_PROP2_WRITING_MODE, writing_mode),
     SCALAR_COPY(HPE_PROP2_SCROLLBAR_WIDTH, scrollbar_width),
+    /* containment / isolation / will-change flags */
+    SCALAR_COPY(HPE_PROP2_CONTAIN, contain),
+    SCALAR_COPY(HPE_PROP2_ISOLATION, isolate),
+    SCALAR_COPY(HPE_PROP2_WILL_CHANGE, will_change),
 };
 
 /**

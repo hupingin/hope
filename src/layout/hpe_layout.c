@@ -293,6 +293,10 @@ static HpeBox *box_new(HpeBoxKind kind)
 {
     HpeBox *box = (HpeBox *)hpe_calloc(1, sizeof(HpeBox));
     box->kind = kind;
+    /* a negative sticky inset means "that longhand was `auto`", i.e. no clamp;
+     * it cannot be the zero initialiser because `top: 0` is a legal clamp */
+    box->sticky_inset_top = -1.0f;
+    box->sticky_inset_bottom = -1.0f;
     return box;
 }
 
@@ -387,7 +391,8 @@ static HpeBox *build_img_box(HpeDomNode *node, HpeStyle style)
      * exactly like an ordinary element */
     if (style.position == HPE_POS_ABSOLUTE || style.position == HPE_POS_FIXED ||
         style.display == HPE_DISPLAY_BLOCK || style.display == HPE_DISPLAY_FLEX ||
-        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE)
+        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE ||
+        style.display == HPE_DISPLAY_FLOW_ROOT)
         box = box_new(HPE_BOX_BLOCK);
     else
         box = box_new(HPE_BOX_INLINE_BLOCK);
@@ -517,7 +522,8 @@ static HpeBox *build_form_box(HpeDomNode *node, HpeStyle style)
 
     if (style.position == HPE_POS_ABSOLUTE || style.position == HPE_POS_FIXED ||
         style.display == HPE_DISPLAY_BLOCK || style.display == HPE_DISPLAY_FLEX ||
-        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE)
+        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE ||
+        style.display == HPE_DISPLAY_FLOW_ROOT)
         box = box_new(HPE_BOX_BLOCK);
     else
         box = box_new(HPE_BOX_INLINE_BLOCK);
@@ -551,7 +557,8 @@ static HpeBox *build_canvas_box(HpeDomNode *node, HpeStyle style)
 
     if (style.position == HPE_POS_ABSOLUTE || style.position == HPE_POS_FIXED ||
         style.display == HPE_DISPLAY_BLOCK || style.display == HPE_DISPLAY_FLEX ||
-        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE)
+        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE ||
+        style.display == HPE_DISPLAY_FLOW_ROOT)
         box = box_new(HPE_BOX_BLOCK);
     else
         box = box_new(HPE_BOX_INLINE_BLOCK);
@@ -612,7 +619,8 @@ static HpeBox *build_pseudo_box(HpeDomNode *node, HpeStylesheet *sheet, const Hp
      * anonymous inline carry the text would leak its style onto the siblings.
      * Block-level content is wrapped in a block box holding that text box. */
     if (style.display == HPE_DISPLAY_BLOCK || style.display == HPE_DISPLAY_FLEX ||
-        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE) {
+        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE ||
+        style.display == HPE_DISPLAY_FLOW_ROOT) {
         HpeBox *outer = box_new(HPE_BOX_BLOCK);
         HpeBox *inner = box_new(HPE_BOX_TEXT);
         outer->node = node;
@@ -947,9 +955,11 @@ static void band_edges(HpeFloatBand *band, float cb_x, float cb_w, float y0, flo
  *
  * @return 建立返回 1，否则 0 / 1 when it establishes a BFC, otherwise 0
  *
- * @note 浮动、绝对/固定定位、行内块、表格单元与 `overflow` 非 `visible` 的块容器
- *       均建立 BFC / Floats, absolutely/fixed positioned boxes, inline-blocks, table
- *       cells and block containers with a non-visible `overflow` all establish one
+ * @note 浮动、绝对/固定定位、行内块、表格单元、`display:flow-root`、`contain` 含
+ *       `layout`/`size` 的盒与 `overflow` 非 `visible` 的块容器均建立 BFC
+ *       / Floats, absolutely/fixed positioned boxes, inline-blocks, table cells,
+ *       `display:flow-root` boxes, boxes whose `contain` includes `layout`/`size`
+ *       and block containers with a non-visible `overflow` all establish one
  */
 static int establishes_bfc(HpeBox *box)
 {
@@ -961,6 +971,12 @@ static int establishes_bfc(HpeBox *box)
     if (box->kind == HPE_BOX_INLINE_BLOCK)
         return 1;
     if (s->display == HPE_DISPLAY_TABLE_CELL || s->display == HPE_DISPLAY_INLINE_BLOCK)
+        return 1;
+    /* `flow-root` is the author-facing way to ask for a fresh BFC; the size and
+     * layout halves of `contain` force one too (CSS Containment §2) */
+    if (s->display == HPE_DISPLAY_FLOW_ROOT)
+        return 1;
+    if (s->contain & (HPE_CONTAIN_LAYOUT | HPE_CONTAIN_SIZE))
         return 1;
     if (s->overflow_x != HPE_OVERFLOW_VISIBLE || s->overflow_y != HPE_OVERFLOW_VISIBLE)
         return 1;
@@ -4601,18 +4617,40 @@ static float block_resolve_height(LayoutCtx *ctx, HpeStyle *st, float content_h,
 }
 
 /**
- * @brief 应用 relative 定位偏移 / Apply the `relative` positioning offset
+ * @brief 应用 relative 与 sticky 定位的文档坐标偏移 / Apply the `relative` and `sticky` positioning offset
  *
  * @param[in]     ctx 布局上下文 / Layout context
  * @param[in,out] box 块盒 / Block box
  * @param[in]     avail_width 解析基准宽度 / Reference width for resolution
  *
- * @note 只处理 `position:relative`；须在 abspos 流程之前执行，使后代的包含块使用已平移的 padding 盒 / Only `position:relative` is handled; must run before the abspos pass so descendant containing blocks use the shifted padding box
+ * @note `relative` 平移本盒及子树；`sticky` 只记录钳制边（`top`/`bottom` 已解析成
+ *       像素），实际折算在绘制阶段完成，因为吸附边随当前滚动偏移移动。两者都须在
+ *       abspos 流程之前执行，使后代的包含块使用已平移的 padding 盒。
+ *       A `relative` box shifts itself and its subtree; `sticky` only records its
+ *       clamp edges (`top`/`bottom` resolved to pixels), because the edge it sticks
+ *       to moves with the live scroll offset and is therefore applied at paint time.
+ *       Both must run before the abspos pass so descendant containing blocks use
+ *       the shifted padding box.
  */
 static void block_apply_relative_offset(LayoutCtx *ctx, HpeBox *box, float avail_width)
 {
     HpeStyle *st = &box->style;
     float ox = 0.0f, oy = 0.0f;
+    if (st->position == HPE_POS_STICKY) {
+        if (st->inset[0].unit != HPE_LEN_AUTO)
+            box->sticky_inset_top = resolve_len(ctx, st, st->inset[0], avail_width);
+        if (st->inset[2].unit != HPE_LEN_AUTO)
+            box->sticky_inset_bottom = resolve_len(ctx, st, st->inset[2], avail_width);
+        /* sticky honours the horizontal insets as an ordinary relative shift --
+         * only the vertical edges need the scroll-dependent clamp */
+        if (st->inset[3].unit != HPE_LEN_AUTO)
+            ox = resolve_len(ctx, st, st->inset[3], avail_width);
+        else if (st->inset[1].unit != HPE_LEN_AUTO)
+            ox = -resolve_len(ctx, st, st->inset[1], avail_width);
+        if (ox != 0.0f)
+            box_shift(box, ox, 0.0f);
+        return;
+    }
     if (st->position != HPE_POS_RELATIVE)
         return;
     if (st->inset[3].unit != HPE_LEN_AUTO)
@@ -4625,6 +4663,87 @@ static void block_apply_relative_offset(LayoutCtx *ctx, HpeBox *box, float avail
         oy = -resolve_len(ctx, st, st->inset[2], avail_width);
     if (ox != 0.0f || oy != 0.0f)
         box_shift(box, ox, oy);
+}
+
+/**
+ * @brief 求 `position:sticky` 盒在当前滚动下的纵向钳制量 / Vertical clamp of a `position:sticky` box under the current scroll
+ *
+ * @param[in] box 目标盒 / The box
+ * @param[in] port_top 滚动端口上边的文档 y / Document y of the scrollport's top edge
+ * @param[in] port_bottom 滚动端口下边的文档 y / Document y of the scrollport's bottom edge
+ *
+ * @return 相对自然位置的像素位移；不适用或无需钳制时为 0 / Pixel shift from the natural position, 0 when it does not apply or no clamp is needed
+ *
+ * @note 上边与下边同时给定时先满足 `top`（与浏览器一致）；`top:auto` 时退化为只在
+ *       越过下边界时上移。盒不低于滚动端口高时不钳制，避免把整块内容推出视口。
+ *       判定逻辑本身与布局无关，落在 `hpe_sticky_clamp_shift`，这里只做盒字段适配。
+ *       When both edges are given `top` wins, matching browsers; with `top:auto` the
+ *       box only shifts up once it would pass the bottom edge. A box at least as tall
+ *       as the scrollport is never clamped, which would otherwise push it entirely
+ *       out. The rule itself has no layout dependency and lives in
+ *       `hpe_sticky_clamp_shift`; this wrapper only adapts the box fields.
+ *
+ * @see hpe_sticky_clamp_shift hpe_layout_sticky_delta
+ */
+static float sticky_clamp_delta(const HpeBox *box, float port_top, float port_bottom)
+{
+    return hpe_sticky_clamp_shift(box->border_box.y, box->border_box.h, box->sticky_inset_top,
+                                  box->sticky_inset_bottom, port_top, port_bottom);
+}
+
+/**
+ * @brief 把 sticky 位移限制在包含块之内 / Limit a sticky shift to the containing block
+ *
+ * @param[in] box 目标盒 / The box
+ * @param[in] shift 钳制量 / The clamp shift
+ *
+ * @return 限制后的位移 / The limited shift
+ *
+ * @note 规范要求黏性盒始终落在其包含块内：包含块滚出视口后黏性盒随之离开，
+ *       不会越过包含块的上下边继续吸附。包含块取最近的块容器祖先（此处即父盒）
+ *       的内容盒；父盒缺失时不做限制。
+ *       The spec keeps a sticky box inside its containing block: once the block
+ *       scrolls out of view the sticky box leaves with it instead of sticking
+ *       forever. The containing block is the nearest block-container ancestor
+ *       (here, the parent box); without a parent no limit is applied.
+ *
+ * @see hpe_layout_sticky_delta
+ */
+static float sticky_limit_to_cb(const HpeBox *box, float shift)
+{
+    const HpeBox *cb = box->parent;
+    float top, bottom, lo, hi;
+    if (!cb || cb->content_box.h <= 0.0f)
+        return shift;
+    top = box->border_box.y + shift;
+    bottom = top + box->border_box.h;
+    lo = cb->content_box.y;
+    hi = lo + cb->content_box.h;
+    if (top < lo)
+        shift += lo - top;
+    else if (bottom > hi)
+        shift -= bottom - hi;
+    return shift;
+}
+
+/**
+ * @brief 公开的 sticky 钳制量（供绘制阶段调用）/ Public sticky clamp, to be called from the paint pass
+ *
+ * @param[in] box 目标盒 / The box
+ * @param[in] origin 滚动端口上边的文档 y / Document y of the scrollport's top edge
+ * @param[in] port_h 滚动端口的高度 / Height of the scrollport
+ *
+ * @return 相对自然位置的像素位移 / Pixel shift from the natural position
+ *
+ * @note 端口由调用方给出（页面滚动已折算进 `origin`），布局模块不需要反查引擎状态
+ *       / The caller supplies the scrollport (with the page scroll already folded
+ *       into `origin`), so the layout module never has to reach back into engine state.
+ *
+ * @see sticky_clamp_delta
+ */
+float hpe_layout_sticky_delta(const HpeBox *box, float origin, float port_h)
+{
+    return sticky_limit_to_cb(box, sticky_clamp_delta(box, origin, origin + port_h));
 }
 
 /**

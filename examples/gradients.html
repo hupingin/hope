@@ -1,0 +1,122 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>radial-gradient / conic-gradient (CSS background)</title>
+<style>
+  body { margin: 0; background-color: #ffffff; font-family: sans-serif; font-size: 12px; }
+
+  /* the linear case that already shipped, kept here as the reference row */
+  .lin { width: 150px; height: 40px; margin: 6px 8px;
+         background: linear-gradient(to right, #d93025, #1a73e8); }
+
+  /* a radial gradient with an off-centre focal point: the red core must sit at
+   * 30%/40% of the box, not in the middle */
+  .rad { width: 150px; height: 90px; margin: 6px 8px;
+         background: radial-gradient(circle at 30% 40%, #d93025, #1a73e8); }
+
+  /* `circle` in a non-square box must still render round, so the left and right
+   * edges of the ring are symmetric about the centre */
+  .rad-side { width: 80px; height: 80px; margin: 6px 8px;
+              background-image: radial-gradient(closest-side, #f9ab00, #ffffff); }
+
+  /* a conic sweep starting at 90deg: the first stop lands on the right edge */
+  .conic { width: 90px; height: 90px; margin: 6px 8px;
+           background: conic-gradient(from 90deg, #d93025, #188038, #1a73e8, #d93025); }
+
+  /* rounded corners must clip the gradient, not the other way round */
+  .rad-round { width: 140px; height: 60px; margin: 6px 8px; border-radius: 24px;
+               background: radial-gradient(circle at 50% 50%, #ffffff, #188038); }
+
+  /* a two-layer stack: the first-declared layer is painted on top, so the
+   * semi-transparent red radial tints the opaque blue linear underneath it */
+  .stack { width: 150px; height: 60px; margin: 6px 8px;
+           background-image: radial-gradient(circle at 50% 50%, rgba(217,48,37,0.75), rgba(217,48,37,0.75)),
+                             linear-gradient(to right, #1a73e8, #1a73e8); }
+
+  /* the outer corner of a single-layer stack must be the pure lower colour */
+  .stack-corner { width: 150px; height: 60px; margin: 6px 8px;
+                  background-image: url(assets/logo.png), linear-gradient(to right, #188038, #188038); }
+
+  .cap { margin: 0 8px 4px 8px; color: #55667e; }
+</style>
+</head>
+<body>
+  <div class="lin" id="lin"></div>
+  <div class="cap">linear-gradient (reference)</div>
+
+  <div class="rad" id="rad"></div>
+  <div class="cap">radial-gradient(circle at 30% 40%) &mdash; core towards the top-left</div>
+
+  <div class="rad-side" id="radside"></div>
+  <div class="cap">radial-gradient(closest-side) &mdash; a round ring in a square box</div>
+
+  <div class="conic" id="conic"></div>
+  <div class="cap">conic-gradient(from 90deg) &mdash; sweep starts on the right edge</div>
+
+  <div class="rad-round" id="radround"></div>
+  <div class="cap">radial-gradient behind border-radius: the corners stay clipped</div>
+
+  <div class="stack" id="stack"></div>
+  <div class="cap">two layers: the first-declared radial sits above the linear below</div>
+
+  <div class="stack-corner" id="stackcorner"></div>
+  <div class="cap">layer stack with a url() underneath: the corner shows the lower colour</div>
+
+  <div id="out" style="padding:8px;font-family:monospace;font-size:11px"></div>
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+function near(name, got, want) { ck(name, Math.abs(got - want) <= 1, true); }
+function rect(id) { return document.getElementById(id).getBoundingClientRect(); }
+function finish() {
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  document.getElementById("out").textContent = lines.join("\n");
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+
+/* ---- every gradient box lays out at exactly the size it asked for: a parsing
+ *      failure would have left the box unstyled and therefore zero height ---- */
+near("linear row height is 40", rect("lin").height, 40);
+near("radial box height is 90", rect("rad").height, 90);
+near("closest-side box is square", rect("radside").width - rect("radside").height, 0);
+near("conic box is 90x90", rect("conic").width + rect("conic").height, 180);
+near("rounded radial keeps its 60px height", rect("radround").height, 60);
+near("layer stack keeps its 60px height", rect("stack").height, 60);
+
+/* ---- the boxes stack vertically with their margins, so a gradient that failed
+ *      to parse (and collapsed the box) would shift every later row up ---- */
+ck("rows stack downwards", rect("rad").top > rect("lin").bottom, true);
+ck("conic sits below the radial box", rect("conic").top > rect("radside").bottom, true);
+ck("rounded radial is last of the single layers", rect("radround").top > rect("conic").bottom, true);
+ck("the layer stack sits below it", rect("stack").top > rect("radround").bottom, true);
+ck("the url stack is the last row", rect("stackcorner").top > rect("stack").bottom, true);
+
+/* ---- width is not influenced by the image layer ---- */
+near("radial box width matches its declaration", rect("rad").width, 150);
+near("rounded radial keeps the declared 140px width", rect("radround").width, 140);
+near("layer stack keeps the declared 150px width", rect("stack").width, 150);
+
+/* ---- getComputedStyle must expose the image layer, including stacked layers ---- */
+ck("computed radial reports a radial-gradient",
+   getComputedStyle(document.getElementById("rad")).getPropertyValue("background-image")
+     .indexOf("radial-gradient") === 0, true);
+ck("computed conic reports a conic-gradient",
+   getComputedStyle(document.getElementById("conic")).getPropertyValue("background-image")
+     .indexOf("conic-gradient") === 0, true);
+ck("computed two-layer stack lists both layers",
+   getComputedStyle(document.getElementById("stack")).getPropertyValue("background-image")
+     .indexOf("radial-gradient") === 0 &&
+   getComputedStyle(document.getElementById("stack")).getPropertyValue("background-image")
+     .indexOf("linear-gradient") > 0, true);
+
+finish();
+</script>
+</body>
+</html>

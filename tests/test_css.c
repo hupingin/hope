@@ -330,3 +330,258 @@ HPE_TEST_CASE(custom, at_property)
     hpe_css_free(&sheet);
     hpe_dom_free(node);
 }
+
+/**
+ * @brief radial-gradient 的色标、形状、尺寸关键字与中心解析
+ *        Stops, shape, size keyword and centre of `radial-gradient`
+ *
+ * @details 覆盖 `circle` / `ellipse`、四种尺寸关键字、`at <x> <y>` 百分比与关键字
+ *           中心，以及色标个数不足两个时的拒绝。几何字段存的是 0..1 比例，半径
+ *           在绘制期由 `hpe_radial_radii` 按盒尺寸求值。
+ *           Covers `circle` / `ellipse`, the four size keywords, `at <x> <y>`
+ *           percentage and keyword centres, and the two-stop minimum. The
+ *           geometry stores 0..1 fractions; the radii are resolved at paint time
+ *           by `hpe_radial_radii`.
+ */
+HPE_TEST_CASE(background, radial_gradient)
+{
+    HpeStylesheet sheet;
+    HpeDomNode *node = hpe_dom_element("p");
+    HpeStyle style;
+    const char *css;
+
+    /* circle with an explicit centre and the initial (farthest-corner) size */
+    css = "p { background-image: radial-gradient(circle at 30% 40%, #ff0000, #0000ff); }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_RADIAL_GRADIENT);
+    HPE_TEST_ASSERT_INT(style.background_image.stop_count, 2);
+    HPE_TEST_ASSERT_INT(style.bg_radial, 1);
+    HPE_TEST_ASSERT_INT(style.bg_radial_circle, 1);
+    HPE_TEST_ASSERT_INT(style.bg_radial_size, HPE_RADIAL_FARTHEST_CORNER);
+    HPE_TEST_ASSERT_NEAR(style.bg_radial_cx, 0.30f, 1e-4);
+    HPE_TEST_ASSERT_NEAR(style.bg_radial_cy, 0.40f, 1e-4);
+    HPE_TEST_ASSERT_INT(style.background_image.stops[0].color.r, 0xFF);
+    HPE_TEST_ASSERT_INT(style.background_image.stops[1].color.b, 0xFF);
+
+    /* ellipse with `closest-side` and no `at`: the centre defaults to 50%/50% */
+    css = "p { background-image: radial-gradient(closest-side, #111, #222); }";
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.bg_radial_size, HPE_RADIAL_CLOSEST_SIDE);
+    HPE_TEST_ASSERT_INT(style.bg_radial_circle, 0);
+    HPE_TEST_ASSERT_NEAR(style.bg_radial_cx, 0.5f, 1e-4);
+    HPE_TEST_ASSERT_NEAR(style.bg_radial_cy, 0.5f, 1e-4);
+
+    /* a single stop is not a gradient: the declaration is rejected outright */
+    css = "p { background-image: radial-gradient(farthest-side, #333); }";
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.bg_radial_size, HPE_RADIAL_CLOSEST_SIDE); /* unchanged */
+    hpe_css_free(&sheet);
+    hpe_dom_free(node);
+}
+
+/**
+ * @brief conic-gradient 的起始角与色标 / Start angle and stops of `conic-gradient`
+ *
+ * @details 覆盖 `from Ndeg`（及缺省 0）、多色标与不足两个色标时的拒绝。
+ *           Covers `from Ndeg` (and the 0 default), multiple stops, and rejection
+ *           below two stops.
+ */
+HPE_TEST_CASE(background, conic_gradient)
+{
+    HpeStylesheet sheet;
+    HpeDomNode *node = hpe_dom_element("p");
+    HpeStyle style;
+    const char *css;
+
+    css = "p { background-image: conic-gradient(from 90deg, #f00, #0f0, #00f); }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_CONIC_GRADIENT);
+    HPE_TEST_ASSERT_INT(style.background_image.stop_count, 3);
+    HPE_TEST_ASSERT_INT(style.bg_radial, 0);
+    HPE_TEST_ASSERT_NEAR(style.bg_conic_from, 90.0f, 1e-4);
+    HPE_TEST_ASSERT_NEAR(style.background_image.angle_deg, 90.0f, 1e-4);
+    HPE_TEST_ASSERT_INT(style.background_image.stops[1].color.g, 0xFF);
+
+    /* no `from`: the sweep starts pointing up */
+    css = "p { background-image: conic-gradient(#111, #222); }";
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_CONIC_GRADIENT);
+    HPE_TEST_ASSERT_NEAR(style.bg_conic_from, 0.0f, 1e-6);
+
+    /* a plain url() must pick the image layer, not a gradient */
+    css = "p { background-image: url(photo.png); }";
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_URL);
+    hpe_css_free(&sheet);
+    hpe_dom_free(node);
+}
+
+/**
+ * @brief `background-color` 不得清掉已解析的图像层 / `background-color` must not clear a parsed image layer
+ *
+ * @details 回归用例：`background-color` 曾与 `background` 简写共用 applier，而渐变解析入口
+ *          在失败时也会把 `kind` 复位为 `NONE`，旧实现因此让一条纯色声明把先前声明的
+ *          `background-image: url(...)` 抹掉。修复后 `background-color` 只负责颜色。
+ *           Regression: `background-color` used to share the shorthand applier, and
+ *           the gradient parser resets `kind` to `NONE` even on failure, so a plain
+ *           colour wiped an earlier `background-image: url(...)`. It now only owns
+ *           the colour.
+ */
+HPE_TEST_CASE(background, color_keeps_image_layer)
+{
+    HpeStylesheet sheet;
+    HpeDomNode *node = hpe_dom_element("p");
+    HpeStyle style;
+    const char *css;
+
+    css = "p { background-image: url(logo.png); background-repeat: no-repeat;"
+          "    background-position: center; background-color: #eef3ff; }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_URL);
+    HPE_TEST_ASSERT_STR(style.background_image.url, "logo.png");
+    HPE_TEST_ASSERT_INT(style.bg_repeat, HPE_BG_REPEAT_NO_REPEAT);
+    HPE_TEST_ASSERT_INT(style.background.r, 0xEE);
+    HPE_TEST_ASSERT_INT(style.background.b, 0xFF);
+    hpe_css_free(&sheet);
+
+    /* the same must hold for a gradient image layer */
+    css = "p { background-image: linear-gradient(#f00, #00f); background-color: #123456; }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_LINEAR_GRADIENT);
+    HPE_TEST_ASSERT_INT(style.background_image.stop_count, 2);
+    HPE_TEST_ASSERT_INT(style.background.r, 0x12);
+    hpe_css_free(&sheet);
+
+    /* a bare `background-color` on its own leaves no image layer behind */
+    css = "p { background-color: #abcdef; }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_NONE);
+    HPE_TEST_ASSERT_INT(style.background.r, 0xAB);
+    hpe_css_free(&sheet);
+
+    hpe_dom_free(node);
+}
+
+/**
+ * @brief `background-image` 多层叠加 / Multiple `background-image` layers
+ *
+ * @details 首个分量进标量首层、其余进 `bg_layers[]`，`bg_layer_count` 记**附加**层数
+ *          （不含首层）。单层声明会把叠加清空，任一分量非法则整条声明回退。
+ *           The first component lands in the scalar layer, the rest fill
+ *           `bg_layers[]`, and `bg_layer_count` counts the *extra* layers (the
+ *           first one excluded). A single-layer declaration clears the stack, and
+ *           one bad component rolls the whole declaration back.
+ */
+HPE_TEST_CASE(background, image_layer_stack)
+{
+    HpeStylesheet sheet;
+    HpeDomNode *node = hpe_dom_element("p");
+    HpeStyle style;
+    const char *css;
+
+    /* three layers: linear (first) over url over a radial */
+    css = "p { background-image: linear-gradient(#f00, #00f), url(a.png),"
+          "       radial-gradient(circle, #0f0, #000); }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_LINEAR_GRADIENT);
+    HPE_TEST_ASSERT_INT(style.bg_layer_count, 2);
+    HPE_TEST_ASSERT_INT(style.bg_layers[0].image.kind, HPE_BG_URL);
+    HPE_TEST_ASSERT_STR(style.bg_layers[0].image.url, "a.png");
+    HPE_TEST_ASSERT_INT(style.bg_layers[1].image.kind, HPE_BG_RADIAL_GRADIENT);
+    HPE_TEST_ASSERT_INT(style.bg_layers[1].radial, 1);
+    HPE_TEST_ASSERT_INT(style.bg_layers[1].radial_circle, 1);
+    hpe_css_free(&sheet);
+
+    /* a single layer leaves the stack empty */
+    css = "p { background-image: url(only.png); }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.bg_layer_count, 0);
+    HPE_TEST_ASSERT_STR(style.background_image.url, "only.png");
+
+    /* a later single-layer declaration clears an earlier stack (cascade) */
+    css = "p { background-image: url(a.png), url(b.png); }";
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.bg_layer_count, 1);
+    css = "p { background-image: url(solo.png); }";
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.bg_layer_count, 0);
+    HPE_TEST_ASSERT_STR(style.background_image.url, "solo.png");
+    hpe_css_free(&sheet);
+
+    /* an invalid component rolls the whole declaration back */
+    css = "p { background-image: url(keep.png), bogus-value, url(drop.png); }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_NONE);
+    HPE_TEST_ASSERT_INT(style.bg_layer_count, 0);
+    hpe_css_free(&sheet);
+
+    hpe_dom_free(node);
+}
+
+/**
+ * @brief `background` 简写与图像表 / The `background` shorthand with an image list
+ *
+ * @details 纯图像表走多层路径；图像 + 颜色走「取图像层 + 最后一个颜色 token」；
+ *          `none` / `transparent` 清空颜色并重置图像层。
+ *           A pure image list goes down the stacking path; an image plus a colour
+ *           takes the image layer and the last colour token; `none` / `transparent`
+ *           clear the colour and reset the image layer.
+ */
+HPE_TEST_CASE(background, shorthand_image_list)
+{
+    HpeStylesheet sheet;
+    HpeDomNode *node = hpe_dom_element("p");
+    HpeStyle style;
+    const char *css;
+
+    css = "p { background: linear-gradient(#f00, #00f), url(tile.png); }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_LINEAR_GRADIENT);
+    HPE_TEST_ASSERT_INT(style.bg_layer_count, 1);
+    HPE_TEST_ASSERT_INT(style.bg_layers[0].image.kind, HPE_BG_URL);
+    hpe_css_free(&sheet);
+
+    /* an image plus a colour keeps both */
+    css = "p { background: url(bg.png) no-repeat #f5f5f5; }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_URL);
+    HPE_TEST_ASSERT_INT(style.background.r, 0xF5);
+    hpe_css_free(&sheet);
+
+    /* `none` clears both the colour and the image layer */
+    css = "p { background-image: url(x.png); background: none; }";
+    hpe_css_init(&sheet);
+    hpe_css_parse(&sheet, css, strlen(css));
+    hpe_css_compute(&sheet, node, NULL, &style);
+    HPE_TEST_ASSERT_INT(style.background.a, 0);
+    HPE_TEST_ASSERT_INT(style.background_image.kind, HPE_BG_NONE);
+    hpe_css_free(&sheet);
+
+    hpe_dom_free(node);
+}

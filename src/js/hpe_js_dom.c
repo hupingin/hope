@@ -374,6 +374,30 @@ static void read_viewport(float *w, float *h, float *sx, float *sy)
         g_viewport_hook(g_viewport_hook_ud, w, h, sx, sy);
 }
 
+/**
+ * @brief 求 `position:sticky` 盒在当前滚动下的纵向吸附位移 / Vertical sticky shift for an element's box
+ *
+ * @param[in] box 元素盒 / The element's box
+ * @param[in] scroll_y 页面纵向滚动偏移 / Page vertical scroll offset
+ * @param[in] port_h 视口高度 / Viewport height
+ *
+ * @return 位移像素；非 sticky 盒或无钳制时为 0 / Shift in pixels, 0 for non-sticky boxes or when no clamp applies
+ *
+ * @note 绘制阶段用同一份判定，所以 `getBoundingClientRect` 报出的位置与屏幕上看到的
+ *       位置一致（浏览器也是先吸附再报几何）。
+ *       The paint pass uses the same rule, so `getBoundingClientRect` reports the
+ *       on-screen position rather than the pre-clamp document position, which is what
+ *       browsers do too.
+ *
+ * @see hpe_layout_sticky_delta
+ */
+static float box_sticky_shift(HpeBox *box, float scroll_y, float port_h)
+{
+    if (box->style.position != HPE_POS_STICKY)
+        return 0.0f;
+    return hpe_layout_sticky_delta(box, scroll_y, port_h);
+}
+
 /* Per-node event listener chain. It is declared here rather than in the events
  * section because the DOM-method bindings (further up than that section) need
  * to read and unlink listeners too. */
@@ -1404,9 +1428,8 @@ static JsValue dm_get_bounding_client_rect(HpeJs *js, HpeDomNode *node, JsValue 
         float vw = 0.0f, vh = 0.0f;
         read_viewport(&vw, &vh, &sx, &sy);
         HPE_UNUSED(vw);
-        HPE_UNUSED(vh);
         x = (double)box->border_box.x - (double)sx;
-        y = (double)box->border_box.y - (double)sy;
+        y = (double)box->border_box.y - (double)sy + (double)box_sticky_shift(box, sy, vh);
         w = (double)box->border_box.w;
         h = (double)box->border_box.h;
     }
@@ -1452,7 +1475,7 @@ int hpe_js_dom_node_rect(HpeJs *js, HpeDomNode *node, float *x, float *y, float 
         return 0;
     read_viewport(&vw, &vh, &sx, &sy);
     *x = box->border_box.x - sx;
-    *y = box->border_box.y - sy;
+    *y = box->border_box.y - sy + box_sticky_shift(box, sy, vh);
     *w = box->border_box.w;
     *h = box->border_box.h;
     return 1;
@@ -4697,8 +4720,132 @@ static const char *display_css(int d)
     static const char *names[] = {"inline",       "block",        "none",
                                   "inline-block", "flex",         "grid",
                                   "table",        "table-row",    "table-cell",
-                                  "table-row-group", "table-caption"};
+                                  "table-row-group", "table-caption", "flow-root"};
     return (d >= 0 && d < (int)(sizeof(names) / sizeof(names[0]))) ? names[d] : "block";
+}
+
+/* The reverse of apply_position, for `getComputedStyle(el).position`. Unlike the
+ * display table this is a keyword set, so the mapping cannot be an array index. */
+static const char *position_css(HpePosition p)
+{
+    switch (p) {
+    case HPE_POS_RELATIVE:
+        return "relative";
+    case HPE_POS_ABSOLUTE:
+        return "absolute";
+    case HPE_POS_FIXED:
+        return "fixed";
+    case HPE_POS_STICKY:
+        return "sticky";
+    default:
+        return "static";
+    }
+}
+
+/* `contain` is a bitmask rather than a keyword set, so it is spelled out here.
+ * The order mirrors src/css/hpe_css.h; the first bit present wins for the
+ * shorthand forms, which is enough for the computed value a page can read. */
+static const char *contain_css(int mask)
+{
+    if (mask == 0)
+        return "none";
+    if (mask & HPE_CONTAIN_SIZE)
+        return "size";
+    if (mask & HPE_CONTAIN_LAYOUT)
+        return "layout";
+    if (mask & HPE_CONTAIN_PAINT)
+        return "paint";
+    if (mask & HPE_CONTAIN_STYLE)
+        return "style";
+    return "none";
+}
+
+/* The `will-change` hint list, joined the way it was declared. An empty mask
+ * computes to the initial `auto`. */
+static const char *will_change_css(int mask)
+{
+    if (mask & HPE_WILL_TRANSFORM)
+        return "transform";
+    if (mask & HPE_WILL_OPACITY)
+        return "opacity";
+    if (mask & HPE_WILL_SCROLL_POSITION)
+        return "scroll-position";
+    if (mask & HPE_WILL_CONTENTS)
+        return "contents";
+    return "auto";
+}
+
+/**
+ * @brief 把一层背景图像写成 CSS 文本 / Render one background image layer as CSS text
+ *
+ * @param[in]     bg 背景图层 / Background layer
+ * @param[in,out] out 目标缓冲 / Destination buffer
+ * @param[in]     n `out` 的容量 / Capacity of `out`
+ *
+ * @note 渐变按 `kind` 给出函数名与色标个数，`url()` 给出原始参数 / Gradients report
+ *       their function name and stop count, `url()` reports its raw argument
+ *
+ * @see background_image_css
+ */
+static void bg_layer_css(const HpeBackground *bg, char *out, size_t n)
+{
+    if (bg->kind == HPE_BG_URL)
+        snprintf(out, n, "url(\"%s\")", bg->url);
+    else if (bg->kind == HPE_BG_LINEAR_GRADIENT)
+        snprintf(out, n, "linear-gradient(%d stops)", bg->stop_count);
+    else if (bg->kind == HPE_BG_RADIAL_GRADIENT)
+        snprintf(out, n, "radial-gradient(%d stops)", bg->stop_count);
+    else if (bg->kind == HPE_BG_CONIC_GRADIENT)
+        snprintf(out, n, "conic-gradient(%d stops)", bg->stop_count);
+    else
+        snprintf(out, n, "none");
+}
+
+/**
+ * @brief 取关键字类属性的计算值 / Read a keyword-valued computed property
+ *
+ * @param[in]     s  已解算样式 / The resolved style
+ * @param[in]     prop CSS 属性名 / CSS property name
+ * @param[out]    out 目标缓冲 / Destination buffer
+ * @param[in]     n `out` 的容量 / Capacity of `out`
+ *
+ * @return 识别并写入返回 1，未识别返回 0 / 1 when written, 0 for an unknown property
+ *
+ * @note 这些属性的值都是有限关键字集合，与尺寸/颜色类属性的数值格式化分开处理
+ *       / These properties take a bounded keyword set, so they are kept apart from
+ *       the numeric formatting used by sizes and colours.
+ */
+static int computed_keyword_value(const HpeStyle *s, const char *prop, char *out, size_t n)
+{
+    if (!strcmp(prop, "display"))
+        snprintf(out, n, "%s", display_css((int)s->display));
+    else if (!strcmp(prop, "position"))
+        snprintf(out, n, "%s", position_css(s->position));
+    else if (!strcmp(prop, "background-image") || !strcmp(prop, "background")) {
+        /* the first layer, then any stacked layers after a top-level comma */
+        size_t used;
+        int i;
+        bg_layer_css(&s->background_image, out, n);
+        used = strlen(out);
+        for (i = 0; i < s->bg_layer_count && i < (int)(sizeof(s->bg_layers) / sizeof(s->bg_layers[0])); i++) {
+            char one[96];
+            bg_layer_css(&s->bg_layers[i].image, one, sizeof(one));
+            if (used + strlen(one) + 3 >= n)
+                break;
+            out[used++] = ',';
+            out[used++] = ' ';
+            snprintf(out + used, n - used, "%s", one);
+            used += strlen(one);
+        }
+    } else if (!strcmp(prop, "contain"))
+        snprintf(out, n, "%s", contain_css(s->contain));
+    else if (!strcmp(prop, "isolation"))
+        snprintf(out, n, "%s", s->isolate ? "isolate" : "auto");
+    else if (!strcmp(prop, "will-change"))
+        snprintf(out, n, "%s", will_change_css(s->will_change));
+    else
+        return 0;
+    return 1;
 }
 
 /**
@@ -4724,9 +4871,9 @@ static int computed_box_value(HpeBox *box, const char *prop, char *out, size_t n
         {"padding-top", 1}, {"padding-right", 1}, {"padding-bottom", 1}, {"padding-left", 1},
     };
     size_t i;
-    if (!strcmp(prop, "display")) {
-        snprintf(out, n, "%s", display_css((int)s->display));
-    } else if (!strcmp(prop, "width")) {
+    if (computed_keyword_value(s, prop, out, n))
+        return 1;
+    if (!strcmp(prop, "width")) {
         snprintf(out, n, "%gpx", (double)box->content_box.w);
     } else if (!strcmp(prop, "height")) {
         snprintf(out, n, "%gpx", (double)box->content_box.h);

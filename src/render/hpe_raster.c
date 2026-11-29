@@ -223,6 +223,14 @@ static void blend_px_pm(HpePixmap *pm, int x, int y, HpeColor c, float cov)
  * @param[in]     r 圆角半径 / Corner radius
  *
  * @return 有符号距离，矩形内部为负 / Signed distance, negative inside the rectangle
+ *
+ * @note 采用标准圆角盒距离场 `len(max(q,0)) + min(max(qx,qy),0) - r`；缺掉
+ *       `min(max(qx,qy),0)` 一项时盒内部会塌到 `-r`，`r == 0` 时覆盖率恒为 0.5，
+ *       即整块只画成半透明。
+ *       Uses the standard rounded-box distance field `len(max(q,0)) +
+ *       min(max(qx,qy),0) - r`; without the `min(max(qx,qy),0)` term the interior
+ *       collapses to `-r`, which pins the coverage at 0.5 when `r == 0` (the whole
+ *       area then paints half-transparent).
  */
 static float rrect_sdf(float px, float py, float cx, float cy, float hw, float hh, float r)
 {
@@ -230,7 +238,10 @@ static float rrect_sdf(float px, float py, float cx, float cy, float hw, float h
     float dy = fabsf(py - cy) - (hh - r);
     float ax = dx > 0.0f ? dx : 0.0f;
     float ay = dy > 0.0f ? dy : 0.0f;
-    return sqrtf(ax * ax + ay * ay) - r;
+    float inner = dx > dy ? dx : dy;
+    if (inner > 0.0f)
+        inner = 0.0f;
+    return sqrtf(ax * ax + ay * ay) + inner - r;
 }
 
 /**
@@ -421,8 +432,7 @@ void hpe_sample_stops(const HpeRasterStop *stops, int stop_count, float t, HpeCo
  * @note 色标按位置扫描采样，无需预先排序；全透明色标跳过 / Stops are sampled by a position scan so they need not be pre-sorted; fully transparent stops are skipped
  *
  * @see hpe_fill_round_rect_gradient hpe_sample_stops
- */
-void hpe_fill_linear_gradient(HpePixmap *pm, HpeRect rect, float angle_deg,
+ */void hpe_fill_linear_gradient(HpePixmap *pm, HpeRect rect, float angle_deg,
                               const HpeRasterStop *stops, int stop_count)
 {
     int x0, y0, x1, y1, px, py;
@@ -559,6 +569,141 @@ static void gradient_composite_rrect(HpePixmap *pm, const HpePixmap *local, HpeR
 }
 
 /**
+ * @brief 分配与圆角矩形同尺寸的渐变临时缓冲 / Allocate a scratch pixmap sized to a rounded rectangle
+ *
+ * @param[out] local 临时像素缓冲 / Scratch pixel buffer
+ * @param[in]  rect 目标矩形（用户空间坐标）/ Target rectangle in user-space coordinates
+ *
+ * @return 成功返回 1，尺寸退化或分配失败返回 0 / 1 on success, 0 for a degenerate rect or a failed allocation
+ *
+ * @note 四周各留 1 像素，供覆盖率的距离场采样越界读取 / One pixel of margin on each
+ *       side gives the coverage distance field room to sample outside the rect
+ *
+ * @see hpe_fill_round_rect_gradient hpe_fill_radial_gradient
+ */
+static int grad_scratch_new(HpePixmap *local, HpeRect rect)
+{
+    int w, h;
+    if (rect.w <= 0.0f || rect.h <= 0.0f)
+        return 0;
+    w = (int)ceilf(rect.w) + 2;
+    h = (int)ceilf(rect.h) + 2;
+    if (w <= 0 || h <= 0)
+        return 0;
+    memset(local, 0, sizeof(*local));
+    local->width = w;
+    local->height = h;
+    local->stride = w * 4;
+    local->pixels = (uint32_t *)hpe_calloc((size_t)w * (size_t)h, sizeof(uint32_t));
+    return local->pixels != NULL;
+}
+
+/* Per-pixel gradient sampler: receives scratch-buffer coordinates and writes the
+ * colour for that pixel. Sharing this loop lets the radial and conic fills reuse
+ * the same rounded-rect compositing the linear fill already had. */
+typedef void (*GradSampler)(void *ud, float sx, float sy, HpeColor *out);
+
+/**
+ * @brief 用逐像素采样器填满临时渐变缓冲 / Fill a scratch gradient buffer with a per-pixel sampler
+ *
+ * @param[in,out] local 临时像素缓冲 / Scratch pixel buffer
+ * @param[in]     fn 采样器 / The sampler
+ * @param[in,out] ud 采样器私有数据 / Sampler-specific data
+ *
+ * @note 写入的颜色保留 alpha，由合成阶段统一按覆盖率混合 / Written colours keep
+ *       their alpha; the compositing stage applies coverage uniformly
+ *
+ * @see grad_scratch_new
+ */
+static void grad_fill_sampled(HpePixmap *local, GradSampler fn, void *ud)
+{
+    int w = local->width, h = local->height, px, py;
+    for (py = 0; py < h; py++) {
+        uint32_t *row = local->pixels + (size_t)py * (size_t)w;
+        for (px = 0; px < w; px++) {
+            HpeColor c;
+            fn(ud, (float)px + 0.5f, (float)py + 0.5f, &c);
+            row[px] = hpe_argb(c);
+        }
+    }
+}
+
+/**
+ * @brief 求临时缓冲原点对应的设备像素 / Device pixel the scratch origin maps to
+ *
+ * @param[in]  rect 目标矩形（用户空间坐标）/ Target rectangle in user-space coordinates
+ * @param[out] ox 原点设备 X / Origin device X
+ * @param[out] oy 原点设备 Y / Origin device Y
+ *
+ * @note 与 `gradient_composite_rrect` 的 `sx = px - floor(rect.x) + 1` 互逆 /
+ *       The inverse of the mapping used by `gradient_composite_rrect`
+ *
+ * @see gradient_composite_rrect
+ */
+static void grad_scratch_origin(HpeRect rect, float *ox, float *oy)
+{
+    *ox = (float)(int)floorf(rect.x) - 1.0f;
+    *oy = (float)(int)floorf(rect.y) - 1.0f;
+}
+
+/* radial fill: normalised elliptical distance from the centre */
+typedef struct GradRadialUd {
+    float cx, cy, rx, ry; /* ellipse in device space */
+    float ox, oy;         /* scratch origin in device space */
+    const HpeRasterStop *stops;
+    int stop_count;
+} GradRadialUd;
+
+/**
+ * @brief 径向渐变的逐像素采样 / Per-pixel sampler for a radial gradient
+ *
+ * @param[in,out] ud 采样参数 / Sampler parameters
+ * @param[in]     sx 临时缓冲 X / Scratch X
+ * @param[in]     sy 临时缓冲 Y / Scratch Y
+ * @param[out]    out 采样颜色 / Receives the colour
+ */
+static void radial_grad_sample(void *ud, float sx, float sy, HpeColor *out)
+{
+    GradRadialUd *u = (GradRadialUd *)ud;
+    float nx = (sx + u->ox - u->cx) / u->rx;
+    float ny = (sy + u->oy - u->cy) / u->ry;
+    float t = sqrtf(nx * nx + ny * ny);
+    if (t > 1.0f)
+        t = 1.0f;
+    stop_sample(u->stops, u->stop_count, t, out);
+}
+
+/* conic fill: angle swept clockwise from `from_deg`, 0 pointing up */
+typedef struct GradConicUd {
+    float cx, cy;  /* centre in device space */
+    float ox, oy;  /* scratch origin in device space */
+    float from;    /* start angle in degrees */
+    const HpeRasterStop *stops;
+    int stop_count;
+} GradConicUd;
+
+/**
+ * @brief 锥形渐变的逐像素采样 / Per-pixel sampler for a conic gradient
+ *
+ * @param[in,out] ud 采样参数 / Sampler parameters
+ * @param[in]     sx 临时缓冲 X / Scratch X
+ * @param[in]     sy 临时缓冲 Y / Scratch Y
+ * @param[out]    out 采样颜色 / Receives the colour
+ *
+ * @note 参数 t 对 360 取模，因此起点两侧的颜色自然衔接 / The parameter wraps modulo
+ *       360 so the two sides of the seam meet, as the spec requires
+ */
+static void conic_grad_sample(void *ud, float sx, float sy, HpeColor *out)
+{
+    GradConicUd *u = (GradConicUd *)ud;
+    float dx = sx + u->ox - u->cx;
+    float dy = sy + u->oy - u->cy;
+    float t = (atan2f(dx, -dy) * 57.29577951f - u->from) / 360.0f;
+    t -= floorf(t); /* wrap into [0, 1) */
+    stop_sample(u->stops, u->stop_count, t, out);
+}
+
+/**
  * @brief 在圆角矩形内填充线性渐变 / Fill a rounded rectangle with a linear gradient
  *
  * @details 先把渐变画进与圆角矩形同尺寸的临时缓冲，再按圆角矩形的距离场覆盖率合成回目标缓冲。
@@ -581,7 +726,6 @@ void hpe_fill_round_rect_gradient(HpePixmap *pm, HpeRect rect, float radius, flo
     HpePixmap local;
     float rad = angle_deg * 3.14159265f / 180.0f;
     float dx = sinf(rad), dy = -cosf(rad);
-    int w, h;
 
     if (!pm || !pm->pixels || stop_count <= 0)
         return;
@@ -589,23 +733,99 @@ void hpe_fill_round_rect_gradient(HpePixmap *pm, HpeRect rect, float radius, flo
         hpe_fill_linear_gradient(pm, rect, angle_deg, stops, stop_count);
         return;
     }
-    if (rect.w <= 0.0f || rect.h <= 0.0f)
-        return;
 
     /* Paint the gradient into a scratch pixmap the size of the rrect bounds so
      * the rounded coverage math stays in one place, then composite it back with
      * the same SDF coverage the solid fill uses. */
-    w = (int)ceilf(rect.w) + 2;
-    h = (int)ceilf(rect.h) + 2;
-    if (w <= 0 || h <= 0)
+    if (!grad_scratch_new(&local, rect))
         return;
-    memset(&local, 0, sizeof(local));
-    local.width = w;
-    local.height = h;
-    local.stride = w * 4;
-    local.pixels = (uint32_t *)hpe_calloc((size_t)w * (size_t)h, sizeof(uint32_t));
-
     gradient_fill_scratch(&local, dx, dy, stops, stop_count);
+    gradient_composite_rrect(pm, &local, rect, radius);
+    hpe_free(local.pixels);
+}
+
+/**
+ * @brief 在矩形内填充径向渐变 / Fill a rectangle with a radial gradient
+ *
+ * @details 逐像素取归一化椭圆距离作为参数 t，再经圆角矩形的距离场合成，因此圆角与直角共用同一套覆盖率。
+ *          Each pixel's parameter t is its normalised elliptical distance, and the
+ *          result is composited through the rounded-rectangle distance field so the
+ *          rounded and square cases share one coverage path.
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     rect 目标矩形（用户空间坐标）/ Target rectangle in user-space coordinates
+ * @param[in]     radius 圆角半径 / Corner radius
+ * @param[in]     cx 中心 X / Centre X
+ * @param[in]     cy 中心 Y / Centre Y
+ * @param[in]     rx 水平半径 / Horizontal radius
+ * @param[in]     ry 垂直半径 / Vertical radius
+ * @param[in]     stops 色标数组 / Colour stop array
+ * @param[in]     stop_count 色标个数 / Number of colour stops
+ *
+ * @note 半径非正或尺寸退化时静默返回 / Silently returns for non-positive radii or a degenerate rect
+ *
+ * @see hpe_fill_conic_gradient radial_grad_sample
+ */
+void hpe_fill_radial_gradient(HpePixmap *pm, HpeRect rect, float radius, float cx, float cy,
+                              float rx, float ry, const HpeRasterStop *stops, int stop_count)
+{
+    HpePixmap local;
+    GradRadialUd ud;
+
+    if (!pm || !pm->pixels || stop_count <= 0 || rx <= 0.0f || ry <= 0.0f)
+        return;
+    if (!grad_scratch_new(&local, rect))
+        return;
+    grad_scratch_origin(rect, &ud.ox, &ud.oy);
+    ud.cx = cx;
+    ud.cy = cy;
+    ud.rx = rx;
+    ud.ry = ry;
+    ud.stops = stops;
+    ud.stop_count = stop_count;
+    grad_fill_sampled(&local, radial_grad_sample, &ud);
+    gradient_composite_rrect(pm, &local, rect, radius);
+    hpe_free(local.pixels);
+}
+
+/**
+ * @brief 在矩形内填充锥形渐变 / Fill a rectangle with a conic gradient
+ *
+ * @details 逐像素取从 `from_deg` 起顺时针扫过的角度（对 360 取模）作为参数 t，再经圆角矩形的距离场合成。
+ *          Each pixel's parameter t is the angle swept clockwise from `from_deg`
+ *          modulo one turn, composited through the rounded-rectangle distance field.
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     rect 目标矩形（用户空间坐标）/ Target rectangle in user-space coordinates
+ * @param[in]     radius 圆角半径 / Corner radius
+ * @param[in]     cx 中心 X / Centre X
+ * @param[in]     cy 中心 Y / Centre Y
+ * @param[in]     from_deg 起始角（度），0 指向正上方、顺时针为正 / Start angle in degrees, 0 points up and increases clockwise
+ * @param[in]     stops 色标数组 / Colour stop array
+ * @param[in]     stop_count 色标个数 / Number of colour stops
+ *
+ * @note 中心与矩形重合时仍需一个合法中心，调用方负责给出 / The caller supplies the
+ *       centre, which must still be a finite point even if it lies outside the rect
+ *
+ * @see hpe_fill_radial_gradient conic_grad_sample
+ */
+void hpe_fill_conic_gradient(HpePixmap *pm, HpeRect rect, float radius, float cx, float cy,
+                             float from_deg, const HpeRasterStop *stops, int stop_count)
+{
+    HpePixmap local;
+    GradConicUd ud;
+
+    if (!pm || !pm->pixels || stop_count <= 0)
+        return;
+    if (!grad_scratch_new(&local, rect))
+        return;
+    grad_scratch_origin(rect, &ud.ox, &ud.oy);
+    ud.cx = cx;
+    ud.cy = cy;
+    ud.from = from_deg;
+    ud.stops = stops;
+    ud.stop_count = stop_count;
+    grad_fill_sampled(&local, conic_grad_sample, &ud);
     gradient_composite_rrect(pm, &local, rect, radius);
     hpe_free(local.pixels);
 }

@@ -17,7 +17,9 @@ typedef enum HpeDisplay {
     HPE_DISPLAY_TABLE_ROW,       /* <tr> */
     HPE_DISPLAY_TABLE_CELL,      /* <td> / <th> */
     HPE_DISPLAY_TABLE_ROW_GROUP, /* <thead> / <tbody> / <tfoot> */
-    HPE_DISPLAY_TABLE_CAPTION
+    HPE_DISPLAY_TABLE_CAPTION,
+    /* `flow-root` is a block container that always establishes a new BFC */
+    HPE_DISPLAY_FLOW_ROOT
 } HpeDisplay;
 
 /* flex container axes; only `row` is reverse-free, `*-reverse` is unsupported */
@@ -49,7 +51,10 @@ typedef enum HpePosition {
     HPE_POS_STATIC = 0,
     HPE_POS_RELATIVE,
     HPE_POS_ABSOLUTE,
-    HPE_POS_FIXED
+    HPE_POS_FIXED,
+    /* `sticky` is relative-positioned until the scrollport would move it past
+     * its inset, then it clamps to that edge (a relative/in-flow hybrid) */
+    HPE_POS_STICKY
 } HpePosition;
 
 typedef enum HpeFloatSide {
@@ -135,6 +140,8 @@ typedef struct HpeGradientStop {
 typedef enum HpeBackgroundKind {
     HPE_BG_NONE = 0,
     HPE_BG_LINEAR_GRADIENT,
+    HPE_BG_RADIAL_GRADIENT, /* geometry lives in the `bg_radial*` fields below */
+    HPE_BG_CONIC_GRADIENT,  /* `angle_deg` holds the start angle */
     HPE_BG_URL /* an external image referenced by `background-image: url(...)` */
 } HpeBackgroundKind;
 
@@ -158,8 +165,13 @@ typedef enum HpeBgRepeat {
 /* longest storable `url()` reference in `background-image` */
 #define HPE_BG_URL_MAX 512
 
-/* parsed `background-image`: a linear gradient plus its stored stops, or an
- * external image referenced by `url(...)` */
+/* largest number of `background` layers a single declaration may carry */
+#define HPE_BG_LAYER_MAX 3
+
+/* parsed `background-image`: one gradient layer plus its stored stops, or an
+ * external image referenced by `url(...)`. The gradient geometry fields are
+ * shared with the `bg_radial*` / `bg_conic_from` members of HpeStyle so that a
+ * whole `HpeStyle` stays trivially copyable (see the cascade copy tables). */
 #define HPE_MAX_GRADIENT_STOPS 8
 typedef struct HpeBackground {
     HpeBackgroundKind kind;
@@ -213,6 +225,36 @@ typedef struct HpeBgPos {
     int size_cover, size_contain;
     int present;
 } HpeBgPos;
+
+/* gradient geometry shared by the scalar first layer and every stacked
+ * `bg_layers[]` entry, so the paint path can read either one uniformly */
+typedef struct HpeBgGeom {
+    int radial;        /* 1 for a radial-gradient / 径向渐变 */
+    int radial_circle; /* 1 for `circle` */
+    int radial_size;   /* `HpeRadialSize` extent keyword */
+    float radial_cx;   /* centre X as a 0..1 fraction */
+    float radial_cy;   /* centre Y as a 0..1 fraction */
+    float conic_from;  /* `conic-gradient(from Ndeg)`, 0 = pointing up */
+} HpeBgGeom;
+
+/* one additional `background` layer beyond the first (a CSS comma list). The
+ * bottom layer keeps living in the scalar `background_image` / `bg_pos` /
+ * `bg_repeat` members of HpeStyle, which avoids touching every existing read
+ * site; layers 1..N-1 are stacked here and painted in reverse source order
+ * (the first declared layer is drawn last, i.e. nearest the viewer). */
+typedef struct HpeBgLayer {
+    HpeBackground image; /* gradient stops or a `url()` reference */
+    HpeBgPos pos;        /* `background-position` / `background-size` */
+    HpeBgRepeat repeat;  /* `background-repeat` */
+    /* gradient geometry, mirroring the first layer's `bg_radial*` scalars so a
+     * stacked layer stays self-contained (see HpeStyle.bg_radial_*) */
+    int radial;          /* 1 for a radial-gradient / 径向渐变 */
+    int radial_circle;   /* 1 for `circle` */
+    int radial_size;     /* `HpeRadialSize` extent keyword */
+    float radial_cx;     /* centre X as a 0..1 fraction */
+    float radial_cy;     /* centre Y as a 0..1 fraction */
+    float conic_from;    /* `conic-gradient(from Ndeg)`, 0 = pointing up */
+} HpeBgLayer;
 
 /* one `grid-template-*` track: a length or a fraction (`fr`) */
 typedef struct HpeGridTrack {
@@ -333,7 +375,26 @@ typedef enum HpeCombinator {
 #define HPE_PROP2_OBJECT_FIT          (1ull << 48)
 #define HPE_PROP2_OBJECT_POSITION     (1ull << 49)
 #define HPE_PROP2_WRITING_MODE        (1ull << 50)
+/* containment / isolation / will-change: box-model independent flags that change
+ * the formatting context and the stacking order (see HPE_CONTAIN_* / HPE_WILL_*) */
+#define HPE_PROP2_CONTAIN             (1ull << 51)
+#define HPE_PROP2_ISOLATION           (1ull << 52)
+#define HPE_PROP2_WILL_CHANGE         (1ull << 53)
 /* per-side border color uses one bit plus the shared HpeStyle.border_colors[4] */
+
+/* `contain` flags — the subset the engine acts on. `strict` is all four and
+ * `content` is layout | paint | style, exactly as the spec defines them. */
+#define HPE_CONTAIN_SIZE   1
+#define HPE_CONTAIN_LAYOUT 2
+#define HPE_CONTAIN_PAINT  4
+#define HPE_CONTAIN_STYLE  8
+
+/* `will-change` flags — only the hints that change how the box is painted are
+ * kept; an unknown property name is simply ignored. */
+#define HPE_WILL_TRANSFORM       1
+#define HPE_WILL_OPACITY         2
+#define HPE_WILL_SCROLL_POSITION 4
+#define HPE_WILL_CONTENTS        8
 
 /* `scrollbar-width` initial value is `auto`, i.e. a classic 12px scrollbar. The
  * resolved width is stored as plain pixels, and 0 (`scrollbar-width: none`) is a
@@ -539,6 +600,10 @@ typedef struct HpeStyle {
     HpeListStyleType list_style_type;
     HpeListStylePosition list_style_position;
     HpeBackground background_image;
+    /* extra `background` layers (1..HPE_BG_LAYER_MAX-1) from a comma list; the
+     * first layer stays in the scalar members above */
+    HpeBgLayer bg_layers[HPE_BG_LAYER_MAX > 1 ? HPE_BG_LAYER_MAX - 1 : 1];
+    int bg_layer_count;
     HpeShadow box_shadow;
     HpeShadow text_shadow;
     HpeTransform transform;
@@ -560,10 +625,16 @@ typedef struct HpeStyle {
     int row_reverse;       /* flex-direction: *-reverse */
     /* background placement (background-position / background-size) */
     HpeBgPos bg_pos;
-    /* radial gradient parameters (kind stays HPE_BG_LINEAR_GRADIENT for linear) */
+    /* radial-gradient geometry, shared with the `bg_radial*` members of HpeStyle
+     * so that a whole `HpeStyle` stays trivially copyable (see the cascade copy
+     * tables). The centre is a 0..1 fraction of the positioning area and the two
+     * radii are resolved per box size at paint time from this size keyword. */
     int bg_radial;         /* 1 when `background-image` was a radial-gradient */
     int bg_radial_circle;  /* 1 for `circle`, 0 for `ellipse` */
-    float bg_radial_cx, bg_radial_cy, bg_radial_rx, bg_radial_ry; /* 0..1 relative */
+    int bg_radial_size;    /* `HpeRadialSize` extent keyword / 尺寸关键字 */
+    float bg_radial_cx;    /* centre X as a 0..1 fraction / 中心 X 比例 */
+    float bg_radial_cy;    /* centre Y as a 0..1 fraction / 中心 Y 比例 */
+    float bg_conic_from;   /* `conic-gradient(from Ndeg ...)`, 0 = pointing up */
     /* grid container specs */
     HpeGridSpec grid_cols;
     HpeGridSpec grid_rows;
@@ -586,6 +657,19 @@ typedef struct HpeStyle {
     /* vertical text (CSS Writing Modes): 0 = horizontal-tb, 1 = vertical-rl,
      * 2 = vertical-lr / 竖排文本：0 横排，1 从右向左竖排，2 从左向右竖排 */
     int writing_mode;
+    /* containment (HPE_CONTAIN_* bit mask): a `layout`/`strict` box establishes
+     * an independent formatting context, a `paint`/`strict` box establishes a
+     * stacking context / 包含：layout/strict 建立独立格式化上下文，paint/strict
+     * 建立层叠上下文 */
+    int contain;
+    /* `isolation: isolate` forces a stacking context (even when the box is not
+     * positioned) so a descendant's blend mode cannot reach outside it /
+     * `isolation: isolate` 强制建立层叠上下文，使后代的混合模式不会溢出到外部 */
+    int isolate;
+    /* `will-change` hints (HPE_WILL_* bit mask): the transform/opacity hints
+     * make the box a stacking context up front, as the spec requires /
+     * `will-change` 提示位：transform/opacity 提示提前把盒变成层叠上下文 */
+    int will_change;
     /* CSS custom properties and pending var() declarations (v0.23) */
     HpeCustomProp custom[HPE_CUSTOM_PROP_MAX];
     int custom_count;

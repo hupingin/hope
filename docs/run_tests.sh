@@ -33,7 +33,7 @@ fail=0
 # `--dump` is headless and chrome-less, so identical geometry gives identical bytes.
 # A non-zero exit is a hard failure: the engine must tear down cleanly even on
 # pages that register timers (a bad free() there once corrupted the heap at exit).
-for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime; do
+for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients; do
   html="examples/$f.html"
   [ -f "$html" ] || continue
   bmp="$OUT/$f.bmp"
@@ -73,7 +73,7 @@ done
 # css-layout-matrix: layout property matrix (box model / flow / flex / grid / table)
 # eventloop  : task/microtask order + 4 ms nesting clamp (needs wall time: page:wait)
 # js-gc      : conservative GC (__gc/__gcStats, garbage cycles, survivors, gen/promise)
-for spec in js-modern js-builtins dom-api dom-mutation globals html-parse css-layout-matrix eventloop:1.2 js-gc:0.5 js-runtime; do
+for spec in js-modern js-builtins dom-api dom-mutation globals html-parse css-layout-matrix eventloop:1.2 js-gc:0.5 js-runtime sticky gradients; do
   f="${spec%%:*}"
   wait_s=""
   [ "$f" != "$spec" ] && wait_s="${spec#*:}"

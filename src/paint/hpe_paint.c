@@ -198,19 +198,49 @@ static float ctx_dev_y(PaintCtx *ctx, float doc_y, float scroll)
 }
 
 /**
+ * @brief 求 sticky 盒在当前帧的设备纵向位移 / Device-space vertical shift of a sticky box for the current frame
+ *
+ * @param[in] ctx 绘制上下文 / Paint context
+ * @param[in] pm 目标像素缓冲（提供视口高）/ Target pixel buffer, which supplies the viewport height
+ * @param[in] box 盒 / Box
+ * @param[in] own_scroll 本盒的滚动偏移 / The box's own scroll offset
+ *
+ * @return 设备像素位移 / Shift in device pixels
+ *
+ * @note 滚动端口的文档上边即 `own_scroll + elem_scroll`（正是设备 y 等于 `dev_y`
+ *       的那条文档 y），端口高取视口高。映射是 1:1 平移，所以文档位移与设备位移相等。
+ *       The scrollport's top edge in document coordinates is `own_scroll + elem_scroll`
+ *       (the document y that maps to device `dev_y`), and the port height is the
+ *       viewport height. The mapping is a 1:1 translation, so the document shift and
+ *       the device shift are the same number.
+ */
+static float sticky_device_shift(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll)
+{
+    if (box->style.position != HPE_POS_STICKY)
+        return 0.0f;
+    return hpe_layout_sticky_delta(box, own_scroll + ctx->elem_scroll,
+                                   (float)pm->height - ctx->dev_y);
+}
+
+/**
  * @brief 求盒边框盒的设备矩形 / Device rect of a box's border box
  *
  * @param[in]     ctx 绘制上下文 / Paint context
- * @param[in]     box 盒 / Box
+ * @param[in,out] box 盒 / Box
+ * @param[in]     pm 目标像素缓冲 / Target pixel buffer
  * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
  *
  * @return 设备坐标矩形，y 已吸附 / Device-space rect with y snapped
+ *
+ * @note sticky 盒在自身设备矩形上叠加本帧的钳制位移 / A sticky box adds this
+ *       frame's clamp shift on top of its own device rect
  */
-static HpeRect box_device_rect(PaintCtx *ctx, HpeBox *box, float scroll)
+static HpeRect box_device_rect(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
 {
     HpeRect r = box->border_box;
+    float own = box->style.position == HPE_POS_FIXED ? 0.0f : scroll;
     r.x += ctx->dev_x;
-    r.y = snap_y(r.y - scroll - ctx->elem_scroll + ctx->dev_y);
+    r.y = snap_y(r.y - own - ctx->elem_scroll + ctx->dev_y) + sticky_device_shift(ctx, pm, box, own);
     return r;
 }
 
@@ -1079,7 +1109,131 @@ static void paint_background_image(HpePixmap *pm, HpeStyle *bs, HpeRect bb)
 }
 
 /**
+ * @brief 把渐变色标复制成光栅层的色标 / Copy gradient stops into the raster-layer form
+ *
+ * @param[in]  bg 已解析的背景图层 / Parsed background layer
+ * @param[out] out 接收色标（至少 `HPE_MAX_GRADIENT_STOPS` 项）/ Receives the stops, at least `HPE_MAX_GRADIENT_STOPS` entries
+ *
+ * @return 实际写入的色标个数 / The number of stops written
+ *
+ * @note `HpeGradientStop` 与 `HpeRasterStop` 布局相同，但类型不同，故按项逐字段转换 / `HpeGradientStop` and `HpeRasterStop` share a layout but are distinct types, so the fields are copied one by one
+ *
+ * @see paint_gradient_layer
+ */
+static int bg_raster_stops(const HpeBackground *bg, HpeRasterStop *out)
+{
+    int i;
+
+    for (i = 0; i < bg->stop_count; i++) {
+        out[i].pos = bg->stops[i].pos;
+        out[i].color = bg->stops[i].color;
+    }
+    return bg->stop_count;
+}
+
+/**
+ * @brief 绘制一个渐变图层（几何参数显式传入）/ Paint one gradient layer with explicit geometry
+ *
+ * @details 线性渐变沿 `angle_deg` 铺开；径向渐变用 0..1 中心比例与尺寸关键字求两轴半径；锥形渐变取盒中心并从 `from_deg` 起顺时针扫描。
+ *          A linear gradient runs along `angle_deg`; a radial one resolves its two
+ *          radii from the 0..1 centre fractions and the size keyword; a conic one
+ *          uses the box centre and sweeps clockwise from `from_deg`.
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ * @param[in]     radius 圆角半径 / Corner radius
+ * @param[in]     bi 图层（提供种类与角度）/ The layer, supplying the kind and angle
+ * @param[in]     g 几何参数 / Geometry parameters
+ * @param[in]     stops 光栅色标 / Raster stops
+ * @param[in]     n 色标个数 / Number of stops
+ *
+ * @see bg_raster_stops paint_background
+ */
+static void paint_grad_ex(HpePixmap *pm, HpeRect bb, float radius, const HpeBackground *bi,
+                          const HpeBgGeom *g, const HpeRasterStop *stops, int n)
+{
+    if (bi->kind == HPE_BG_LINEAR_GRADIENT) {
+        hpe_fill_round_rect_gradient(pm, bb, radius, bi->angle_deg, stops, n);
+        return;
+    }
+    if (bi->kind == HPE_BG_RADIAL_GRADIENT) {
+        float cx = bb.x + g->radial_cx * bb.w;
+        float cy = bb.y + g->radial_cy * bb.h;
+        float rx, ry;
+        hpe_radial_radii(g->radial_size, g->radial_circle, cx - bb.x, cy - bb.y, bb.w, bb.h,
+                         &rx, &ry);
+        hpe_fill_radial_gradient(pm, bb, radius, cx, cy, rx, ry, stops, n);
+        return;
+    }
+    hpe_fill_conic_gradient(pm, bb, radius, bb.x + bb.w * 0.5f, bb.y + bb.h * 0.5f,
+                            g->conic_from, stops, n);
+}
+
+/**
+ * @brief 绘制首层图像图层 / Paint the first (scalar) image layer
+ *
+ * @param[in]     bs 计算样式 / Computed style
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ * @param[in]     radius 圆角半径 / Corner radius
+ *
+ * @see paint_grad_ex paint_background_image
+ */
+static void paint_first_layer(HpeStyle *bs, HpePixmap *pm, HpeRect bb, float radius)
+{
+    const HpeBackground *bi = &bs->background_image;
+    HpeBgGeom g;
+    HpeRasterStop stops[HPE_MAX_GRADIENT_STOPS];
+
+    if (bi->kind == HPE_BG_URL) {
+        paint_background_image(pm, bs, bb);
+        return;
+    }
+    if (bi->stop_count <= 0)
+        return;
+    g.radial = bs->bg_radial;
+    g.radial_circle = bs->bg_radial_circle;
+    g.radial_size = bs->bg_radial_size;
+    g.radial_cx = bs->bg_radial_cx;
+    g.radial_cy = bs->bg_radial_cy;
+    g.conic_from = bs->bg_conic_from;
+    paint_grad_ex(pm, bb, radius, bi, &g, stops, bg_raster_stops(bi, stops));
+}
+
+/**
+ * @brief 绘制一个附加背景图层 / Paint one stacked background layer
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ * @param[in]     radius 圆角半径 / Corner radius
+ * @param[in]     lay 附加图层 / The stacked layer
+ *
+ * @see paint_grad_ex
+ */
+static void paint_extra_layer(HpePixmap *pm, HpeRect bb, float radius, const HpeBgLayer *lay)
+{
+    HpeBgGeom g;
+    HpeRasterStop stops[HPE_MAX_GRADIENT_STOPS];
+    const HpeBackground *bi = &lay->image;
+
+    if (bi->stop_count <= 0)
+        return; /* external-image layers in a stack are not fetched yet */
+    g.radial = lay->radial;
+    g.radial_circle = lay->radial_circle;
+    g.radial_size = lay->radial_size;
+    g.radial_cx = lay->radial_cx;
+    g.radial_cy = lay->radial_cy;
+    g.conic_from = lay->conic_from;
+    paint_grad_ex(pm, bb, radius, bi, &g, stops, bg_raster_stops(bi, stops));
+}
+
+/**
  * @brief 绘制盒背景 / Paint a box's background
+ *
+ * @details 背景色铺底后依 CSS 规则逆序叠放图层：最先声明的一层在最上，故先绘最后一张附加图层、末绘首层。
+ *          After the colour the layers are stacked in reverse declaration order,
+ *          so the first-declared layer ends up on top: the last stacked layer is
+ *          painted first and the scalar first layer last.
  *
  * @param[in]     bs 计算样式 / Computed style
  * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
@@ -1087,9 +1241,13 @@ static void paint_background_image(HpePixmap *pm, HpeStyle *bs, HpeRect bb)
  * @param[in]     radius 圆角半径 / Corner radius
  *
  * @note 背景色先铺底，再叠渐变或外链图像图层；radius > 0.5 时纯色走圆角填充 / The background colour is laid down first, then a gradient or external-image layer on top; a solid fill uses the rounded-rect path when `radius > 0.5`
+ *
+ * @see paint_first_layer paint_extra_layer
  */
 static void paint_background(HpeStyle *bs, HpePixmap *pm, HpeRect bb, float radius)
 {
+    int i;
+
     /* the colour is the bottom layer; an image / gradient sits above it */
     if (bs->background.a > 0) {
         if (radius > 0.5f)
@@ -1098,19 +1256,11 @@ static void paint_background(HpeStyle *bs, HpePixmap *pm, HpeRect bb, float radi
             hpe_fill_rect(pm, bb, bs->background);
     }
 
-    if (bs->background_image.kind == HPE_BG_LINEAR_GRADIENT) {
-        HpeRasterStop stops[HPE_MAX_GRADIENT_STOPS];
-        int i;
-        for (i = 0; i < bs->background_image.stop_count; i++) {
-            stops[i].pos = bs->background_image.stops[i].pos;
-            stops[i].color = bs->background_image.stops[i].color;
-        }
-        hpe_fill_round_rect_gradient(pm, bb, radius, bs->background_image.angle_deg, stops,
-                                     bs->background_image.stop_count);
-        return;
-    }
-    if (bs->background_image.kind == HPE_BG_URL)
-        paint_background_image(pm, bs, bb);
+    /* extra layers are stored bottom-up; the first declared layer is painted
+     * last so it ends up nearest the viewer */
+    for (i = bs->bg_layer_count - 1; i >= 0; i--)
+        paint_extra_layer(pm, bb, radius, &bs->bg_layers[i]);
+    paint_first_layer(bs, pm, bb, radius);
 }
 
 /**
@@ -1376,6 +1526,62 @@ static HpeRect transform_bounds(HpeRect bb, HpeTransform *xf)
 }
 
 /**
+ * @brief 判断一个盒是否必须作为独立分组（层叠上下文）绘制 / Test whether a box must be painted as its own group (stacking context)
+ *
+ * @param[in] bs 盒的样式 / The box's style
+ *
+ * @return 需要分组返回 1 / 1 when a group is required
+ *
+ * @note 真实的 `opacity < 1` 或非恒等 `transform` 必然要离屏合成；此外
+ *       `position:sticky`（定位盒）、`contain:paint|strict`、`isolation:isolate`
+ *       与 `will-change` 的 transform/opacity 提示都会强制建立层叠上下文，虽然它们
+ *       本身不改变合成方式，也必须按分组排序。
+ *       A live `opacity < 1` or a non-identity `transform` needs off-screen compositing;
+ *       on top of that `position:sticky` (a positioned box), `contain:paint|strict`,
+ *       `isolation:isolate` and the transform/opacity hints of `will-change` all force a
+ *       stacking context, so they must sort as a group even though they do not change
+ *       how the pixels are blended.
+ *
+ * @see paint_box paint_box_grouped stack_batch
+ */
+static int box_needs_group(const HpeStyle *bs)
+{
+    return (bs->opacity < 1.0f) || !bs->transform.identity || bs->position == HPE_POS_STICKY ||
+           (bs->contain & HPE_CONTAIN_PAINT) || bs->isolate ||
+           (bs->will_change & (HPE_WILL_TRANSFORM | HPE_WILL_OPACITY));
+}
+
+/**
+ * @brief 把一个盒的子树绘入离屏缓冲再合成回来 / Paint a box's subtree off-screen and composite it back
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 盒 / Box
+ * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
+ *
+ * @note 捕获区域取变换后的包围盒；圆角百分比按边框盒的短边解算 /
+ *       The capture region is the transformed bounding box, and a percentage corner
+ *       radius resolves against the border box's shorter side
+ *
+ * @see paint_box paint_group box_needs_group
+ */
+static void paint_box_grouped(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
+{
+    HpeStyle *bs = &box->style;
+    HpeRect bb = box_device_rect(ctx, pm, box, scroll);
+    HpeRect bbox = bb;
+    float radius = bs->border_radius;
+    if (radius < 0.0f) {
+        float side = bb.w < bb.h ? bb.w : bb.h;
+        radius = side * (-radius) * 0.01f;
+    }
+    if (!bs->transform.identity)
+        bbox = transform_bounds(bb, &bs->transform);
+    paint_group(ctx, pm, box, scroll, bbox, bs->opacity < 1.0f ? bs->opacity : 1.0f,
+                &bs->transform, (int)floorf(bb.x), (int)floorf(bb.y));
+}
+
+/**
  * @brief 绘制一个盒及其子树 / Paint a box and its subtree
  *
  * @param[in]     ctx 绘制上下文 / Paint context
@@ -1383,12 +1589,11 @@ static HpeRect transform_bounds(HpeRect bb, HpeTransform *xf)
  * @param[in]     box 待绘制的盒 / Box to paint
  * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
  *
- * @note `display:none` 跳过；需要分组（透明度或变换）时走 paint_group，否则直接画内部 / `display:none` is skipped; a box needing a group (opacity or transform) goes through paint_group, otherwise its inner content is painted directly
+ * @note `display:none` 跳过；需要分组（透明度、变换或强制层叠上下文）时走 paint_group，否则直接画内部 / `display:none` is skipped; a box needing a group (opacity, transform or a forced stacking context) goes through paint_group, otherwise its inner content is painted directly
  */
 static void paint_box(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
 {
     HpeStyle *bs = &box->style;
-    int needs_group;
     if (bs->display == HPE_DISPLAY_NONE)
         return;
     /* paint the modal backdrop just before the dialog's own box */
@@ -1399,19 +1604,8 @@ static void paint_box(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
     /* `visibility: hidden` suppresses this box's own painting but not its
      * subtree: a descendant may set `visibility: visible` to reappear, so we
      * still recurse (paint_box_inner skips the self-painting when hidden). */
-    needs_group = (bs->opacity < 1.0f) || !bs->transform.identity;
-    if (needs_group && ctx->group_depth < MAX_OPACITY_DEPTH) {
-        HpeRect bb = box_device_rect(ctx, box, scroll);
-        float radius = bs->border_radius;
-        HpeRect bbox = bb;
-        if (radius < 0.0f) {
-            float side = bb.w < bb.h ? bb.w : bb.h;
-            radius = side * (-radius) * 0.01f;
-        }
-        if (!bs->transform.identity)
-            bbox = transform_bounds(bb, &bs->transform);
-        paint_group(ctx, pm, box, scroll, bbox, bs->opacity < 1.0f ? bs->opacity : 1.0f,
-                    &bs->transform, (int)floorf(bb.x), (int)floorf(bb.y));
+    if (box_needs_group(bs) && ctx->group_depth < MAX_OPACITY_DEPTH) {
+        paint_box_grouped(ctx, pm, box, scroll);
         return;
     }
     paint_box_inner(ctx, pm, box, scroll);
@@ -1873,16 +2067,21 @@ static void paint_box_own_content(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, flo
  *         positioned
  *
  * @note opacity/transform 盒即使非定位也建立层叠上下文，因此像 z:0 一样参与
- *       排序而不是留在流内批次；浮动盒画在流内内容之后、定位盒之前 / A grouping
- *       box establishes a stacking context even when not positioned, so it sorts
- *       like z:0 instead of staying in-flow; floats paint after in-flow content
- *       and before positioned boxes
+ *       排序而不是留在流内批次；`position:sticky`、`contain:paint`、`isolation:isolate`
+ *       与 `will-change` 的 transform/opacity 提示同样强制层叠上下文。浮动盒画在流内
+ *       内容之后、定位盒之前 / A grouping box establishes a stacking context even when
+ *       not positioned, so it sorts like z:0 instead of staying in-flow; `position:sticky`,
+ *       `contain:paint`, `isolation:isolate` and the transform/opacity hints in
+ *       `will-change` force one too. Floats paint after in-flow content and before
+ *       positioned boxes
  */
 static int stack_batch(HpeBox *child)
 {
     HpeStyle *s = &child->style;
     int positioned = s->position != HPE_POS_STATIC;
-    int grouped = (s->opacity < 1.0f) || !s->transform.identity;
+    int grouped = (s->opacity < 1.0f) || !s->transform.identity ||
+                  (s->contain & HPE_CONTAIN_PAINT) || s->isolate ||
+                  (s->will_change & (HPE_WILL_TRANSFORM | HPE_WILL_OPACITY));
     if (positioned && s->z_index < 0)
         return 0;
     if (positioned)
@@ -2062,6 +2261,48 @@ static void paint_box_clipped_children(PaintCtx *ctx, HpePixmap *pm, HpeBox *box
 }
 
 /**
+ * @brief 绘制只从 DOM 取内容的特殊元素 / Paint the special elements whose content comes from the DOM
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 盒 / Box
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ * @param[in]     self_visible 本盒自身是否可见 / Whether the box's own visuals are visible
+ *
+ * @return 已在本函数内绘制并返回 1；普通盒返回 0 交由子树绘制 / 1 when painted here, 0 for an ordinary box whose subtree still has to be painted
+ *
+ * @note `svg` / `canvas` 与替换型表单控件都不从其子盒取内容，而是直接读 DOM 或离屏
+ *       缓冲绘制；调用方必须直接返回，否则会把它们画成空盒。
+ *       `svg`, `canvas` and replaced form controls take no content from their child
+ *       boxes -- they read the DOM or an offscreen buffer -- so the caller must return
+ *       right away instead of painting them as empty boxes.
+ *
+ * @see paint_box_inner
+ */
+static int paint_special_element(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, HpeRect bb,
+                                 int self_visible)
+{
+    const char *tag = box->node && box->node->tag ? box->node->tag : NULL;
+    HPE_UNUSED(ctx);
+    if (tag && !strcmp(tag, "svg")) {
+        if (self_visible)
+            hpe_svg_paint(pm, box, bb.y);
+        return 1;
+    }
+    if (form_is_replaced_control(box->node)) {
+        if (self_visible)
+            hpe_paint_form_control(pm, box, bb);
+        return 1;
+    }
+    if (tag && !strcmp(tag, "canvas")) {
+        if (self_visible)
+            paint_canvas_box(pm, box, bb);
+        return 1;
+    }
+    return 0;
+}
+
+/**
  * @brief 绘制盒自身内容与已裁剪的子盒 / Paint a box's own content and its clipped children
  *
  * @param[in]     ctx 绘制上下文 / Paint context
@@ -2069,7 +2310,12 @@ static void paint_box_clipped_children(PaintCtx *ctx, HpePixmap *pm, HpeBox *box
  * @param[in]     box 盒 / Box
  * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
  *
- * @note 固定定位盒不随滚动，其子树同样使用零滚动；`visibility:hidden` 只隐藏本盒自身视觉，子树仍递归 / Fixed boxes never scroll and their subtrees share the same zero offset; `visibility:hidden` hides only this box's own visuals while the subtree is still recursed
+ * @note 固定定位盒不随滚动，其子树同样使用零滚动；`visibility:hidden` 只隐藏本盒自身视觉，子树仍递归；
+ *       `position:sticky` 在本帧的钳制位移同时作用于自身与子树，所以先记下来再由子盒补齐
+ *       / Fixed boxes never scroll and their subtrees share the same zero offset;
+ *       `visibility:hidden` hides only this box's own visuals while the subtree is
+ *       still recursed; a sticky box's clamp shift for this frame applies to its
+ *       subtree as well, so it is recorded here and added back by the children
  */
 static void paint_box_inner(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
 {
@@ -2079,6 +2325,7 @@ static void paint_box_inner(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scr
      * and their subtrees inherit the same (zero) scroll offset */
     float own_scroll = bs->position == HPE_POS_FIXED ? 0.0f : scroll;
     float radius = bs->border_radius;
+    float sticky = sticky_device_shift(ctx, pm, box, own_scroll);
     /* `visibility: hidden` hides this box's own visuals (background, borders,
      * text, decorations) but the box still occupies space and its subtree is
      * still painted: descendants may set `visibility: visible` to reappear. */
@@ -2086,7 +2333,7 @@ static void paint_box_inner(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scr
 
     bb = box->border_box;
     bb.x += ctx->dev_x;
-    bb.y = snap_y(ctx_dev_y(ctx, box->border_box.y, own_scroll));
+    bb.y = snap_y(ctx_dev_y(ctx, box->border_box.y, own_scroll)) + sticky;
 
     if (radius < 0.0f) { /* percentage: solved against the border box */
         float side = bb.w < bb.h ? bb.w : bb.h;
@@ -2105,25 +2352,13 @@ static void paint_box_inner(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scr
         hpe_paint_summary_marker(pm, box, bb, open);
     }
 
-    if (box->node && box->node->tag && !strcmp(box->node->tag, "svg")) {
-        if (self_visible)
-            hpe_svg_paint(pm, box, bb.y);
-        return; /* SVG content is painted from the DOM, not from boxes */
-    }
+    if (paint_special_element(ctx, pm, box, bb, self_visible))
+        return;
 
-    if (form_is_replaced_control(box->node)) {
-        if (self_visible)
-            hpe_paint_form_control(pm, box, bb);
-        return; /* replaced controls paint from the DOM, not from boxes */
-    }
-
-    if (box->node && box->node->tag && !strcmp(box->node->tag, "canvas")) {
-        if (self_visible)
-            paint_canvas_box(pm, box, bb);
-        return; /* canvas paints its offscreen buffer, never child boxes */
-    }
-
+    /* a sticky box's descendants ride along with its clamp shift */
+    ctx->dev_y += sticky;
     paint_box_clipped_children(ctx, pm, box, scroll, own_scroll);
+    ctx->dev_y -= sticky;
 }
 
 /**
