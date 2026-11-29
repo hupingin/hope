@@ -38,6 +38,8 @@ static void b_throw(HpeJs *js, const char *msg)
     js_throw_value(js, js_make_error(js, "TypeError", msg));
 }
 
+static void atomics_install(HpeJs *js);
+
 /* ---------------- element kinds ---------------- */
 
 typedef struct {
@@ -1184,11 +1186,32 @@ static void ta_install_ctors(HpeJs *js)
     }
 }
 
+/**
+ * @brief `SharedArrayBuffer` 构造器（单线程视图）/ SharedArrayBuffer constructor (single-thread view)
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 忽略 / Ignored
+ * @param[in]     a 实参，a[0] 为字节长度 / Arguments; a[0] is the byte length
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 新 SharedArrayBuffer 实例 / A new SharedArrayBuffer instance
+ */
+static JsValue sab_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    JsValue buf = abuf_make(js, (size_t)js_to_number(js, b_arg(a, argc, 0)));
+    HPE_UNUSED(thisv);
+    HPE_UNUSED(ud);
+    buf.obj->class_name = "SharedArrayBuffer";
+    return buf;
+}
+
 void hpe_js_buffer_install(HpeJs *js)
 {
     JsObj *abuf = js_object_raw(js);
     JsObj *ta_base = js_object_raw(js);
     JsObj *dv_proto = js_object_raw(js);
+    JsObj *sab;
     js->arraybuffer_proto = abuf;
     abuf->proto = js->object_proto;
     ta_base->proto = js->object_proto;
@@ -1198,9 +1221,202 @@ void hpe_js_buffer_install(HpeJs *js)
     js->ta_proto = (JsObj **)hpe_js_alloc(js, sizeof(JsObj *) * (size_t)k_ta_count);
     ta_install_protos(js);
     ta_install_ctors(js);
+    /* SharedArrayBuffer shares the ArrayBuffer layout; Atomics operate over its views */
+    sab = js_native_new(js, sab_ctor, NULL);
+    sab->name = "SharedArrayBuffer";
+    js_obj_set(js, sab, "name", js_string(js, "SharedArrayBuffer"));
+    js_obj_set(js, sab, "length", js_num(1));
+    js_obj_set(js, sab, "prototype", js_objval(abuf));
+    js_obj_set(js, js->global_obj, "SharedArrayBuffer", js_objval(sab));
+    atomics_install(js);
 }
 
 int hpe_js_is_typed_array(JsValue v)
 {
     return v.t == JS_OBJ && v.obj && v.obj->vt == &g_ta_vt;
+}
+
+/* ---------------- Atomics (single-thread subset) ---------------- */
+
+/**
+ * @brief 校验 Atomics 的第一个实参为 Int32Array 并返回元素指针 / Validate the Atomics target and return its element pointer
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     v 目标 typed array / Target typed array
+ * @param[out]    p 接收 int32 元素指针 / Receives the int32 element pointer
+ * @param[out]    n 接收元素个数 / Receives the element count
+ *
+ * @return 合法返回 1，否则抛错返回 0 / 1 when valid, otherwise throws and returns 0
+ */
+static int atomics_target(HpeJs *js, JsValue v, int32_t **p, int *n)
+{
+    TaView *w;
+    if (v.t != JS_OBJ || !v.obj || v.obj->vt != &g_ta_vt) {
+        b_throw(js, "Atomics target must be an integer typed array");
+        return 0;
+    }
+    w = ta_view_of(v);
+    if (!w || !w->fd || w->kind != 5 || !w->length) { /* Int32Array only */
+        b_throw(js, "Atomics target must be an Int32Array");
+        return 0;
+    }
+    *p = (int32_t *)(void *)(w->fd->bytes + w->offset);
+    *n = (int)w->length;
+    return 1;
+}
+
+/**
+ * @brief 取 Atomics 操作的整数下标并校验越界 / Read and bounds-check an Atomics index
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     idx 下标值 / The index value
+ * @param[in]     n 元素个数 / Element count
+ *
+ * @return 合法下标；越界时抛错返回 -1 / The valid index, or -1 after throwing on out-of-range
+ */
+static int atomics_index(HpeJs *js, JsValue idx, int n)
+{
+    int i = (int)js_to_number(js, idx);
+    if (i < 0 || i >= n) {
+        b_throw(js, "Atomics index out of range");
+        return -1;
+    }
+    return i;
+}
+
+/** @brief Atomics.load / Atomics.load */
+static JsValue at_load(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int32_t *p; int n, i;
+    HPE_UNUSED(ud);
+    if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
+        return js_undef();
+    i = atomics_index(js, b_arg(a, argc, 1), n);
+    return i < 0 ? js_undef() : js_num((double)p[i]);
+}
+
+/** @brief Atomics.store / Atomics.store */
+static JsValue at_store(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int32_t *p; int n, i;
+    HPE_UNUSED(ud);
+    if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
+        return js_undef();
+    i = atomics_index(js, b_arg(a, argc, 1), n);
+    if (i < 0)
+        return js_undef();
+    p[i] = (int32_t)js_to_number(js, b_arg(a, argc, 2));
+    return js_num((double)p[i]);
+}
+
+/**
+ * @brief Atomics 读改写操作 / Atomics read-modify-write operations
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     tv 目标 typed array / Target typed array
+ * @param[in]     a 操作数 / Operands
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 操作码：0 add,1 sub,2 and,3 or,4 xor,5 exchange / Operation code
+ *
+ * @return 操作前的旧值 / The previous value
+ */
+static JsValue at_rmw(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int32_t *p; int n, i, old; int32_t v; int op = (int)(intptr_t)ud;
+    if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
+        return js_undef();
+    i = atomics_index(js, b_arg(a, argc, 1), n);
+    if (i < 0)
+        return js_undef();
+    v = (int32_t)js_to_number(js, b_arg(a, argc, 2));
+    old = p[i];
+    if (op == 0) p[i] = (int32_t)((uint32_t)old + (uint32_t)v);
+    else if (op == 1) p[i] = (int32_t)((uint32_t)old - (uint32_t)v);
+    else if (op == 2) p[i] = old & v;
+    else if (op == 3) p[i] = old | v;
+    else if (op == 4) p[i] = old ^ v;
+    else p[i] = v;
+    return js_num((double)old);
+}
+
+/** @brief Atomics.compareExchange / Atomics.compareExchange */
+static JsValue at_compare_exchange(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int32_t *p; int n, i, old;
+    int32_t expect, repl;
+    HPE_UNUSED(ud);
+    if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
+        return js_undef();
+    i = atomics_index(js, b_arg(a, argc, 1), n);
+    if (i < 0)
+        return js_undef();
+    expect = (int32_t)js_to_number(js, b_arg(a, argc, 2));
+    repl = (int32_t)js_to_number(js, b_arg(a, argc, 3));
+    old = p[i];
+    if (old == expect)
+        p[i] = repl;
+    return js_num((double)old);
+}
+
+/** @brief Atomics.isLockFree / Atomics.isLockFree */
+static JsValue at_is_lock_free(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int size = (int)js_to_number(js, b_arg(a, argc, 0));
+    HPE_UNUSED(tv);
+    HPE_UNUSED(ud);
+    HPE_UNUSED(js);
+    return js_bool(size == 1 || size == 2 || size == 4 || size == 8);
+}
+
+/** @brief Atomics.wait：单线程下立即返回 "ok" / Immediately returns "ok" in a single-thread engine */
+static JsValue at_wait(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int32_t *p; int n, i;
+    HPE_UNUSED(ud);
+    if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
+        return js_undef();
+    i = atomics_index(js, b_arg(a, argc, 1), n);
+    if (i < 0)
+        return js_undef();
+    HPE_UNUSED(p);
+    return js_string(js, "ok");
+}
+
+/** @brief Atomics.notify：单线程下无等待者，返回 0 / No waiters in a single-thread engine, returns 0 */
+static JsValue at_notify(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
+{
+    int32_t *p; int n, i;
+    HPE_UNUSED(ud);
+    if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
+        return js_undef();
+    i = atomics_index(js, b_arg(a, argc, 1), n);
+    return i < 0 ? js_undef() : js_num(0);
+}
+
+/**
+ * @brief 安装 Atomics 命名空间 / Install the Atomics namespace
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 单线程子集：支持 Int32Array 上的 load/store/算术/比较交换与 no-op wait/notify / Single-thread subset: Int32Array load/store/arithmetic/CAS plus no-op wait/notify
+ */
+static void atomics_install(HpeJs *js)
+{
+    JsObj *o = js_object_new(js);
+#define AT_DEF(name, fn, ud) js_obj_set(js, o, name, js_objval(js_native_new(js, fn, (void *)(intptr_t)(ud))))
+    AT_DEF("load", at_load, 0);
+    AT_DEF("store", at_store, 0);
+    AT_DEF("add", at_rmw, 0);
+    AT_DEF("sub", at_rmw, 1);
+    AT_DEF("and", at_rmw, 2);
+    AT_DEF("or", at_rmw, 3);
+    AT_DEF("xor", at_rmw, 4);
+    AT_DEF("exchange", at_rmw, 5);
+    AT_DEF("compareExchange", at_compare_exchange, 0);
+    AT_DEF("isLockFree", at_is_lock_free, 0);
+    AT_DEF("wait", at_wait, 0);
+    AT_DEF("notify", at_notify, 0);
+#undef AT_DEF
+    o->class_name = "Atomics";
+    js_obj_set(js, js->global_obj, "Atomics", js_objval(o));
 }

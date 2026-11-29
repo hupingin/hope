@@ -121,9 +121,10 @@ examples/                hello.html（浅色卡片页） boxes.html（盒模型/
                          timers.html（querySelector/querySelectorAll/setTimeout/setInterval/rAF）
                          anim.html / form.html / css-vars.html / sel-api.html / details-dialog.html /
                          canvas.html / scroll-nav.html / dom-traversal.html /
-                         observer-fullscreen.html（v0.22~v0.28 各批次断言页：动画时钟、表单、
-                         自定义属性、Selection/Range、details/dialog、canvas 2D、滚动与导航事件、
-                         DOM 遍历与 document.write、Observer 与 Fullscreen）
+                         observer-fullscreen.html / pointer-events.html / ime-drag.html / js-runtime.html
+                         （v0.22~v0.30 各批次断言页：动画时钟、表单、自定义属性、Selection/Range、
+                         details/dialog、canvas 2D、滚动与导航事件、DOM 遍历与 document.write、
+                         Observer 与 Fullscreen、Pointer/Wheel/contextmenu、正文 IME 与拖放、JS 运行时缺口）
 copyResource/            真实参考页面（aim.html：思维导图，用 Chrome 渲染做逐区域对齐基准）— 当前不在工作区
 docs/                    design.md（设计文档）、需求.md（需求清单）、
                          AI代码生成规范.md（代码生成规范）、
@@ -368,6 +369,37 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
   - **验证**：`examples/observer-fullscreen.html` 像素基线 + 20/20 断言（初始与尺寸变化回调、
     视口内/外相交、observer 参数、全屏状态/事件/样式还原）、零泄漏、全量回归通过。
 
+- **事件模型补全（v0.29）**：`src/hope.c` + `src/js/hpe_js_dom.c` + `src/hope_chrome.c` + Win32 后端。
+  - **Pointer Events**：`pointerdown/move/up/enter/leave/cancel` 与 `button/buttons/pointerId/
+    pointerType/isPrimary`；`setPointerCapture` / `releasePointerCapture` / `hasPointerCapture`
+    用 JS 层 8 项捕获表，引擎 `pointer_dispatch()` 派发前查表重定向；enter/leave 不冒泡。
+  - **WheelEvent / contextmenu**：`hpe_engine_wheel_event_ex()` 按原始三轴增量派发；
+    `WM_MOUSEHWHEEL` 提供水平滚轮；右键走可取消的 `contextmenu`，`oncontextmenu` 可用。
+  - **正文 IME**：地址栏之外的可编辑控件获得焦点时，`compositionstart/update/end` 带 `data`
+    派发；预编辑串临时占位、每次 update 原位替换，commit 换最终文本并派发 `input`。
+  - **拖放**：共享 `DataTransfer` 挂全局隐藏属性以避开 GC；`dragstart/dragover/drop/dragend`
+    走 6px 阈值与 `dragover` 的 `preventDefault()` 许可；`WM_DROPFILES` 的本地路径写入
+    `files` 和 `text/uri-list`。
+  - **验证**：`examples/pointer-events.html` 33/33、`examples/ime-drag.html` 13/13，
+    像素基线 + 零泄漏 + 全量回归通过；纯判定函数有 10 轮边界随机 dummy 单测。
+
+
+- **JS 运行时缺口（v0.30）**：`src/js/hpe_js_parser.c` + `hpe_js_interp.c` + `hpe_js_gen.c`
+  + `hpe_js_intl.c` + `hpe_js_buffer.c` + `hpe_util.c`。
+  - **严格模式**：lexer 给数字 token 打 `legacy_octal` 标志，parser 在严格上下文（含函数体/class 体）
+    消费时拒绝；`hpe_is_strict_reserved()` 覆盖 9 个严格专属保留字；
+    `arguments.callee` 非严格指回函数、严格为抛 TypeError 的访问器。
+  - **eval**：抽出 `js_eval_in_env()` 执行核返回 completion value，安装全局 `eval`；
+    直接 eval 经 `eval_env_hint` 用调用方环境并继承严格，间接 eval 走全局。
+  - **Symbol 委托**：`species_ctor()`/`species_array()` 供 Array 派生方法与 Promise.then 使用；
+    `string_symbol_delegate()` 让 String 方法优先调用参数的 `Symbol.match/replace/search/split/matchAll`。
+  - **异步迭代**：`for await...of` 按 `loop->op` 走 `exec_forawait()`，每步 `next()` 结果经
+    `hpe_js_await` 解包；`async function*` 复用 generator fiber，`next()` 返回已兑现 Promise。
+  - **Intl / Atomics**：`PluralRules`、`RelativeTimeFormat`、`toLocaleUpperCase/LowerCase`；
+    `SharedArrayBuffer` 共享 ArrayBuffer 布局，Atomics 支持 Int32Array 算术与 CAS。
+  - **验证**：`examples/js-runtime.html` 52/52 断言 + 像素基线，零泄漏、全量回归通过；
+    3 个纯判定函数有 10 轮边界随机 dummy 单测。
+
 ## JS 引擎（v0.7）
 纯 C 手写，无第三方依赖。执行时机：DOM 解析 + 样式收集完成后、首次布局之前（等价于 defer 脚本）。
 - 前端：手写词法（数字/字符串/\u 转义/注释/模板字符串/正则字面量）+ 递归下降解析，AST 存于 arena。
@@ -423,6 +455,9 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
   **事件**：`el.onclick = fn`、`el.addEventListener(type, fn)`；派发 `mousedown`/`mouseup`/`click`/`mousemove`，
   事件对象 `{ type, clientX, clientY, target, currentTarget, preventDefault(),
   stopPropagation(), stopImmediatePropagation() }`，沿 DOM 祖先**冒泡**（stopPropagation 生效）。
+  v0.29 起事件对象还带 `button/buttons/pointerId/pointerType/isPrimary`、`deltaX/deltaY/deltaZ/
+  deltaMode`、`data`、`dataTransfer` 等按事件族填充的字段；构造器 `MouseEvent` / `PointerEvent` /
+  `WheelEvent` / `CompositionEvent` / `DragEvent` 与 `Event` 共用按名复制的 init 字典。
 - **DOM 变更 API（v0.12）**：`document.createDocumentFragment()`、`node.cloneNode(deep)`、
   `parent.insertBefore(newNode, ref)`（ref 为 null 时追加）、`parent.replaceChild(newNode, old)`（返回旧节点）、
   `node.hasChildNodes()`、`node.nodeType`（元素 1 / fragment 11）/ `tagName`·`nodeName`（大写）。

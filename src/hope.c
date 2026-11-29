@@ -41,6 +41,7 @@ static void hope_sel_set(void *ud, HpeDomNode *anchor, int anchor_off, HpeDomNod
 static void hope_sel_clear(void *ud);
 static void type_into_by_id(HpeEngine *engine, const char *spec);
 static void form_snap_by_id(HpeEngine *engine, const char *id);
+static void drag_move(HpeEngine *engine, int x, int y);
 /* the engine instance canvas invalidation marks dirty (single-instance API) */
 static HpeEngine *g_canvas_engine = NULL;
 /* script node currently running; document.write inserts just before it */
@@ -1581,6 +1582,103 @@ static void debug_dump_document(HpeEngine *engine)
  *
  * @see click_element_by_id print_text_by_id
  */
+/**
+ * @brief 测试钩子：合成一次 Pointer Events 序列 / Test hook: synthesise a pointer-event sequence
+ */
+static void test_hook_pointer(HpeEngine *engine)
+{
+    const char *spec = getenv("HOPE_TEST_POINTER");
+    int x, y;
+    if (!spec || sscanf(spec, "%d,%d", &x, &y) < 2)
+        return;
+    hpe_engine_pointer_event(engine, x, y, 0, 0, 1, 1, "mouse", 0);
+    /* the move/up land outside the target: only setPointerCapture can route
+     * them back, which is exactly what the assertion page checks */
+    hpe_engine_pointer_event(engine, x + 500, y + 500, 2, 0, 1, 1, "mouse", 0);
+    hpe_engine_pointer_event(engine, x + 500, y + 500, 1, 0, 0, 1, "mouse", 0);
+    hpe_engine_pointer_event(engine, x, y, 3, 0, 0, 1, "mouse", 0);
+    hpe_engine_pointer_event(engine, x, y, 4, 0, 0, 1, "mouse", 0);
+}
+
+/**
+ * @brief 测试钩子：合成可取消的 contextmenu / Test hook: synthesise a cancelable contextmenu
+ */
+static void test_hook_contextmenu(HpeEngine *engine)
+{
+    const char *spec = getenv("HOPE_TEST_CONTEXTMENU");
+    int x, y, button = 2;
+    if (!spec || sscanf(spec, "%d,%d,%d", &x, &y, &button) < 2)
+        return;
+    hpe_engine_contextmenu(engine, x, y, button, 0, NULL);
+}
+
+/**
+ * @brief 测试钩子：合成带完整增量字段的 wheel / Test hook: synthesise a wheel with all delta fields
+ */
+static void test_hook_wheel_ex(HpeEngine *engine)
+{
+    const char *spec = getenv("HOPE_TEST_WHEEL_EX");
+    int x, y, dx, dy, dz, mode;
+    if (!spec || sscanf(spec, "%d,%d,%d,%d,%d,%d", &x, &y, &dx, &dy, &dz, &mode) < 6)
+        return;
+    hpe_engine_wheel_event_ex(engine, x, y, dx, dy, dz, mode, 0);
+}
+
+/**
+ * @brief 测试钩子：在已聚焦的正文控件上做一次输入法组合 / Test hook: compose IME on the focused control
+ */
+static void test_hook_body_ime(HpeEngine *engine)
+{
+    const char *text = getenv("HOPE_TEST_BODY_IME");
+    if (!text || !*text)
+        return;
+    hpe_engine_ime_compose(engine, "nihao");
+    hpe_engine_ime_compose(engine, text);
+    hpe_engine_ime_commit(engine, text);
+}
+
+/**
+ * @brief 测试钩子：走真实鼠标路径触发页面内拖放 / Test hook: drive an in-page drag through the mouse path
+ */
+static void test_hook_drag(HpeEngine *engine)
+{
+    const char *spec = getenv("HOPE_TEST_DRAG");
+    int x0, y0, x1, y1;
+    if (!spec || sscanf(spec, "%d,%d,%d,%d", &x0, &y0, &x1, &y1) < 4)
+        return;
+    hpe_engine_mouse_event(engine, x0, y0, 0, 1);
+    hpe_engine_mouse_move(engine, x1, y1);
+    hpe_engine_mouse_event(engine, x1, y1, 0, 0);
+}
+
+/**
+ * @brief 测试钩子：模拟本地文件拖入 / Test hook: simulate a local file drop
+ */
+static void test_hook_drop_files(HpeEngine *engine)
+{
+    const char *spec = getenv("HOPE_TEST_DROP_FILES");
+    const char *paths[1];
+    char path[512];
+    int x, y;
+    if (!spec || sscanf(spec, "%d,%d,%511s", &x, &y, path) < 3)
+        return;
+    paths[0] = path;
+    hpe_engine_drop_files(engine, x, y, paths, 1);
+}
+
+/**
+ * @brief 派发 Task #8 的输入事件钩子 / Dispatch the Task #8 input-event hooks
+ */
+static void test_hook_task8(HpeEngine *engine)
+{
+    test_hook_pointer(engine);
+    test_hook_contextmenu(engine);
+    test_hook_wheel_ex(engine);
+    test_hook_body_ime(engine);
+    test_hook_drag(engine);
+    test_hook_drop_files(engine);
+}
+
 static void run_test_hooks(HpeEngine *engine)
 {
     const char *test_click = getenv("HOPE_TEST_CLICK");
@@ -1602,6 +1700,9 @@ static void run_test_hooks(HpeEngine *engine)
     }
     if (test_form_type && *test_form_type)
         type_into_by_id(engine, test_form_type);
+    /* page listeners are installed by now, so synthesised input reaches them
+     * before HOPE_TEST_WAIT drains the timers and snapshots results */
+    test_hook_task8(engine);
     if (test_hover && *test_hover) {
         int hx, hy;
         if (sscanf(test_hover, "%d,%d", &hx, &hy) == 2)
@@ -2144,7 +2245,8 @@ int hpe_engine_wheel_scroll(HpeEngine *engine, int x, int y, float lines)
  *
  * @see hpe_engine_wheel_scroll
  */
-int hpe_engine_wheel_event(HpeEngine *engine, int x, int y, int delta_x, float lines, int mods)
+int hpe_engine_wheel_event_ex(HpeEngine *engine, int x, int y, int delta_x, int delta_y,
+                              int delta_z, int delta_mode, int mods)
 {
     HpeDomNode *node;
     HpeJsEventInit init;
@@ -2157,11 +2259,128 @@ int hpe_engine_wheel_event(HpeEngine *engine, int x, int y, int delta_x, float l
     init.client_x = x;
     init.client_y = y - engine->chrome_h;
     init.delta_x = delta_x;
-    init.delta_y = (int)(lines * HPE_SCROLL_LINE_PX);
+    init.delta_y = delta_y;
+    init.delta_z = delta_z;
+    init.delta_mode = delta_mode;
     init.ctrl = (mods & HPE_MOD_CTRL) != 0;
     init.shift = (mods & HPE_MOD_SHIFT) != 0;
     init.alt = (mods & HPE_MOD_ALT) != 0;
     return hpe_js_dom_dispatch_ex(engine->js, node, "wheel", &init);
+}
+
+int hpe_engine_wheel_event(HpeEngine *engine, int x, int y, int delta_x, float lines, int mods)
+{
+    return hpe_engine_wheel_event_ex(engine, x, y, delta_x,
+                                     (int)(lines * HPE_SCROLL_LINE_PX), 0, 0, mods);
+}
+
+/**
+ * @brief 构造一份指针/鼠标事件的公共字段 / Build the common fields of a pointer/mouse event
+ */
+static void pointer_init(HpeJsEventInit *init, int x, int y, int button, int buttons,
+                         int pointer_id, const char *ptype, int mods)
+{
+    memset(init, 0, sizeof(*init));
+    init->client_x = x;
+    init->client_y = y;
+    init->button = button;
+    init->buttons = buttons;
+    init->pointer_id = pointer_id;
+    init->pointer_type = ptype;
+    init->is_primary = 1;
+    init->ctrl = (mods & HPE_MOD_CTRL) != 0;
+    init->shift = (mods & HPE_MOD_SHIFT) != 0;
+    init->alt = (mods & HPE_MOD_ALT) != 0;
+}
+
+/**
+ * @brief 把指针事件投递给捕获目标或命中元素 / Deliver a pointer event to its capture target or hit element
+ */
+static int pointer_dispatch(HpeEngine *engine, const char *type, int x, int y,
+                            int button, int buttons, int pointer_id, const char *ptype,
+                            int mods, int cancelable, int *prevented)
+{
+    HpeDomNode *node;
+    HpeJsEventInit init;
+    if (!engine || !engine->js)
+        return 0;
+    node = hpe_js_dom_capture_target(engine->js, pointer_id);
+    if (!node)
+        node = node_from_hit(engine, x, y);
+    if (!node)
+        return 0;
+    pointer_init(&init, x, y - engine->chrome_h, button, buttons, pointer_id, ptype, mods);
+    if (!strcmp(type, "pointerenter") || !strcmp(type, "pointerleave"))
+        return hpe_js_dom_dispatch_self(engine->js, node, type, &init);
+    if (cancelable)
+        return hpe_js_dom_dispatch_cancelable(engine->js, node, type, &init, prevented);
+    return hpe_js_dom_dispatch_ex(engine->js, node, type, &init);
+}
+
+int hpe_engine_pointer_event(HpeEngine *engine, int x, int y, int kind, int button,
+                             int buttons, int pointer_id, const char *pointer_type, int mods)
+{
+    static const char *names[] = {
+        "pointerdown", "pointerup", "pointermove", "pointerenter",
+        "pointerleave", "pointercancel", NULL
+    };
+    if (!engine || kind < 0 || kind > 5)
+        return 0;
+    return pointer_dispatch(engine, names[kind], x, y, button, buttons, pointer_id,
+                            pointer_type, mods, 0, NULL);
+}
+
+int hpe_engine_contextmenu(HpeEngine *engine, int x, int y, int button, int mods,
+                           int *prevented)
+{
+    int dummy = 0;
+    if (!engine)
+        return 0;
+    return pointer_dispatch(engine, "contextmenu", x, y, button, 1 << (button & 7),
+                            1, "mouse", mods, 1, prevented ? prevented : &dummy);
+}
+
+int hpe_engine_drag_event(HpeEngine *engine, int x, int y, int kind)
+{
+    static const char *names[] = { "dragstart", "dragover", "drop", "dragend", NULL };
+    HpeDomNode *node;
+    HpeJsEventInit init;
+    int fired = 0, prevented = 0;
+    if (!engine || !engine->js || kind < 0 || kind > 3)
+        return 0;
+    node = kind == 3 ? engine->drag_node : node_from_hit(engine, x, y);
+    if (!node)
+        node = engine->doc;
+    if (!node)
+        return 0;
+    pointer_init(&init, x, y - engine->chrome_h, 0, 1, 1, "mouse", 0);
+    init.data_transfer = hpe_js_dom_drag_data(engine->js);
+    if (kind == 1) {
+        fired = hpe_js_dom_dispatch_cancelable(engine->js, node, names[kind], &init,
+                                               &prevented);
+        engine->drag_allowed = prevented;
+        return fired;
+    }
+    if (kind == 3)
+        return hpe_js_dom_dispatch_ex(engine->js, node, names[kind], &init);
+    fired = hpe_js_dom_dispatch_cancelable(engine->js, node, names[kind], &init, &prevented);
+    if (kind == 0 && prevented)
+        engine->drag_active = 0;
+    return fired;
+}
+
+int hpe_engine_drop_files(HpeEngine *engine, int x, int y, const char **paths, int count)
+{
+    int i, fired = 0;
+    if (!engine || !engine->js)
+        return 0;
+    hpe_js_dom_drag_data_clear(engine->js);
+    for (i = 0; i < count; i++)
+        hpe_js_dom_drag_data_add_file(engine->js, paths[i]);
+    hpe_engine_drag_event(engine, x, y, 1); /* dragover: page may preventDefault */
+    fired = hpe_engine_drag_event(engine, x, y, 2); /* drop */
+    hpe_engine_drag_event(engine, x, y, 3); /* dragend */
+    return fired;
 }
 
 /**
@@ -3020,10 +3239,17 @@ static void hover_notify(HpeEngine *engine, HpeDomNode *node, int x, int y)
     init.client_x = x;
     init.client_y = y - engine->chrome_h;
     init.related = engine->hover_node; /* where the pointer came from */
-    if (engine->hover_node)
+    init.pointer_id = 1;
+    init.pointer_type = "mouse";
+    init.is_primary = 1;
+    if (engine->hover_node) {
         hpe_js_dom_dispatch_self(engine->js, engine->hover_node, "mouseleave", &init);
-    if (node)
+        hpe_js_dom_dispatch_self(engine->js, engine->hover_node, "pointerleave", &init);
+    }
+    if (node) {
         hpe_js_dom_dispatch_self(engine->js, node, "mouseenter", &init);
+        hpe_js_dom_dispatch_self(engine->js, node, "pointerenter", &init);
+    }
 }
 
 int hpe_engine_mouse_move(HpeEngine *engine, int x, int y)
@@ -3059,8 +3285,13 @@ int hpe_engine_mouse_move(HpeEngine *engine, int x, int y)
         engine->hover_node = node;
     }
 
-    if (engine->js && node)
-        fired = hpe_js_dom_dispatch(engine->js, node, "mousemove", x, y - engine->chrome_h);
+    drag_move(engine, x, y);
+    if (engine->js && node) {
+        pointer_dispatch(engine, "pointermove", x, y, 0, engine->pointer_buttons,
+                         1, "mouse", 0, 0, NULL);
+        if (hpe_js_dom_dispatch(engine->js, node, "mousemove", x, y - engine->chrome_h))
+            fired = 1;
+    }
 
     /* a hover change always needs a fresh cascade (":hover" is a selector the
      * style resolver evaluates), so force; handlers may also have edited the DOM
@@ -3243,20 +3474,83 @@ static int details_click(HpeEngine *engine, HpeDomNode *node)
 /* Press dispatches `mousedown`; release dispatches `mouseup` then `click`.
  * The click's form-control default behaviour (toggle, radio group, submit /
  * reset, select cycling, label forwarding) runs after the event dispatch. */
-static int mouse_dispatch_events(HpeEngine *engine, HpeDomNode *node, int x, int py, int down)
+/**
+ * @brief 记录一次可能的拖放起点 / Record a possible drag-and-drop origin
+ */
+static void drag_press(HpeEngine *engine, HpeDomNode *node, int x, int y)
+{
+    const char *draggable;
+    engine->drag_node = NULL;
+    engine->drag_active = 0;
+    engine->drag_allowed = 0;
+    if (!engine->js)
+        return;
+    draggable = hpe_dom_attr(node, "draggable");
+    if (!draggable || strcmp(draggable, "true"))
+        return;
+    engine->drag_node = node;
+    engine->drag_start_x = x;
+    engine->drag_start_y = y;
+}
+
+/**
+ * @brief 在移动中启动/推进 HTML 拖放 / Start or advance an HTML drag on pointer move
+ */
+static void drag_move(HpeEngine *engine, int x, int y)
+{
+    int dx, dy;
+    if (!engine->drag_node || !engine->js)
+        return;
+    dx = x - engine->drag_start_x;
+    dy = y - engine->drag_start_y;
+    if (!engine->drag_active) {
+        if (!hpe_drag_threshold_reached(dx, dy))
+            return;
+        hpe_js_dom_drag_data_clear(engine->js);
+        engine->drag_active = 1;
+        hpe_engine_drag_event(engine, engine->drag_start_x, engine->drag_start_y, 0);
+    }
+    if (engine->drag_active)
+        hpe_engine_drag_event(engine, x, y, 1);
+}
+
+static int mouse_dispatch_events(HpeEngine *engine, HpeDomNode *node, int x, int y,
+                                 int button, int down, int mods)
 {
     int fired = 0;
-    int form_changed = 0;
-    if (down)
-        return hpe_js_dom_dispatch(engine->js, node, "mousedown", x, py);
+    int py = y - engine->chrome_h;
+    if (down) {
+        if (button == 2) {
+            int prevented = 0;
+            return hpe_engine_contextmenu(engine, x, y, button, mods, &prevented);
+        }
+        pointer_dispatch(engine, "pointerdown", x, y, button, 1 << (button & 7),
+                         1, "mouse", mods, 0, NULL);
+        if (hpe_js_dom_dispatch(engine->js, node, "mousedown", x, py))
+            fired = 1;
+        drag_press(engine, node, x, y);
+        return fired;
+    }
+    if (engine->drag_active) {
+        if (engine->drag_allowed)
+            hpe_engine_drag_event(engine, x, y, 2);
+        hpe_engine_drag_event(engine, x, y, 3);
+        engine->drag_active = 0;
+        engine->drag_node = NULL;
+        return 1;
+    }
+    pointer_dispatch(engine, "pointerup", x, y, button, 0, 1, "mouse", mods, 0, NULL);
     if (hpe_js_dom_dispatch(engine->js, node, "mouseup", x, py))
         fired = 1;
-    if (hpe_js_dom_dispatch(engine->js, node, "click", x, py))
-        fired = 1;
-    form_changed = hpe_form_click(engine, node, x, py);
-    if (details_click(engine, node))
-        fired = 1;
-    return fired || form_changed;
+    if (button == 0) {
+        if (hpe_js_dom_dispatch(engine->js, node, "click", x, py))
+            fired = 1;
+        if (hpe_form_click(engine, node, x, py))
+            fired = 1;
+        if (details_click(engine, node))
+            fired = 1;
+    }
+    return fired;
 }
 
 /**
@@ -3295,9 +3589,7 @@ int hpe_engine_mouse_event_mods(HpeEngine *engine, int x, int y, int button, int
     int blurred = 0;
     int sel_changed = 0;
     int active_changed = 0;
-    int py;
 
-    HPE_UNUSED(button);
     if (!engine || !engine->root)
         return 0;
     page_cursor_update(engine, x, y);
@@ -3318,16 +3610,15 @@ int hpe_engine_mouse_event_mods(HpeEngine *engine, int x, int y, int button, int
     }
     /* page text selection: a press starts or collapses it, a release ends the
      * drag; Shift+click extends an existing selection */
-    sel_changed = sel_mouse_feed(engine, x, y, down, mods);
+    sel_changed = button == 0 ? sel_mouse_feed(engine, x, y, down, mods) : 0;
     if (!engine->js)
         return blurred || sel_changed;
 
     node = node_from_hit(engine, x, y);
     if (!node)
         return blurred;
-    py = y - engine->chrome_h;
-    active_changed = mouse_track_active(engine, node, down);
-    fired = mouse_dispatch_events(engine, node, x, py, down);
+    active_changed = button == 0 ? mouse_track_active(engine, node, down) : 0;
+    fired = mouse_dispatch_events(engine, node, x, y, button, down, mods);
 
     if (active_changed)
         hpe_engine_relayout(engine); /* :active is a selector, recascade */

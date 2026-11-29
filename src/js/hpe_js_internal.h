@@ -1054,6 +1054,8 @@ struct HpeJs {
     void *dom_document;      /* document root for listener scanning / 文档根，用于监听器扫描 */
     HpeJsFiberScan gc_scan_gen;   /* scans a suspended generator stack / 扫描挂起生成器栈 */
     HpeJsFiberScan gc_scan_async; /* scans a suspended async stack / 扫描挂起 async 栈 */
+    JsEnv *eval_env_hint;    /* caller env for the current direct eval / 直接 eval 的调用方环境 */
+    JsObj *eval_fn;          /* the global eval native, for direct-eval detection / 全局 eval native，用于识别直接 eval */
 };
 
 struct JsBlock {
@@ -1694,7 +1696,7 @@ typedef struct HpeJsGen HpeJsGen;
  * @note 函数体此时不执行，只建立协程 / The body does not run yet; only the coroutine is built
  */
 JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, JsValue *args,
-                          int argc);
+                          int argc, int is_async);
 
 /**
  * @brief 取对象背后的生成器状态 / Fetch the generator state behind an object
@@ -1732,6 +1734,15 @@ void hpe_js_gen_enter(HpeJs *js, HpeJsGen *g);
  * @return 生成器状态；不在生成器体内时为 `NULL` / The generator state, or `NULL` outside a generator body
  */
 HpeJsGen *hpe_js_gen_active(HpeJs *js);
+
+/**
+ * @brief 当前生成器是否为异步生成器 / Whether the active generator is an async generator
+ *
+ * @param[in] js JS 运行时上下文 / JS runtime context
+ *
+ * @return 是异步生成器返回 1 / 1 when the active generator is async
+ */
+int hpe_js_gen_active_is_async(HpeJs *js);
 
 /**
  * @brief 记录本次 `yield` 产出的值 / Record the value produced by the current `yield`

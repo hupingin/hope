@@ -29,6 +29,11 @@ typedef struct HpeWindowCallbacks {
     void (*on_paint)(void *user);
     void (*on_resize)(void *user, int width, int height);
     void (*on_scroll)(void *user, float delta_lines);
+    /* horizontal wheel, in the same line units as on_scroll; may be NULL */
+    void (*on_scroll_h)(void *user, float delta_lines);
+    /* files dropped onto the client area; `paths` are UTF-8 and valid for the
+     * duration of the call. May be NULL. */
+    void (*on_drop_files)(void *user, int x, int y, const char **paths, int count);
     /* virtual-key press; `mods` is a mask of HPE_MOD_* captured at the moment
      * of the key event (needed for shortcuts such as Ctrl+V) */
     void (*on_key)(void *user, int vk_code, int mods);

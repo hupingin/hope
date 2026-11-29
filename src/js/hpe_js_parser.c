@@ -24,6 +24,7 @@ typedef struct {
     double num;
     char *text;
     int line;
+    int legacy_octal; /* numeric literal written as 0NN / 数字字面量写作 0NN */
 } Tok;
 
 typedef struct {
@@ -65,6 +66,7 @@ static void lex_add(Lexer *lx, int type, double num, const char *text, size_t te
     lx->toks[lx->ntok].num = num;
     lx->toks[lx->ntok].text = text ? hpe_js_strndup(lx->js, text, textlen) : NULL;
     lx->toks[lx->ntok].line = line;
+    lx->toks[lx->ntok].legacy_octal = 0;
     lx->ntok++;
 }
 
@@ -452,24 +454,32 @@ static void lex_number(Lexer *lx)
     int start_line = lx->line;
     double v;
     char c0 = lx->src[lx->pos];
+    int is_decimal = 1;
 
     if (c0 == '0' && lx->pos + 1 < lx->len &&
-        (lx->src[lx->pos + 1] == 'x' || lx->src[lx->pos + 1] == 'X'))
+        (lx->src[lx->pos + 1] == 'x' || lx->src[lx->pos + 1] == 'X')) {
         v = lex_hex_number(lx, buf, sizeof(buf), &n);
-    else if (c0 == '0' && lx->pos + 1 < lx->len &&
-             (lx->src[lx->pos + 1] == 'b' || lx->src[lx->pos + 1] == 'B'))
+        is_decimal = 0;
+    } else if (c0 == '0' && lx->pos + 1 < lx->len &&
+             (lx->src[lx->pos + 1] == 'b' || lx->src[lx->pos + 1] == 'B')) {
         v = lex_radix_number(lx, 2);
-    else if (c0 == '0' && lx->pos + 1 < lx->len &&
-             (lx->src[lx->pos + 1] == 'o' || lx->src[lx->pos + 1] == 'O'))
+        is_decimal = 0;
+    } else if (c0 == '0' && lx->pos + 1 < lx->len &&
+             (lx->src[lx->pos + 1] == 'o' || lx->src[lx->pos + 1] == 'O')) {
         v = lex_radix_number(lx, 8);
-    else
+        is_decimal = 0;
+    } else {
         v = lex_decimal_number(lx, buf, sizeof(buf), &n);
+    }
     if (lx->pos < lx->len && lx->src[lx->pos] == 'n') {
         lx->pos++;
         lex_bigint_literal(lx, start, lx->pos - 1, start_line);
+        lx->toks[lx->ntok - 1].legacy_octal =
+            is_decimal ? hpe_is_legacy_octal(lx->src + start, lx->pos - 1 - start) : 0;
         return;
     }
     lex_add(lx, T_NUM, v, NULL, 0, start_line);
+    lx->toks[lx->ntok - 1].legacy_octal = is_decimal ? hpe_is_legacy_octal(buf, n) : 0;
 }
 
 /* ---------------- punctuation ---------------- */
@@ -943,7 +953,8 @@ static int p_directive_strict(P *p, int start)
 static int p_strict_reserved_name(P *p, const char *name)
 {
     return p->strict && name &&
-           (!strcmp(name, "eval") || !strcmp(name, "arguments"));
+           (!strcmp(name, "eval") || !strcmp(name, "arguments") ||
+            hpe_is_strict_reserved(name));
 }
 
 /**
@@ -2911,9 +2922,13 @@ static JsNode *p_literal(P *p, Tok *t)
 {
     JsNode *n;
     if (t->type == T_NUM) {
+        if (p->strict && t->legacy_octal)
+            js_error(p->js, p_line(p), "legacy octal literals are not allowed in strict mode");
         n = p_node(p, JS_N_NUM);
         n->num = t->num;
     } else if (t->type == T_BIGINT) {
+        if (p->strict && t->legacy_octal)
+            js_error(p->js, p_line(p), "legacy octal BigInt literals are not allowed in strict mode");
         n = p_node(p, JS_N_BIGINT);
         n->num = t->num; /* radix */
         n->str = t->text;

@@ -24,6 +24,8 @@
 #include <string.h>
 
 #include "base/hpe_util.h"
+#include "hope_form.h"
+#include "js/hpe_js_dom.h"
 #include "platform/hpe_platform.h"
 #include "render/hpe_font.h"
 #include "render/hpe_raster.h"
@@ -1452,6 +1454,53 @@ int hpe_chrome_navigate(HpeEngine *engine)
 }
 
 /**
+ * @brief 在正文控件中更新 IME 预编辑串 / Update the IME preedit inside a body control
+ */
+static void body_ime_compose(HpeEngine *engine, const char *utf8)
+{
+    HpeJsEventInit init;
+    const char *s = utf8 ? utf8 : "";
+    if (!engine->body_composing) {
+        engine->body_composing = 1;
+        engine->body_ime_start = engine->form_caret;
+        engine->body_ime_len = 0;
+        memset(&init, 0, sizeof(init));
+        init.data = s;
+        hpe_js_dom_dispatch_ex(engine->js, engine->form_focus, "compositionstart", &init);
+    } else {
+        hpe_form_replace_text(engine, engine->body_ime_start, engine->body_ime_len, "", 0);
+    }
+    hpe_form_replace_text(engine, engine->body_ime_start, 0, s, 0);
+    engine->body_ime_len = (int)strlen(s);
+    memset(&init, 0, sizeof(init));
+    init.data = s;
+    hpe_js_dom_dispatch_ex(engine->js, engine->form_focus, "compositionupdate", &init);
+    if (engine->dirty == HPE_DIRTY_NONE)
+        engine->dirty = HPE_DIRTY_FULL;
+}
+
+/**
+ * @brief 在正文控件中提交 IME 组合串 / Commit the IME composition inside a body control
+ */
+static int body_ime_commit(HpeEngine *engine, const char *utf8)
+{
+    HpeJsEventInit init;
+    const char *s = utf8 ? utf8 : "";
+    int changed;
+    if (!engine->body_composing)
+        return 0;
+    hpe_form_replace_text(engine, engine->body_ime_start, engine->body_ime_len, "", 0);
+    memset(&init, 0, sizeof(init));
+    init.data = s;
+    hpe_js_dom_dispatch_ex(engine->js, engine->form_focus, "compositionend", &init);
+    engine->body_composing = 0;
+    changed = hpe_form_replace_text(engine, engine->body_ime_start, 0, s, 1);
+    if (changed && engine->dirty == HPE_DIRTY_NONE)
+        engine->dirty = HPE_DIRTY_FULL;
+    return changed;
+}
+
+/**
  * @brief 更新输入法组合串的内联显示 / Update the inline display of the IME composition string
  *
  * @param[in,out] engine 引擎实例 / Engine instance
@@ -1463,6 +1512,12 @@ void hpe_engine_ime_compose(HpeEngine *engine, const char *utf8)
 {
     if (!engine)
         return;
+    /* a focused body control owns the composition; the address bar only does
+     * so while it has focus itself */
+    if (!engine->addr_focus && engine->form_focus && engine->js) {
+        body_ime_compose(engine, utf8);
+        return;
+    }
     engine->ime_comp_len = 0;
     engine->ime_comp[0] = '\0';
     if (utf8 && *utf8) {
@@ -1493,7 +1548,11 @@ void hpe_engine_ime_compose(HpeEngine *engine, const char *utf8)
 int hpe_engine_ime_commit(HpeEngine *engine, const char *utf8)
 {
     int len, changed;
-    if (!engine || !engine->addr_focus)
+    if (!engine)
+        return 0;
+    if (!engine->addr_focus && engine->form_focus && engine->js)
+        return body_ime_commit(engine, utf8);
+    if (!engine->addr_focus)
         return 0;
     len = utf8 ? (int)strlen(utf8) : 0;
     if (len <= 0) {

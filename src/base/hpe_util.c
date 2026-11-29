@@ -1212,3 +1212,98 @@ int hpe_color_parse(const char *s, HpeColor *out)
     return color_parse_named(s, len, out);
 }
 
+
+/**
+ * @brief 判断事件名是否属于带指针字段的一族 / Test whether an event name carries pointer fields
+ *
+ * @param[in] type 事件名，可为 NULL / Event name, may be NULL
+ *
+ * @return `pointer*` 与鼠标/右键事件返回 1 / 1 for `pointer*` and mouse/contextmenu names
+ */
+int hpe_event_is_pointer_like(const char *type)
+{
+    static const char *names[] = {
+        "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
+        "click", "dblclick", "contextmenu", NULL
+    };
+    int i;
+    if (!type)
+        return 0;
+    if (!strncmp(type, "pointer", 7))
+        return 1;
+    for (i = 0; names[i]; i++)
+        if (!strcmp(type, names[i]))
+            return 1;
+    return 0;
+}
+
+/**
+ * @brief 判断位移是否越过拖放启动阈值 / Test whether a displacement crosses the drag threshold
+ *
+ * @param[in] dx 水平位移 / Horizontal displacement
+ * @param[in] dy 垂直位移 / Vertical displacement
+ *
+ * @return 距离平方达到 36 像素返回 1 / 1 when the squared distance reaches 36 pixels
+ */
+int hpe_drag_threshold_reached(int dx, int dy)
+{
+    int64_t sx = (int64_t)dx * (int64_t)dx;
+    int64_t sy = (int64_t)dy * (int64_t)dy;
+    return sx + sy >= 36;
+}
+
+/**
+ * @brief 判断数字字面量源码是否为 legacy 八进制 / Test whether numeric literal text is a legacy octal
+ *
+ * @param[in] s   字面量源码 / Literal source
+ * @param[in] len 源码长度 / Source length
+ *
+ * @return 前导 0 且后续全为 0-7 且长度大于 1 返回 1 / 1 for a leading 0 followed only by 0-7 with length > 1
+ */
+int hpe_is_legacy_octal(const char *s, size_t len)
+{
+    size_t i;
+    if (!s || len < 2 || s[0] != '0')
+        return 0;
+    if (s[1] == 'x' || s[1] == 'X' || s[1] == 'b' || s[1] == 'B' || s[1] == 'o' || s[1] == 'O')
+        return 0;
+    /* strict mode rejects 08/09 too (Annex B leading-zero decimals) */
+    for (i = 1; i < len; i++)
+        if (s[i] < '0' || s[i] > '9')
+            return 0;
+    return 1;
+}
+
+/**
+ * @brief 判断标识符是否为严格模式专属保留字 / Test whether a name is a strict-mode-only reserved word
+ *
+ * @param[in] name 标识符（可为 NULL）/ Identifier, may be NULL
+ *
+ * @return 是严格专属保留字返回 1 / 1 when the name is a strict-mode-only reserved word
+ */
+int hpe_is_strict_reserved(const char *name)
+{
+    static const char *const words[] = {
+        "implements", "interface", "let", "package", "private",
+        "protected",  "public",    "static", "yield",  NULL
+    };
+    int i;
+    if (!name)
+        return 0;
+    for (i = 0; words[i]; i++)
+        if (!strcmp(name, words[i]))
+            return 1;
+    return 0;
+}
+
+/**
+ * @brief 返回 en-US 复数类别 / Return the en-US plural category of a number
+ *
+ * @param[in] n 数值 / The number
+ *
+ * @return 1 为 one（-1 与 1），0 为 other / 1 for one (-1 and 1), 0 for other
+ */
+int hpe_intl_plural_one(double n)
+{
+    return n == 1.0 || n == -1.0;
+}

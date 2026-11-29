@@ -1231,6 +1231,76 @@ cmake --build build
 13. **Observer / Fullscreen**（v0.28 已覆盖主体，剩余）：IntersectionObserver 的自定义
     root / rootMargin / 数组 threshold、异步微任务投递（当前为帧泵内同步回调）、
     Fullscreen 的 Promise 返回值 / `fullscreenerror` / 真正的 top layer 绘制 / Esc 退出。
+14. **事件模型**（v0.29 已覆盖主体，剩余）：Touch Events 子集（`touchstart` / `touchmove` /
+    `touchend` 与 `touches`）、`pointerrawupdate` / `gotpointercapture` / `lostpointercapture`、
+    `DataTransfer.items` 的 `File`/`Blob` 真实对象、`dragenter` / `dragleave` 与自定义拖放图像、
+    `composition*` 的 `isComposing` 标志与取消提交语义。
+
+## 18. 事件模型补全（v0.29，§14.4）
+
+**分层**：平台消息 → 引擎 API → JS 事件对象 → 脚本监听器，仍然是单向依赖；JS 侧的
+`setPointerCapture` 与 `DataTransfer` 状态通过 JS 层全局锚点保存，引擎只通过
+`hpe_js_dom_capture_target()` / `hpe_js_dom_drag_data()` 读取，不产生反向依赖。
+
+- **Pointer Events**：`HpeJsEventInit` 增加 `button` / `buttons` / `pointerId` /
+  `pointerType` / `isPrimary`；`pointer_dispatch()` 先查捕获表再走命中测试，
+  `pointerenter` / `pointerleave` 用 `_dispatch_self` 不冒泡；`onpointer*` 进入 `on*` 白名单。
+- **capture**：8 项固定表 `g_captures`，脚本 `setPointerCapture` 写入，
+  `releasePointerCapture` / `hasPointerCapture` 读写同一张表；`hpe_js_dom_install`
+  不重置（文档生命周期内表随 JS arena 一起作废）。
+- **WheelEvent**：新增 `hpe_engine_wheel_event_ex()` 接收三轴增量与单位；
+  `Event` 构造器族共享 init 字典按名复制字段，`dispatchEvent` 同样按名回读；
+  Win32 `WM_MOUSEHWHEEL` 映射为水平 `deltaX`。
+- **contextmenu**：Win32 `WM_RBUTTONDOWN/UP` 接入 `on_mouse` 的 `button=2`；
+  引擎用 `hpe_js_dom_dispatch_cancelable()` 派发，回传 `prevented` 供外壳决定是否显示系统菜单。
+- **正文 IME**：地址栏聚焦时沿用原内联组合显示；否则若 `form_focus` 是可编辑控件，
+  在控件值中临时写入预编辑串（`[body_ime_start, +body_ime_len)`），每次 update 原位替换，
+  commit 时换最终文本并派发 `input`；`composition*` 事件带 `data`。
+- **拖放**：`DataTransfer` 挂在全局隐藏属性 `__hpe_data_transfer` 上，因此保守 GC 可达；
+  `setData` 的值存在 `_data_<format>` 属性，`files` / `types` 为普通数组属性。
+  页面内拖拽用 6px 平方阈值启动，`dragover` 的 `preventDefault()` 置 `drag_allowed`
+  决定是否 `drop`；本地文件经 `WM_DROPFILES` → `DragQueryFileW` → UTF-8 路径写入 `files`。
+- **测试钩子**：`HOPE_TEST_POINTER` / `HOPE_TEST_CONTEXTMENU` / `HOPE_TEST_WHEEL_EX` /
+  `HOPE_TEST_BODY_IME` / `HOPE_TEST_DRAG` / `HOPE_TEST_DROP_FILES` 位于引擎级
+  `run_test_hooks()`，保证在 `HOPE_TEST_WAIT` 排空定时器之前派发，脚本断言才能看到结果。
+
+**验证**：`examples/pointer-events.html`（33/33）、`examples/ime-drag.html`（13/13），
+两份像素基线，`HPE_ALLOC_STATS=1 --dump` 均为 0 泄漏；纯判定
+`hpe_event_is_pointer_like()` / `hpe_drag_threshold_reached()` 有 10 轮边界随机 dummy 单测。
+
+---
+
+## §18 — JS 运行时缺口（v0.30）
+
+- **严格模式**：数字 token 带 `legacy_octal` 标志（lexer 层记录，parser 消费时按当前 `p->strict`
+  判定，因此函数体/class 体的 `"use strict"` 同样生效）；`08`/`09` 也按 Annex B 前导零拒绝。
+  `hpe_is_strict_reserved()` 为纯字符串判定，覆盖 `implements/interface/let/package/private/
+  protected/public/static/yield`。`arguments.callee` 通过 `js_obj_set_accessor()` 实现：非严格
+  直接写函数对象，严格为 getter/setter 都抛 TypeError 的访问器。
+- **eval**：`js_eval_in_env()` 是剥离 try 帧的可重入执行核，返回最后一条语句的 completion value
+  （`exec_expr_stmt()` 现在把表达式值写进 `Flow.ret`，`action` 仍为 `FLOW_NONE`，不影响控制流判断）。
+  `eval_call()` 在 callee 是指标识符 `eval` 且绑定全局 native 时设 `eval_env_hint`，
+  `native_eval()` 据此选调用方环境或全局环境，执行后清空 hint。直接 eval 继承调用方严格模式。
+- **Symbol.species**：`species_ctor()` 读 `this.constructor["Symbol.species"]`，可调用则
+  `js_construct(js, species, NULL, 0, 0)`；`species_array()` 额外保证 `length=0`（用户构造器
+  创建的是普通对象，没有内建 length 槽）。Array 的 slice/splice/concat/map/filter 与
+  Promise.then 走此路径；Promise 的 species 结果若非 `JS_OBJ_PROMISE` 则回退默认 Promise。
+- **字符串符号委托**：`string_symbol_delegate()` 读参数的 `Symbol.*` 方法，可调用则以参数为
+  `this` 调用，把字符串作为首参；未定义时保留原 RegExp 快路径。match/replace/search/split/
+  matchAll/replaceAll 均接入。
+- **异步迭代**：parser 早已为 `for await` 置 `loop->op`；`exec_forof()` 据此分派到
+  `exec_forawait()`，先取 `Symbol.asyncIterator`（回退 `Symbol.iterator`），每轮 `next()` 结果
+  经 `hpe_js_await()` 解包再取 value/done。`async function*` 复用 generator fiber：
+  `hpe_js_gen_create()` 的 `is_async` 标志让 `next()` 返回已兑现 Promise 并挂 `Symbol.asyncIterator`，
+  `eval_yield()` 在 async generator 中对产出值自动 await。
+- **Intl / Atomics**：`PluralRules`（en-US cardinal/ordinal）、`RelativeTimeFormat`
+  （long/short/narrow、numeric=always/auto）、`toLocaleUpperCase/LowerCase`（locale 参数识别，
+  仅内建 en-US 规则，非 ASCII 映射留待 CLDR）。`SharedArrayBuffer` 复用 ArrayBuffer 的
+  `HpeBufBox` 布局；Atomics 仅支持 Int32Array，`wait` 立即返回 `"ok"`、`notify` 返回 0
+  （单线程无等待者）。
+
+**验证**：`examples/js-runtime.html` 52/52 断言 + 像素基线，`HPE_ALLOC_STATS=1 --dump` 零泄漏；
+`hpe_is_legacy_octal` / `hpe_is_strict_reserved` / `hpe_intl_plural_one` 有 10 轮边界随机 dummy 单测。
 
 ---
 

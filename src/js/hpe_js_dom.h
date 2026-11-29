@@ -23,7 +23,9 @@ enum {
     /* `window.getSelection()` result (reads the engine's page selection) */
     HPE_HOST_SELECTION = 10,
     /* `canvas.getContext('2d')` result (wraps a canvas surface) */
-    HPE_HOST_CANVAS_CTX = 11
+    HPE_HOST_CANVAS_CTX = 11,
+    /* a drag event's `dataTransfer` (shared across one drag operation) */
+    HPE_HOST_DATA_TRANSFER = 12
 };
 
 /**
@@ -74,9 +76,14 @@ int hpe_js_dom_dispatch(HpeJs *js, HpeDomNode *target, const char *type, int cli
 typedef struct HpeJsEventInit {
     int client_x;        /* pointer events */
     int client_y;
-    int delta_x;         /* wheel */
+    int delta_x;         /* wheel: all three axes, in `delta_mode` units */
     int delta_y;
+    int delta_z;
     int delta_mode;      /* 0 = pixels, 1 = lines, 2 = pages */
+    int button;          /* pointer/mouse: 0 left, 1 middle, 2 right */
+    int buttons;         /* pointer: bitmask 1 left, 2 right, 4 middle */
+    int pointer_id;      /* pointer: stable identity (1 = mouse) */
+    int is_primary;      /* pointer: 1 for the primary pointer */
     int key_code;        /* keyboard: the legacy numeric code */
     int ctrl;            /* modifier flags, keyboard and pointer alike */
     int shift;
@@ -86,8 +93,11 @@ typedef struct HpeJsEventInit {
     int no_bubble;       /* 1 to keep the event on its target only (a `bubbles: false` Event) */
     const char *key;     /* keyboard: the printable key name (`a`, `Enter`) */
     const char *code;    /* keyboard: the physical key code (`KeyA`) */
+    const char *pointer_type; /* pointer: `"mouse"`, `"pen"` or `"touch"` */
+    const char *data;    /* composition events: the current composition string */
     const char *new_state; /* toggle/beforetoggle: `"open"` or `"closed"` */
     HpeDomNode *related; /* mouseover/mouseout: where the pointer came from or went to */
+    JsObj *data_transfer; /* drag events: the shared DataTransfer object */
 } HpeJsEventInit;
 
 /**
@@ -267,5 +277,51 @@ void hpe_js_dom_viewport(HpeJs *js, float *w, float *h);
  * @return 焦点元素，无焦点时返回 `NULL` / The focused element, or `NULL` when nothing is focused
  */
 HpeDomNode *hpe_js_dom_active_element(HpeJs *js);
+
+/**
+ * @brief 取本次拖放操作共享的 `DataTransfer` 对象 / Get the `DataTransfer` shared by the current drag
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @return 挂在全局对象上的 DataTransfer 宿主对象 / The DataTransfer host object anchored on the global object
+ *
+ * @note 对象首次访问时创建并挂到全局隐藏属性上，因此 GC 能追到它；`setData` 写入的
+ *       字符串保存在对象自身的 `_data_<format>` 属性里，可跨 dragstart/drop 存活
+ *       Created on first access and anchored to a hidden global property so the GC can
+ *       reach it; `setData` strings live in the object's own `_data_<format>` properties
+ *       and survive across dragstart through drop
+ */
+JsObj *hpe_js_dom_drag_data(HpeJs *js);
+
+/**
+ * @brief 清空当前 `DataTransfer` 的文件与格式数据 / Clear the current `DataTransfer`'s files and format data
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ */
+void hpe_js_dom_drag_data_clear(HpeJs *js);
+
+/**
+ * @brief 向当前 `DataTransfer.files` 追加一个路径 / Append a path to the current `DataTransfer.files`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     path 本地文件（UTF-8）/ A local file path in UTF-8
+ *
+ * @note 同时写入 `text/uri-list` 格式，使 `getData('text/uri-list')` 可用 /
+ *       Also fills the `text/uri-list` format so `getData('text/uri-list')` works
+ */
+void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path);
+
+/**
+ * @brief 查询指定指针当前被哪个元素捕获 / Query which element currently captures a pointer
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     pointer_id 指针标识 / Pointer identity
+ *
+ * @return 捕获元素；未捕获返回 `NULL` / The capturing element, or `NULL` when none
+ *
+ * @note 引擎派发 pointermove/up 时先查此表，把事件重定向到捕获元素 /
+ *       The engine consults this table when dispatching pointermove/up and redirects to the capture target
+ */
+HpeDomNode *hpe_js_dom_capture_target(HpeJs *js, int pointer_id);
 
 #endif /* HPE_JS_DOM_H */

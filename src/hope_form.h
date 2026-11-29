@@ -141,6 +141,23 @@ int hpe_form_click(HpeEngine *engine, HpeDomNode *node, int x, int y);
 int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods);
 
 /**
+ * @brief 替换焦点控件值中的一段文本（IME 预编辑用）/ Replace a text range in the focused control (for IME preedit)
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     start 起始字节偏移 / Start byte offset
+ * @param[in]     len 要替换的字节数 / Number of bytes to replace
+ * @param[in]     ins 替换文本（UTF-8）/ Replacement text in UTF-8
+ * @param[in]     fire_input 是否派发 `input` 事件 / Whether to dispatch an `input` event
+ *
+ * @return 成功返回 1、无焦点或越界返回 0 / 1 on success, 0 without a focused control or on bad bounds
+ *
+ * @note 替换后插入符落在插入文本的末尾；预编辑阶段传 `fire_input = 0`，提交时传 1 /
+ *       The caret lands after the inserted text; pass `fire_input = 0` while preediting and 1 on commit
+ */
+int hpe_form_replace_text(HpeEngine *engine, int start, int len, const char *ins,
+                          int fire_input);
+
+/**
  * @brief 使当前编辑控件失焦（值有变则派发 `change`）/ Blur the edited control (`change` when the value changed)
  *
  * @param[in,out] engine 引擎实例 / Engine instance

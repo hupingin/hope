@@ -10,6 +10,7 @@
 #include "hpe_test.h"
 #include "hpe_test_random.h"
 
+#include <stdint.h>
 #include <string.h>
 
 #include "base/hpe_util.h"
@@ -283,5 +284,137 @@ HPE_TEST_CASE(dummy_raster2, drawing_family)
                            hpe_test_rng_int(&rng, 0, h), &mask, c);
         HPE_TEST_ASSERT(pm.pixels != NULL);
         hpe_pixmap_free(&pm);
+    }
+}
+
+/* ---------------- Task #8 pure helpers ---------------- */
+
+/**
+ * @brief hpe_event_is_pointer_like：事件名判定的边界与随机输入
+ *        Boundary and random inputs for the pointer-event name test
+ */
+HPE_TEST_CASE(dummy_task8, event_pointer_name)
+{
+    static const char *names[] = {
+        "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
+        "mousedown", "mouseup", "mousemove", "click", "dblclick", "contextmenu",
+        "keydown", "wheel", "input", "change", NULL
+    };
+    HpeTestRng rng;
+    char buf[64];
+    int i, idx;
+    hpe_test_rng_init(&rng, 2201u);
+    HPE_TEST_ASSERT_INT(hpe_event_is_pointer_like(NULL), 0);
+    HPE_TEST_ASSERT_INT(hpe_event_is_pointer_like(""), 0);
+    HPE_TEST_ASSERT_INT(hpe_event_is_pointer_like("pointer"), 1);
+    HPE_TEST_ASSERT_INT(hpe_event_is_pointer_like("pointercancel"), 1);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        idx = hpe_test_rng_int(&rng, 0, 14);
+        HPE_TEST_ASSERT_INT(hpe_event_is_pointer_like(names[idx]), idx < 11 ? 1 : 0);
+        hpe_test_rng_str(&rng, buf, sizeof(buf), NULL, 20, 30);
+        HPE_TEST_ASSERT_INT(hpe_event_is_pointer_like(buf), 0);
+    }
+}
+
+/**
+ * @brief hpe_drag_threshold_reached：阈值边界与随机位移
+ *        Threshold boundaries and random displacements
+ */
+HPE_TEST_CASE(dummy_task8, drag_threshold)
+{
+    HpeTestRng rng;
+    int i, dx, dy;
+    hpe_test_rng_init(&rng, 2202u);
+    HPE_TEST_ASSERT_INT(hpe_drag_threshold_reached(0, 0), 0);
+    HPE_TEST_ASSERT_INT(hpe_drag_threshold_reached(5, 0), 0);
+    HPE_TEST_ASSERT_INT(hpe_drag_threshold_reached(6, 0), 1);
+    HPE_TEST_ASSERT_INT(hpe_drag_threshold_reached(2147483647, 2147483647), 1);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        dx = hpe_test_rng_edge_int(&rng, i, -1000, 1000);
+        dy = hpe_test_rng_edge_int(&rng, i, -1000, 1000);
+        HPE_TEST_ASSERT_INT(hpe_drag_threshold_reached(dx, dy),
+                            (int64_t)dx * dx + (int64_t)dy * dy >= 36);
+    }
+}
+
+/* ---------------- Task #9 Phase A pure helpers ---------------- */
+
+/**
+ * @brief hpe_is_legacy_octal：前导零数字的边界与随机输入
+ *        Boundary and random inputs for the legacy-octal test
+ */
+HPE_TEST_CASE(dummy_task9, legacy_octal)
+{
+    HpeTestRng rng;
+    char buf[32];
+    int i, n;
+    hpe_test_rng_init(&rng, 3301u);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal(NULL, 0), 0);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("0", 1), 0);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("00", 2), 1);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("0755", 4), 1);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("08", 2), 1);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("0x1f", 4), 0);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("0o17", 4), 0);
+    HPE_TEST_ASSERT_INT(hpe_is_legacy_octal("0.5", 3), 0);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        n = hpe_test_rng_int(&rng, 2, 16);
+        buf[0] = '0';
+        for (i = 1; i < n; i++)
+            buf[i] = (char)('0' + hpe_test_rng_int(&rng, 0, 9));
+        buf[1] = (char)('0' + hpe_test_rng_edge_int(&rng, i, 0, 9));
+        HPE_TEST_ASSERT_INT(hpe_is_legacy_octal(buf, (size_t)n), 1);
+        hpe_test_rng_str(&rng, buf, sizeof(buf), "0x", 20, 30);
+        HPE_TEST_ASSERT_INT(hpe_is_legacy_octal(buf, strlen(buf)), 0);
+    }
+}
+
+/**
+ * @brief hpe_is_strict_reserved：严格保留字的边界与随机输入
+ *        Boundary and random inputs for the strict-reserved-word test
+ */
+HPE_TEST_CASE(dummy_task9, strict_reserved)
+{
+    static const char *const words[] = {
+        "implements", "interface", "let", "package", "private",
+        "protected", "public", "static", "yield", NULL
+    };
+    HpeTestRng rng;
+    char buf[32];
+    int i;
+    hpe_test_rng_init(&rng, 3302u);
+    HPE_TEST_ASSERT_INT(hpe_is_strict_reserved(NULL), 0);
+    HPE_TEST_ASSERT_INT(hpe_is_strict_reserved(""), 0);
+    HPE_TEST_ASSERT_INT(hpe_is_strict_reserved("eval"), 0);
+    for (i = 0; words[i]; i++)
+        HPE_TEST_ASSERT_INT(hpe_is_strict_reserved(words[i]), 1);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        hpe_test_rng_str(&rng, buf, sizeof(buf), NULL, 20, 30);
+        HPE_TEST_ASSERT_INT(hpe_is_strict_reserved(buf), 0);
+    }
+}
+
+/* ---------------- Task #9 Phase D pure helper ---------------- */
+
+/**
+ * @brief hpe_intl_plural_one：en-US 复数规则的边界与随机输入
+ *        Boundary and random inputs for the en-US plural test
+ */
+HPE_TEST_CASE(dummy_task9, plural_one)
+{
+    HpeTestRng rng;
+    int i;
+    double v;
+    hpe_test_rng_init(&rng, 3303u);
+    HPE_TEST_ASSERT_INT(hpe_intl_plural_one(0.0), 0);
+    HPE_TEST_ASSERT_INT(hpe_intl_plural_one(1.0), 1);
+    HPE_TEST_ASSERT_INT(hpe_intl_plural_one(-1.0), 1);
+    HPE_TEST_ASSERT_INT(hpe_intl_plural_one(2.0), 0);
+    HPE_TEST_ASSERT_INT(hpe_intl_plural_one(21.0), 0);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        v = (double)hpe_test_rng_edge_int(&rng, i, -1000, 1000);
+        HPE_TEST_ASSERT_INT(hpe_intl_plural_one(v), v == 1.0 || v == -1.0);
+        v = (double)hpe_test_rng_int(&rng, 2, 100000) + 0.5;
+        HPE_TEST_ASSERT_INT(hpe_intl_plural_one(v), 0);
     }
 }

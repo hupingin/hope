@@ -137,6 +137,94 @@ int hpe_engine_wheel_scroll(HpeEngine *engine, int x, int y, float lines);
 int hpe_engine_wheel_event(HpeEngine *engine, int x, int y, int delta_x, float lines, int mods);
 
 /**
+ * @brief 按原始增量派发 WheelEvent / Dispatch a WheelEvent with raw deltas
+ *
+ * @param[in,out] engine 引擎实例，无 JS 上下文时返回 0 / Engine instance; 0 without a JS context
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     delta_x 水平增量 / Horizontal delta
+ * @param[in]     delta_y 垂直增量 / Vertical delta
+ * @param[in]     delta_z 第三轴增量 / Third-axis delta
+ * @param[in]     delta_mode 单位（0 像素、1 行、2 页）/ Unit (0 pixels, 1 lines, 2 pages)
+ * @param[in]     mods `HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 事件对象带 `deltaX`/`deltaY`/`deltaZ`/`deltaMode` 四个字段 /
+ *       The event object carries all four delta fields
+ */
+int hpe_engine_wheel_event_ex(HpeEngine *engine, int x, int y, int delta_x, int delta_y,
+                              int delta_z, int delta_mode, int mods);
+
+/**
+ * @brief 派发 Pointer Events 子集 / Dispatch a Pointer Events subset event
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     kind 0 = pointerdown、1 = pointerup、2 = pointermove、3 = pointerenter、4 = pointerleave、5 = pointercancel / The event kind
+ * @param[in]     button 变化的按键（0 左、1 中、2 右）/ Button that changed (0 left, 1 middle, 2 right)
+ * @param[in]     buttons 当前按下的按键位掩码 / Bitmask of buttons currently down
+ * @param[in]     pointer_id 指针标识 / Pointer identity
+ * @param[in]     pointer_type 指针种类（`"mouse"` 等）/ Pointer type such as `"mouse"`
+ * @param[in]     mods `HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 若脚本调用了 `setPointerCapture`，事件会改派到捕获元素；enter/leave 不冒泡 /
+ *       A `setPointerCapture` redirects the event to the capturing element; enter/leave do not bubble
+ */
+int hpe_engine_pointer_event(HpeEngine *engine, int x, int y, int kind, int button,
+                             int buttons, int pointer_id, const char *pointer_type, int mods);
+
+/**
+ * @brief 在指针处派发可取消的 `contextmenu` / Dispatch a cancelable `contextmenu` at the pointer
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     button 触发按键（通常为 2）/ Triggering button, usually 2
+ * @param[in]     mods `HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask
+ * @param[out]    prevented 处理器调用 `preventDefault` 时置 1，可为 `NULL` / Set to 1 on `preventDefault`, may be `NULL`
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ */
+int hpe_engine_contextmenu(HpeEngine *engine, int x, int y, int button, int mods,
+                           int *prevented);
+
+/**
+ * @brief 派发拖放事件 / Dispatch a drag-and-drop event
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     kind 0 = dragstart、1 = dragover、2 = drop、3 = dragend / The event kind
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 事件对象带共享的 `dataTransfer`；`dragover` 的 `preventDefault` 记入引擎，
+ *       决定随后的 `drop` 是否派发 / The event carries the shared `dataTransfer`;
+ *       `preventDefault` on `dragover` is remembered and decides whether `drop` fires
+ */
+int hpe_engine_drag_event(HpeEngine *engine, int x, int y, int kind);
+
+/**
+ * @brief 把外部拖入的文件交给页面 / Deliver externally dropped files to the page
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     paths UTF-8 文件路径数组 / Array of UTF-8 file paths
+ * @param[in]     count 路径个数 / Number of paths
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 先清空并填充共享 `dataTransfer.files`，再依次派发 `dragover` / `drop` / `dragend` /
+ *       Clears and fills the shared `dataTransfer.files`, then dispatches `dragover`, `drop` and `dragend`
+ */
+int hpe_engine_drop_files(HpeEngine *engine, int x, int y, const char **paths, int count);
+
+/**
  * @brief 向页面派发键盘事件 / Dispatch a keyboard event into the page
  *
  * @param[in,out] engine 引擎实例，无 JS 上下文时返回 0 / Engine instance; 0 without a JS context

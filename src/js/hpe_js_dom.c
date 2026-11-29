@@ -117,6 +117,232 @@ static HpeDomNode *g_fullscreen_element = NULL;
 static void (*g_fullscreen_hook)(void *ud, HpeDomNode *node, int kind);
 static void *g_fullscreen_hook_ud;
 
+/* Pointer capture (v0.29): `setPointerCapture` is mirrored into this small table
+ * so the engine can redirect later pointer events without a reverse dependency. */
+#define HPE_CAPTURE_MAX 8
+typedef struct HpeCaptureEntry {
+    HpeDomNode *node;
+    int pointer_id;
+} HpeCaptureEntry;
+static HpeCaptureEntry g_captures[HPE_CAPTURE_MAX];
+
+/**
+ * @brief 查找捕获某指针的元素 / Find the element capturing a pointer
+ */
+static HpeDomNode *capture_find(int pointer_id)
+{
+    int i;
+    for (i = 0; i < HPE_CAPTURE_MAX; i++)
+        if (g_captures[i].node && g_captures[i].pointer_id == pointer_id)
+            return g_captures[i].node;
+    return NULL;
+}
+
+/**
+ * @brief 移除指针捕获记录 / Remove a pointer-capture record
+ */
+static void capture_remove(int pointer_id, const HpeDomNode *node)
+{
+    int i;
+    for (i = 0; i < HPE_CAPTURE_MAX; i++) {
+        if (!g_captures[i].node || g_captures[i].pointer_id != pointer_id)
+            continue;
+        if (node && g_captures[i].node != node)
+            continue;
+        g_captures[i].node = NULL;
+        g_captures[i].pointer_id = 0;
+    }
+}
+
+/**
+ * @brief 设置或释放指针捕获 / Set or release a pointer capture
+ */
+static void capture_set(HpeDomNode *node, int pointer_id, int on)
+{
+    int i;
+    capture_remove(pointer_id, NULL);
+    if (!on || !node)
+        return;
+    for (i = 0; i < HPE_CAPTURE_MAX; i++) {
+        if (g_captures[i].node)
+            continue;
+        g_captures[i].node = node;
+        g_captures[i].pointer_id = pointer_id;
+        return;
+    }
+}
+
+/* The drag DataTransfer is anchored on a hidden global property rather than a
+ * static pointer, so the conservative GC can always reach it. */
+#define HPE_DT_GLOBAL "__hpe_data_transfer"
+#define HPE_DT_PREFIX "_data_"
+
+/**
+ * @brief 从 DataTransfer 读取一种格式的数据 / Read one format from a DataTransfer
+ */
+static JsValue dt_get_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
+{
+    char key[64];
+    HPE_UNUSED(ud);
+    if (argc < 1 || thisv.t != JS_OBJ || !thisv.obj)
+        return js_string(js, "");
+    snprintf(key, sizeof(key), "%s%s", HPE_DT_PREFIX, js_to_string(js, args[0]));
+    return js_string(js, js_to_string(js, js_obj_get(js, thisv.obj, key)));
+}
+
+static void transfer_type_add(HpeJs *js, JsObj *dt, const char *fmt);
+
+/**
+ * @brief 向 DataTransfer 写入一种格式的数据 / Write one format into a DataTransfer
+ */
+static JsValue dt_set_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
+{
+    char key[64];
+    const char *fmt;
+    HPE_UNUSED(ud);
+    if (argc < 2 || thisv.t != JS_OBJ || !thisv.obj)
+        return js_undef();
+    fmt = js_to_string(js, args[0]);
+    snprintf(key, sizeof(key), "%s%s", HPE_DT_PREFIX, fmt);
+    js_obj_set(js, thisv.obj, key, js_string(js, js_to_string(js, args[1])));
+    transfer_type_add(js, thisv.obj, fmt);
+    return js_undef();
+}
+
+/**
+ * @brief 清空 DataTransfer 的一种或全部格式 / Clear one or all DataTransfer formats
+ */
+static JsValue dt_clear_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
+{
+    JsValue types;
+    char key[64], full[96];
+    int i, n;
+    HPE_UNUSED(ud);
+    if (thisv.t != JS_OBJ || !thisv.obj)
+        return js_undef();
+    if (argc > 0) {
+        snprintf(full, sizeof(full), "%s%s", HPE_DT_PREFIX, js_to_string(js, args[0]));
+        js_obj_delete(js, thisv.obj, full);
+        return js_undef();
+    }
+    types = js_obj_get(js, thisv.obj, "_types");
+    if (types.t != JS_OBJ || !types.obj)
+        return js_undef();
+    n = (int)js_to_number(js, js_obj_get(js, types.obj, "length"));
+    for (i = 0; i < n; i++) {
+        snprintf(key, sizeof(key), "%d", i);
+        snprintf(full, sizeof(full), "%s%s", HPE_DT_PREFIX,
+                 js_to_string(js, js_obj_get(js, types.obj, key)));
+        js_obj_delete(js, thisv.obj, full);
+    }
+    return js_undef();
+}
+
+/**
+ * @brief 把一个格式名追加到 DataTransfer.types / Append a format name to DataTransfer.types
+ */
+static void transfer_type_add(HpeJs *js, JsObj *dt, const char *fmt)
+{
+    JsValue v = js_obj_get(js, dt, "_types");
+    JsObj *arr = (v.t == JS_OBJ && v.obj) ? v.obj : js_array_new(js);
+    int n = (int)js_to_number(js, js_obj_get(js, arr, "length"));
+    char key[32];
+    int i;
+    for (i = 0; i < n; i++) {
+        snprintf(key, sizeof(key), "%d", i);
+        if (!strcmp(js_to_string(js, js_obj_get(js, arr, key)), fmt))
+            return;
+    }
+    snprintf(key, sizeof(key), "%d", n);
+    js_obj_set(js, arr, key, js_string(js, fmt));
+    js_obj_set(js, arr, "length", js_num((double)(n + 1)));
+    js_obj_set(js, dt, "types", js_objval(arr));
+}
+
+/**
+ * @brief 向 DataTransfer 的某个数组属性追加一项 / Append an item to a DataTransfer array
+ */
+static void transfer_array_append(HpeJs *js, JsObj *dt, const char *prop, JsValue value)
+{
+    JsValue v = js_obj_get(js, dt, prop);
+    JsObj *arr = (v.t == JS_OBJ && v.obj) ? v.obj : js_array_new(js);
+    int n = (int)js_to_number(js, js_obj_get(js, arr, "length"));
+    char key[32];
+    snprintf(key, sizeof(key), "%d", n);
+    js_obj_set(js, arr, key, value);
+    js_obj_set(js, arr, "length", js_num((double)(n + 1)));
+    js_obj_set(js, dt, prop, js_objval(arr));
+}
+
+/**
+ * @brief 构造并锚定本次拖放的 DataTransfer / Build and anchor the drag DataTransfer
+ */
+static JsObj *transfer_create(HpeJs *js)
+{
+    static const struct { const char *name; JsNativeFn fn; } methods[] = {
+        { "getData", dt_get_data },
+        { "setData", dt_set_data },
+        { "clearData", dt_clear_data },
+        { NULL, NULL }
+    };
+    JsObj *o = js_object_new(js);
+    int i;
+    o->class_name = "DataTransfer";
+    for (i = 0; methods[i].name; i++)
+        js_obj_set(js, o, methods[i].name,
+                   js_objval(js_native_new(js, methods[i].fn, NULL)));
+    js_obj_set(js, o, "dropEffect", js_string(js, "none"));
+    js_obj_set(js, o, "effectAllowed", js_string(js, "all"));
+    js_obj_set(js, o, "files", js_objval(js_array_new(js)));
+    js_obj_set(js, o, "types", js_objval(js_array_new(js)));
+    js_obj_set(js, o, "_types", js_objval(js_array_new(js)));
+    js_obj_set(js, js->global_obj, HPE_DT_GLOBAL, js_objval(o));
+    return o;
+}
+
+JsObj *hpe_js_dom_drag_data(HpeJs *js)
+{
+    JsValue v;
+    if (!js)
+        return NULL;
+    v = js_obj_get(js, js->global_obj, HPE_DT_GLOBAL);
+    if (v.t == JS_OBJ && v.obj)
+        return v.obj;
+    return transfer_create(js);
+}
+
+void hpe_js_dom_drag_data_clear(HpeJs *js)
+{
+    JsObj *dt = hpe_js_dom_drag_data(js);
+    if (!dt)
+        return;
+    dt_clear_data(js, js_objval(dt), NULL, 0, NULL);
+    js_obj_set(js, dt, "files", js_objval(js_array_new(js)));
+    js_obj_set(js, dt, "types", js_objval(js_array_new(js)));
+    js_obj_set(js, dt, "_types", js_objval(js_array_new(js)));
+    js_obj_set(js, dt, "dropEffect", js_string(js, "none"));
+}
+
+void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path)
+{
+    JsObj *dt;
+    char key[64];
+    if (!js || !path)
+        return;
+    dt = hpe_js_dom_drag_data(js);
+    transfer_array_append(js, dt, "files", js_string(js, path));
+    transfer_type_add(js, dt, "Files");
+    snprintf(key, sizeof(key), "%s%s", HPE_DT_PREFIX, "text/uri-list");
+    js_obj_set(js, dt, key, js_string(js, path));
+    transfer_type_add(js, dt, "text/uri-list");
+}
+
+HpeDomNode *hpe_js_dom_capture_target(HpeJs *js, int pointer_id)
+{
+    HPE_UNUSED(js);
+    return capture_find(pointer_id);
+}
+
 /**
  * @brief 请求引擎立即排版 / Ask the engine to lay out right now
  *
@@ -606,6 +832,39 @@ static HpeDomNode *dom_find_by_id(HpeDomNode *node, const char *id)
 }
 
 typedef JsValue (*DomMethodFn)(HpeJs *js, HpeDomNode *node, JsValue *args, int argc);
+
+/**
+ * @brief `element.setPointerCapture(id)` 的实现 / Implementation of `setPointerCapture`
+ */
+static JsValue dm_set_pointer_capture(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    int id = argc > 0 ? (int)js_to_number(js, args[0]) : 0;
+    HPE_UNUSED(js);
+    if (node)
+        capture_set(node, id, 1);
+    return js_undef();
+}
+
+/**
+ * @brief `element.releasePointerCapture(id)` 的实现 / Implementation of `releasePointerCapture`
+ */
+static JsValue dm_release_pointer_capture(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    int id = argc > 0 ? (int)js_to_number(js, args[0]) : 0;
+    HPE_UNUSED(js);
+    capture_remove(id, node);
+    return js_undef();
+}
+
+/**
+ * @brief `element.hasPointerCapture(id)` 的实现 / Implementation of `hasPointerCapture`
+ */
+static JsValue dm_has_pointer_capture(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    int id = argc > 0 ? (int)js_to_number(js, args[0]) : 0;
+    HPE_UNUSED(js);
+    return js_bool(capture_find(id) == node);
+}
 
 /**
  * @brief `getElementById` 的实现 / Implementation of `getElementById`
@@ -1298,6 +1557,43 @@ static JsValue obj_field(HpeJs *js, JsObj *o, const char *name, JsValue fallback
  *
  * @see hpe_js_dom_dispatch_ex
  */
+/**
+ * @brief 把脚本事件对象的字段搬进派发数据 / Copy a script event object's fields into dispatch data
+ */
+static void event_init_from_obj(HpeJs *js, JsObj *src, const char *type,
+                                HpeJsEventInit *init)
+{
+    JsValue v;
+    /* `bubbles` defaults to false in the DOM; enter/leave never bubble. */
+    init->no_bubble = !strcmp(type, "mouseenter") || !strcmp(type, "mouseleave") ||
+                      !strcmp(type, "pointerenter") || !strcmp(type, "pointerleave") ||
+                      !js_truthy(obj_field(js, src, "bubbles", js_bool(0)));
+    init->client_x = (int)js_to_number(js, obj_field(js, src, "clientX", js_num(0)));
+    init->client_y = (int)js_to_number(js, obj_field(js, src, "clientY", js_num(0)));
+    init->delta_x = (int)js_to_number(js, obj_field(js, src, "deltaX", js_num(0)));
+    init->delta_y = (int)js_to_number(js, obj_field(js, src, "deltaY", js_num(0)));
+    init->delta_z = (int)js_to_number(js, obj_field(js, src, "deltaZ", js_num(0)));
+    init->delta_mode = (int)js_to_number(js, obj_field(js, src, "deltaMode", js_num(0)));
+    init->button = (int)js_to_number(js, obj_field(js, src, "button", js_num(0)));
+    init->buttons = (int)js_to_number(js, obj_field(js, src, "buttons", js_num(0)));
+    init->pointer_id = (int)js_to_number(js, obj_field(js, src, "pointerId", js_num(0)));
+    init->is_primary = js_truthy(obj_field(js, src, "isPrimary", js_bool(0)));
+    init->key_code = (int)js_to_number(js, obj_field(js, src, "keyCode", js_num(0)));
+    init->ctrl = js_truthy(obj_field(js, src, "ctrlKey", js_bool(0)));
+    init->shift = js_truthy(obj_field(js, src, "shiftKey", js_bool(0)));
+    init->alt = js_truthy(obj_field(js, src, "altKey", js_bool(0)));
+    init->meta = js_truthy(obj_field(js, src, "metaKey", js_bool(0)));
+    v = obj_field(js, src, "pointerType", js_undef());
+    if (v.t == JS_STR)
+        init->pointer_type = js_to_string(js, v);
+    v = obj_field(js, src, "data", js_undef());
+    if (v.t == JS_STR)
+        init->data = js_to_string(js, v);
+    v = js_obj_get(js, src, "dataTransfer");
+    if (v.t == JS_OBJ && v.obj)
+        init->data_transfer = v.obj;
+}
+
 static JsValue dm_dispatch_event(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     JsObj *src;
@@ -1310,20 +1606,7 @@ static JsValue dm_dispatch_event(HpeJs *js, HpeDomNode *node, JsValue *args, int
     tv = js_obj_get(js, src, "type");
     snprintf(type, sizeof(type), "%s", js_to_string(js, tv));
     memset(&init, 0, sizeof(init));
-    /* `bubbles` defaults to false in the DOM; a bare object literal without the
-     * flag therefore stays on its target, exactly as in a browser. `mouseenter`
-     * and `mouseleave` never bubble whatever the caller asked for. */
-    init.no_bubble = !strcmp(type, "mouseenter") || !strcmp(type, "mouseleave") ||
-                     !js_truthy(obj_field(js, src, "bubbles", js_bool(0)));
-    init.client_x = (int)js_to_number(js, obj_field(js, src, "clientX", js_num(0)));
-    init.client_y = (int)js_to_number(js, obj_field(js, src, "clientY", js_num(0)));
-    init.delta_x = (int)js_to_number(js, obj_field(js, src, "deltaX", js_num(0)));
-    init.delta_y = (int)js_to_number(js, obj_field(js, src, "deltaY", js_num(0)));
-    init.key_code = (int)js_to_number(js, obj_field(js, src, "keyCode", js_num(0)));
-    init.ctrl = js_truthy(obj_field(js, src, "ctrlKey", js_bool(0)));
-    init.shift = js_truthy(obj_field(js, src, "shiftKey", js_bool(0)));
-    init.alt = js_truthy(obj_field(js, src, "altKey", js_bool(0)));
-    init.meta = js_truthy(obj_field(js, src, "metaKey", js_bool(0)));
+    event_init_from_obj(js, src, type, &init);
     hpe_js_dom_dispatch_ex(js, node, type, &init);
     /* A dispatched event is never cancelable here, so `dispatchEvent` returns
      * true whatever the handlers did (matching the spec's default). */
@@ -1349,35 +1632,70 @@ static JsValue dm_dispatch_event(HpeJs *js, HpeDomNode *node, JsValue *args, int
  *
  * @see dm_dispatch_event
  */
+/**
+ * @brief 把构造器 init 字典里的事件字段复制出来 / Copy event fields from a constructor init dictionary
+ */
+static void event_ctor_fields(HpeJs *js, JsObj *o, JsObj *init)
+{
+    static const char *nums[] = {
+        "clientX", "clientY", "deltaX", "deltaY", "deltaZ", "deltaMode",
+        "button", "buttons", "pointerId", "keyCode", "screenX", "screenY", NULL
+    };
+    static const char *bools[] = {
+        "ctrlKey", "shiftKey", "altKey", "metaKey", "isPrimary", "repeat", NULL
+    };
+    static const char *strs[] = {
+        "key", "code", "pointerType", "data", NULL
+    };
+    int i;
+    for (i = 0; nums[i]; i++)
+        js_obj_set(js, o, nums[i], obj_field(js, init, nums[i], js_num(0)));
+    for (i = 0; bools[i]; i++)
+        js_obj_set(js, o, bools[i],
+                   js_bool(js_truthy(obj_field(js, init, bools[i], js_bool(0)))));
+    for (i = 0; strs[i]; i++)
+        js_obj_set(js, o, strs[i], obj_field(js, init, strs[i], js_string(js, "")));
+    js_obj_set(js, o, "dataTransfer", obj_field(js, init, "dataTransfer", js_null()));
+}
+
 static JsValue native_event_ctor(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     JsObj *o = js_object_new(js);
     JsObj *init = (argc > 1 && args[1].t == JS_OBJ) ? args[1].obj : NULL;
     HPE_UNUSED(thisv);
-    HPE_UNUSED(ud);
-    o->class_name = "Event";
+    o->class_name = ud ? (const char *)ud : "Event";
     js_obj_set(js, o, "type", argc > 0 ? args[0] : js_string(js, ""));
     js_obj_set(js, o, "target", js_null());
     js_obj_set(js, o, "currentTarget", js_null());
     js_obj_set(js, o, "bubbles", js_bool(js_truthy(obj_field(js, init, "bubbles", js_bool(0)))));
     js_obj_set(js, o, "cancelable",
                js_bool(js_truthy(obj_field(js, init, "cancelable", js_bool(0)))));
-    js_obj_set(js, o, "clientX", js_num(0));
-    js_obj_set(js, o, "clientY", js_num(0));
-    js_obj_set(js, o, "deltaX", js_num(0));
-    js_obj_set(js, o, "deltaY", js_num(0));
-    js_obj_set(js, o, "deltaMode", js_num(0));
-    js_obj_set(js, o, "keyCode", js_num(0));
-    js_obj_set(js, o, "ctrlKey", js_bool(0));
-    js_obj_set(js, o, "shiftKey", js_bool(0));
-    js_obj_set(js, o, "altKey", js_bool(0));
-    js_obj_set(js, o, "metaKey", js_bool(0));
+    event_ctor_fields(js, o, init);
     js_obj_set(js, o, "preventDefault", js_objval(js_native_new(js, native_noop, NULL)));
     js_obj_set(js, o, "stopPropagation",
                js_objval(js_native_new(js, native_stop_propagation, NULL)));
     js_obj_set(js, o, "stopImmediatePropagation",
                js_objval(js_native_new(js, native_stop_propagation, NULL)));
     return js_objval(o);
+}
+
+/**
+ * @brief 安装事件族构造器 / Install the event-family constructors
+ *
+ * @note 各构造器只差类名，字段由 init 字典按名复制，`dispatchEvent` 也按名读取 /
+ *       The constructors differ only in class name; fields are copied by name from
+ *       the init dictionary and `dispatchEvent` reads them by name too
+ */
+static void install_event_constructors(HpeJs *js)
+{
+    static const char *classes[] = {
+        "Event", "MouseEvent", "PointerEvent", "WheelEvent",
+        "CompositionEvent", "DragEvent", NULL
+    };
+    int i;
+    for (i = 0; classes[i]; i++)
+        js_obj_set(js, js->global_obj, classes[i],
+                   js_objval(js_native_new(js, native_event_ctor, (void *)classes[i])));
 }
 
 /**
@@ -1643,6 +1961,9 @@ static const struct {
     { "createTreeWalker",       hpe_js_create_tree_walker },
     { "requestFullscreen",      dm_request_fullscreen },
     { "exitFullscreen",         dm_exit_fullscreen },
+    { "setPointerCapture",      dm_set_pointer_capture },
+    { "releasePointerCapture",  dm_release_pointer_capture },
+    { "hasPointerCapture",      dm_has_pointer_capture },
     { NULL, NULL }
 };
 
@@ -1724,7 +2045,9 @@ static int method_is(const char *prop)
            !strcmp(prop, "getContext") || !strcmp(prop, "scrollIntoView") ||
            !strcmp(prop, "write") || !strcmp(prop, "writeln") ||
            !strcmp(prop, "createNodeIterator") || !strcmp(prop, "createTreeWalker") ||
-           !strcmp(prop, "requestFullscreen") || !strcmp(prop, "exitFullscreen");
+           !strcmp(prop, "requestFullscreen") || !strcmp(prop, "exitFullscreen") ||
+           !strcmp(prop, "setPointerCapture") || !strcmp(prop, "releasePointerCapture") ||
+           !strcmp(prop, "hasPointerCapture");
 }
 
 /* ---------------- events ---------------- */
@@ -1743,7 +2066,10 @@ static const char *on_prop_event(const char *prop)
     static const char *evts[] = {
         "click",     "mousedown", "mouseup", "mousemove",  "mouseover", "mouseout",
         "mouseenter", "mouseleave", "keydown", "keyup",     "keypress",  "wheel",
-        "scroll",    "input", "change", "submit", "reset", "invalid", NULL
+        "scroll",    "input", "change", "submit", "reset", "invalid",
+        "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
+        "pointercancel", "contextmenu", "dragstart", "dragover", "drop", "dragend",
+        "compositionstart", "compositionupdate", "compositionend", NULL
     };
     int i;
     if (prop[0] != 'o' || prop[1] != 'n')
@@ -2012,10 +2338,42 @@ static JsValue event_object(HpeJs *js, const char *type, int x, int y, HpeDomNod
  *
  * @see event_object hpe_js_dom_dispatch_ex
  */
+/**
+ * @brief 写入 PointerEvent/MouseEvent 字段 / Write PointerEvent and MouseEvent fields
+ */
+static void event_init_pointer_fields(HpeJs *js, JsObj *o, const HpeJsEventInit *init)
+{
+    js_obj_set(js, o, "button", js_num((double)init->button));
+    js_obj_set(js, o, "buttons", js_num((double)init->buttons));
+    js_obj_set(js, o, "pointerId", js_num((double)init->pointer_id));
+    js_obj_set(js, o, "pointerType",
+               js_string(js, init->pointer_type ? init->pointer_type : "mouse"));
+    js_obj_set(js, o, "isPrimary", js_bool(init->is_primary ? 1 : 0));
+}
+
+/**
+ * @brief 写入 WheelEvent 与 composition/drag 专属字段 / Write wheel, composition and drag fields
+ */
+static void event_init_extra_fields(HpeJs *js, JsObj *o, const char *type,
+                                    const HpeJsEventInit *init)
+{
+    int is_wheel = !strcmp(type, "wheel") || !strcmp(type, "mousewheel");
+    if (is_wheel) {
+        js_obj_set(js, o, "deltaX", js_num((double)init->delta_x));
+        js_obj_set(js, o, "deltaY", js_num((double)init->delta_y));
+        js_obj_set(js, o, "deltaZ", js_num((double)init->delta_z));
+        js_obj_set(js, o, "deltaMode", js_num((double)init->delta_mode));
+    }
+    if (!strncmp(type, "composition", 11))
+        js_obj_set(js, o, "data", js_string(js, init->data ? init->data : ""));
+    if (!strncmp(type, "drag", 4) || !strcmp(type, "drop"))
+        js_obj_set(js, o, "dataTransfer",
+                   init->data_transfer ? js_objval(init->data_transfer) : js_null());
+}
+
 static void event_object_init(HpeJs *js, JsObj *o, const char *type, const HpeJsEventInit *init)
 {
     int is_key = !strncmp(type, "key", 3);
-    int is_wheel = !strcmp(type, "wheel") || !strcmp(type, "mousewheel");
     int is_toggle = !strcmp(type, "toggle") || !strcmp(type, "beforetoggle");
     if (!init)
         return;
@@ -2026,15 +2384,11 @@ static void event_object_init(HpeJs *js, JsObj *o, const char *type, const HpeJs
     js_obj_set(js, o, "shiftKey", js_bool(init->shift ? 1 : 0));
     js_obj_set(js, o, "altKey", js_bool(init->alt ? 1 : 0));
     js_obj_set(js, o, "metaKey", js_bool(init->meta ? 1 : 0));
-    if (init->related)
-        js_obj_set(js, o, "relatedTarget", node_value(js, init->related));
-    else
-        js_obj_set(js, o, "relatedTarget", js_null());
-    if (is_wheel) {
-        js_obj_set(js, o, "deltaX", js_num((double)init->delta_x));
-        js_obj_set(js, o, "deltaY", js_num((double)init->delta_y));
-        js_obj_set(js, o, "deltaMode", js_num((double)init->delta_mode));
-    }
+    js_obj_set(js, o, "relatedTarget",
+               init->related ? node_value(js, init->related) : js_null());
+    if (hpe_event_is_pointer_like(type))
+        event_init_pointer_fields(js, o, init);
+    event_init_extra_fields(js, o, type, init);
     if (is_key) {
         js_obj_set(js, o, "key", js_string(js, init->key ? init->key : ""));
         js_obj_set(js, o, "code", js_string(js, init->code ? init->code : ""));
@@ -4695,8 +5049,7 @@ static void install_window_builtins(HpeJs *js, HpeDomNode *document)
     js_obj_set(js, js->global_obj, "navigator", js_objval(nav));
     js_obj_set(js, js->global_obj, "window", js_objval(win));
     js_obj_set(js, js->global_obj, "self", js_objval(win));
-    /* `new Event(type)` is how a page builds an object for `dispatchEvent` */
-    js_obj_set(js, js->global_obj, "Event", js_objval(js_native_new(js, native_event_ctor, NULL)));
+    install_event_constructors(js);
     install_node_filter(js, win);
     install_window_globals(js, win);
 }

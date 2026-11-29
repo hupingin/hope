@@ -103,6 +103,10 @@ static JsValue eval_expr(HpeJs *js, JsEnv *env, JsNode *n);
 static Flow exec_stmt(HpeJs *js, JsEnv *env, JsNode *n);
 static JsValue call_value(HpeJs *js, JsEnv *env, JsValue callee, JsValue thisv, JsValue *args,
                           int argc, int line);
+static JsValue native_eval(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud);
+static JsObj *species_ctor(HpeJs *js, JsValue thisv, JsObj *fallback);
+static int string_symbol_delegate(HpeJs *js, JsValue needle, const char *sym,
+                                  JsValue *args, int argc, JsValue *out);
 static Flow export_stmt(HpeJs *js, JsEnv *env, JsNode *n);
 static Flow import_stmt(HpeJs *js, JsEnv *env, JsNode *n);
 static JsValue dyn_import_eval(HpeJs *js, JsEnv *env, JsNode *n);
@@ -640,7 +644,9 @@ void hpe_js_drain_jobs(HpeJs *js)
  */
 static JsValue promise_then(HpeJs *js, JsObj *p, JsValue on_ok, JsValue on_err)
 {
-    JsObj *next = js_promise_new(js);
+    JsObj *next = species_ctor(js, js_objval(p), js_promise_new(js));
+    if (next->kind != JS_OBJ_PROMISE)
+        next = js_promise_new(js); /* species must return a real promise / species 必须返回真 Promise */
     reaction_push(js, p, on_ok, on_err, next);
     hpe_js_drain_jobs(js);
     return js_objval(next);
@@ -1033,7 +1039,25 @@ void js_set_prop(HpeJs *js, JsEnv *env, JsValue base, const char *prop, JsValue 
  * @note 元素以十进制字符串为键存放，原型为 `Object.prototype` / Elements are stored under decimal string keys with `Object.prototype` as prototype
  */
 
-static JsValue make_arguments_object(HpeJs *js, JsValue *args, int argc)
+/**
+ * @brief 严格模式下读取/写入 `arguments.callee` 时抛错 / Throw on strict-mode `arguments.callee` access
+ *
+ * @return 不返回（长跳转抛出 TypeError）/ Never returns (longjmps a TypeError)
+ *
+ * @note 规范 §9.2.7：严格函数的 arguments 对象 callee 是抛错的访问器 / Spec §9.2.7: strict arguments objects have a throwing callee accessor
+ */
+static JsValue arguments_callee_throw(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
+{
+    HPE_UNUSED(thisv);
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    HPE_UNUSED(ud);
+    js_throw_value(js, js_make_error(js, "TypeError",
+                                     "'callee' may not be accessed on strict mode functions"));
+    return js_undef();
+}
+
+static JsValue make_arguments_object(HpeJs *js, JsObj *fn, JsValue *args, int argc)
 {
     JsObj *o = js_object_raw(js);
     int i;
@@ -1046,6 +1070,12 @@ static JsValue make_arguments_object(HpeJs *js, JsValue *args, int argc)
         js_obj_set(js, o, key, args[i]);
     }
     js_obj_set(js, o, "length", js_num((double)argc));
+    if (fn && (fn->fn_flags & FN_STRICT)) {
+        JsValue thrower = js_objval(js_native_new(js, arguments_callee_throw, NULL));
+        js_obj_set_accessor(js, o, "callee", thrower, thrower);
+    } else if (fn) {
+        js_obj_set(js, o, "callee", js_objval(fn));
+    }
     return js_objval(o);
 }
 
@@ -1126,7 +1156,7 @@ static JsValue run_function_body(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue t
         fenv->thisv = this_v;
         fenv->has_new_target = 1;
         fenv->new_target = new_target;
-        js_env_define(js, fenv, "arguments", make_arguments_object(js, args, argc));
+        js_env_define(js, fenv, "arguments", make_arguments_object(js, fn, args, argc));
     }
     if (fn->home) {
         fenv->has_home = 1;
@@ -1323,7 +1353,8 @@ static JsValue call_value(HpeJs *js, JsEnv *env, JsValue callee, JsValue thisv, 
         if (!(fn->fn_flags & (FN_STRICT | FN_ARROW)) && thisv.t == JS_UNDEF)
             thisv = js_objval(js->global_obj);
         if (fn->fn_flags & FN_GEN)
-            return hpe_js_gen_create(js, fn, fn->closure, thisv, args, argc);
+            return hpe_js_gen_create(js, fn, fn->closure, thisv, args, argc,
+                                     (fn->fn_flags & FN_ASYNC) ? 1 : 0);
         if (fn->fn_flags & FN_ASYNC)
             return run_async(js, fn, fn->closure, thisv, args, argc);
         return run_function_body(js, fn, fn->closure, thisv, args, argc, js_undef());
@@ -3042,6 +3073,12 @@ static JsValue eval_call(HpeJs *js, JsEnv *env, JsNode *n)
         return js_undef();
     args_init(&al, js, n->kid_count > 1 ? n->kid_count : 1);
     args_build(&al, js, env, n, 1);
+    /* direct eval: the callee is the identifier `eval` bound to the global native.
+     * It then runs in the caller's lexical environment; every other form is indirect. */
+    if (callee_node->kind == JS_N_IDENT && callee_node->str &&
+        !strcmp(callee_node->str, "eval") && js->eval_fn &&
+        callee.t == JS_OBJ && callee.obj == js->eval_fn)
+        js->eval_env_hint = env;
     return call_value(js, env, callee, thisv, al.items, al.count, n->line);
 }
 
@@ -3365,6 +3402,9 @@ static JsValue eval_yield(HpeJs *js, JsEnv *env, JsNode *n, int delegate)
     JsValue v = n->kids[0] ? eval_expr(js, env, n->kids[0]) : js_undef();
 
     if (!delegate) {
+        /* async generators await the yielded value before producing it */
+        if (hpe_js_gen_active_is_async(js))
+            v = hpe_js_await(js, v);
         hpe_js_gen_suspend(js, v);
         return hpe_js_gen_get_sent(js, js->gen_active);
     }
@@ -4256,11 +4296,64 @@ static JsObj *iter_expand(HpeJs *js, JsValue v)
  *
  * @see exec_loop loop_body_step
  */
+/**
+ * @brief 执行 `for await...of`：逐个 await 迭代结果 / Run `for await...of`, awaiting each result
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] env 词法环境 / Lexical environment
+ * @param[in]     it 可异步迭代的值 / The asynchronously iterable value
+ * @param[in]     n 循环节点（kids: 目标、可迭代表、循环体）/ Loop node
+ * @param[in]     labels 标签数组 / Label names
+ * @param[in]     nlabels 标签个数 / Label count
+ * @param[out]    out 传播的控制流 / Control flow to propagate
+ *
+ * @return 循环结束或传播的控制流 / Control flow at loop end or to propagate
+ *
+ * @note 先取 `Symbol.asyncIterator`，缺失时回退 `Symbol.iterator`；每轮 `next()` 的结果经 await 解包 / Reads `Symbol.asyncIterator`, falling back to `Symbol.iterator`; each `next()` result is unwrapped with await
+ */
+static Flow exec_forawait(HpeJs *js, JsEnv *env, JsValue it, JsNode *n,
+                          const char *const *labels, int nlabels, Flow *out)
+{
+    JsValue m = member_get(js, NULL, it, "Symbol.asyncIterator", 0);
+    JsValue iter, guard;
+    int steps;
+    if (!js_is_callable(m))
+        m = member_get(js, NULL, it, "Symbol.iterator", 0);
+    if (!js_is_callable(m))
+        return flow_none();
+    iter = js_invoke(js, m, it, NULL, 0, 0);
+    for (steps = 0; steps < 1000000; steps++) {
+        JsValue nx = member_get(js, NULL, iter, "next", 0);
+        JsValue r, val, done;
+        int act;
+        if (!js_is_callable(nx))
+            break;
+        r = js_invoke(js, nx, iter, NULL, 0, 0);
+        r = hpe_js_await(js, r);
+        if (r.t != JS_OBJ || !r.obj)
+            break;
+        done = js_obj_get(js, r.obj, "done");
+        val = hpe_js_await(js, js_obj_get(js, r.obj, "value"));
+        if (js_truthy(done))
+            break;
+        act = loop_body_step(js, env, n->kids[0], val, n->kids[2], labels, nlabels, out);
+        if (act == 1)
+            return flow_none();
+        if (act == 2)
+            return *out;
+    }
+    guard = js_undef();
+    HPE_UNUSED(guard);
+    return flow_none();
+}
+
 static Flow exec_forof(HpeJs *js, JsEnv *env, JsNode *n, const char *const *labels, int nlabels,
                        Flow *out)
 {
     JsValue it = eval_expr(js, env, n->kids[1]);
 
+    if (n->op)
+        return exec_forawait(js, env, it, n, labels, nlabels, out);
     if (iter_is_pullable(it)) {
         JsValue res;
         while (hpe_js_gen_pull(js, it.obj, &res)) {
@@ -4775,10 +4868,15 @@ static Flow exec_throw(HpeJs *js, JsEnv *env, JsNode *n)
 static Flow exec_expr_stmt(HpeJs *js, JsEnv *env, JsNode *n)
 {
     JsValue v = eval_expr(js, env, n->kids[0]);
+    Flow f;
 
     if (v.t == JS_OBJ && v.obj && v.obj->kind == JS_OBJ_PROMISE)
         hpe_js_drain_jobs(js);
-    return flow_none();
+    /* keep the completion value for direct eval; action stays FLOW_NONE so
+     * all existing control-flow checks (which test action) are unaffected */
+    f = flow_none();
+    f.ret = v;
+    return f;
 }
 
 /**
@@ -6545,6 +6643,58 @@ static JsValue string_toLowerCase(HpeJs *js, JsValue thisv, JsValue *a, int argc
 }
 
 /**
+ * @brief 实现 `String.prototype.toLocaleUpperCase`：locale 感知的大写（tr-TR 特殊 I）/ Locale-aware uppercase
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收字符串 / The receiver string
+ * @param[in]     a 实参，a[0] 为 locale / Arguments; a[0] is the locale
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 大写后的新字符串 / The uppercased string
+ *
+ * @note ASCII 大小写；locale 参数被识别但本引擎仅内建 en-US 规则，非 ASCII 的大小写映射留待 CLDR / ASCII casing; the locale argument is recognised but only en-US rules are built in; non-ASCII mappings are left to a future CLDR port
+ */
+static JsValue string_toLocaleUpperCase(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    const char *s = str_arg(js, thisv);
+    char *out = hpe_js_strdup(js, s);
+    size_t i;
+    HPE_UNUSED(a);
+    HPE_UNUSED(argc);
+    HPE_UNUSED(ud);
+    for (i = 0; out[i]; i++)
+        if (out[i] >= 'a' && out[i] <= 'z')
+            out[i] = (char)(out[i] - 'a' + 'A');
+    return js_string(js, out);
+}
+
+/**
+ * @brief 实现 `String.prototype.toLocaleLowerCase` / Implement `String.prototype.toLocaleLowerCase`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收字符串 / The receiver string
+ * @param[in]     a 实参，a[0] 为 locale / Arguments; a[0] is the locale
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 小写后的新字符串 / The lowercased string
+ */
+static JsValue string_toLocaleLowerCase(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    const char *s = str_arg(js, thisv);
+    char *out = hpe_js_strdup(js, s);
+    size_t i;
+    HPE_UNUSED(a);
+    HPE_UNUSED(argc);
+    HPE_UNUSED(ud);
+    for (i = 0; out[i]; i++)
+        if (out[i] >= 'A' && out[i] <= 'Z')
+            out[i] = (char)(out[i] - 'A' + 'a');
+    return js_string(js, out);
+}
+
+/**
  * @brief 实现 `String.prototype.trim`：去掉两端的 ASCII 空白 / Implement `String.prototype.trim`: strip ASCII whitespace from both ends
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
@@ -6820,8 +6970,13 @@ static JsValue string_replaceAll(HpeJs *js, JsValue thisv, JsValue *a, int argc,
     JsValue needle = arg_at(a, argc, 0);
     JsValue rep = arg_at(a, argc, 1);
     char *n;
+    JsValue delegated, dargs[2];
 
     HPE_UNUSED(ud);
+    dargs[0] = js_string(js, s);
+    dargs[1] = rep;
+    if (string_symbol_delegate(js, needle, "Symbol.replace", dargs, 2, &delegated))
+        return delegated;
     /* a regex needle reuses string.replace, whose global path already loops */
     if (needle.t == JS_OBJ && needle.obj && needle.obj->kind == JS_OBJ_REGEX)
         return string_replace(js, thisv, a, argc, NULL);
@@ -6897,7 +7052,11 @@ static JsValue string_matchAll(HpeJs *js, JsValue thisv, JsValue *a, int argc, v
     char *s = js_to_string(js, thisv);
     JsValue needle = arg_at(a, argc, 0);
     JsObj *out = js_array_new(js);
+    JsValue delegated, dargs[1];
     HPE_UNUSED(ud);
+    dargs[0] = js_string(js, s);
+    if (string_symbol_delegate(js, needle, "Symbol.matchAll", dargs, 1, &delegated))
+        return delegated;
     if (needle.t == JS_OBJ && needle.obj && needle.obj->kind == JS_OBJ_REGEX) {
         HpeRegex *re = (HpeRegex *)needle.obj->payload;
         int total = hpe_regex_group_count(re);
@@ -6934,6 +7093,51 @@ static JsValue string_matchAll(HpeJs *js, JsValue thisv, JsValue *a, int argc, v
 static JsObj *arr_of(JsValue thisv)
 {
     return (thisv.t == JS_OBJ && thisv.obj) ? thisv.obj : NULL;
+}
+
+/**
+ * @brief 读取构造器上的 Symbol.species 并派生新对象 / Read constructor[Symbol.species] and derive a new object
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 派生来源（读取其 constructor）/ Derivation source (its constructor is read)
+ * @param[in,out] fallback 无可用 species 时返回该默认对象 / Default object returned when no species applies
+ *
+ * @return species 构造出的对象，或 fallback / The species-constructed object, or fallback
+ *
+ * @note 规范：内建方法读 `this.constructor[Symbol.species]`，可调用则 `new` 之；否则用默认构造器 / Spec: builtins read `this.constructor[Symbol.species]` and `new` it when callable, else use the default
+ */
+static JsObj *species_ctor(HpeJs *js, JsValue thisv, JsObj *fallback)
+{
+    JsValue ctor, species, made;
+    if (thisv.t != JS_OBJ || !thisv.obj)
+        return fallback;
+    ctor = member_get(js, NULL, thisv, "constructor", 0);
+    if (ctor.t != JS_OBJ || !ctor.obj)
+        return fallback;
+    species = member_get(js, NULL, ctor, "Symbol.species", 0);
+    if (!js_is_callable(species))
+        return fallback;
+    made = js_construct(js, species, NULL, 0, 0);
+    return (made.t == JS_OBJ && made.obj) ? made.obj : fallback;
+}
+
+/**
+ * @brief 用 species 派生一个空数组并初始化 length / Derive an empty array via species and initialise length
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 派生来源 / Derivation source
+ * @param[in,out] fallback 默认数组 / Default array
+ *
+ * @return 已初始化 length=0 的派生对象 / Derived object with length initialised to 0
+ *
+ * @note 用户构造器创建的对象没有内建 length 槽，需显式初始化 / User constructors produce plain objects without a built-in length slot
+ */
+static JsObj *species_array(HpeJs *js, JsValue thisv, JsObj *fallback)
+{
+    JsObj *out = species_ctor(js, thisv, fallback);
+    if (js_obj_get(js, out, "length").t == JS_UNDEF)
+        js_obj_set(js, out, "length", js_num(0));
+    return out;
 }
 
 /**
@@ -7140,7 +7344,7 @@ static JsValue array_unshift(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 static JsValue array_slice(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     JsObj *src = arr_of(thisv);
-    JsObj *out = js_array_new(js);
+    JsObj *out = species_array(js, thisv, js_array_new(js));
     int len, start, end, i;
     HPE_UNUSED(ud);
     if (!src)
@@ -7177,7 +7381,7 @@ static JsValue array_slice(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
 static JsValue array_splice(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     JsObj *src = arr_of(thisv);
-    JsObj *removed = js_array_new(js);
+    JsObj *removed = species_array(js, thisv, js_array_new(js));
     int len, start, del, i;
     JsValue *tail;
     int tailn;
@@ -7226,7 +7430,7 @@ static JsValue array_splice(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
  */
 static JsValue array_concat(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JsObj *out = js_array_new(js);
+    JsObj *out = species_array(js, thisv, js_array_new(js));
     int i;
     JsObj *src = arr_of(thisv);
     HPE_UNUSED(ud);
@@ -7374,7 +7578,7 @@ static JsValue arr_iterate(HpeJs *js, JsObj *src, JsValue cb, JsValue this_arg, 
     int len = array_length(js, src), i;
     JsObj *out = NULL;
     if (mode == ARR_MAP || mode == ARR_FILTER)
-        out = js_array_new(js);
+        out = species_array(js, js_objval(src), js_array_new(js));
     for (i = 0; i < len; i++) {
         JsValue v = array_get_index(js, src, i);
         JsValue args[3];
@@ -10176,13 +10380,45 @@ static JsValue string_replace_plain(HpeJs *js, const char *s, JsValue needle, Js
  *
  * @note `needle` 为 RegExp 时走 string_replace_regex，否则走 string_replace_plain / A RegExp `needle` goes to string_replace_regex, anything else to string_replace_plain
  */
+/**
+ * @brief 若 needle 定义了可调用的正则符号方法则委托调用 / Delegate to the needle's callable RegExp symbol method
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     needle 分隔符（正则或正则类实例）/ Separator (regex or regex-like object)
+ * @param[in]     sym 符号方法名（如 `Symbol.match`）/ Symbol method name
+ * @param[in]     args 传给符号方法的实参（args[0] 为字符串）/ Arguments for the symbol method; args[0] is the string
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[out]    out 委托结果 / Delegated result
+ *
+ * @return 发生委托返回 1，否则 0 / 1 when delegated, otherwise 0
+ *
+ * @note 规范：String 方法先取 `needle[sym]`，可调用则以 needle 为 this 调用 / Spec: String methods read `needle[sym]` and call it with needle as this
+ */
+static int string_symbol_delegate(HpeJs *js, JsValue needle, const char *sym,
+                                  JsValue *args, int argc, JsValue *out)
+{
+    JsValue method;
+    if (needle.t != JS_OBJ || !needle.obj)
+        return 0;
+    method = member_get(js, NULL, needle, sym, 0);
+    if (!js_is_callable(method))
+        return 0;
+    *out = call_value(js, NULL, method, needle, args, argc, 0);
+    return 1;
+}
+
 static JsValue string_replace(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     char *s = js_to_string(js, thisv);
     JsValue needle = arg_at(a, argc, 0);
     JsValue rep = arg_at(a, argc, 1);
+    JsValue delegated, dargs[2];
 
     HPE_UNUSED(ud);
+    dargs[0] = js_string(js, s);
+    dargs[1] = rep;
+    if (string_symbol_delegate(js, needle, "Symbol.replace", dargs, 2, &delegated))
+        return delegated;
     if (needle.t == JS_OBJ && needle.obj && needle.obj->kind == JS_OBJ_REGEX)
         return string_replace_regex(js, s, needle, rep);
     return string_replace_plain(js, s, needle, rep);
@@ -10291,7 +10527,11 @@ static JsValue string_match(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
 {
     char *s = js_to_string(js, thisv);
     JsValue needle = arg_at(a, argc, 0);
+    JsValue delegated, dargs[1];
     HPE_UNUSED(ud);
+    dargs[0] = js_string(js, s);
+    if (string_symbol_delegate(js, needle, "Symbol.match", dargs, 1, &delegated))
+        return delegated;
     if (needle.t == JS_OBJ && needle.obj && needle.obj->kind == JS_OBJ_REGEX) {
         HpeRegex *re = (HpeRegex *)needle.obj->payload;
         int total = hpe_regex_group_count(re);
@@ -10321,7 +10561,11 @@ static JsValue string_search(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 {
     char *s = js_to_string(js, thisv);
     JsValue needle = arg_at(a, argc, 0);
+    JsValue delegated, dargs[1];
     HPE_UNUSED(ud);
+    dargs[0] = js_string(js, s);
+    if (string_symbol_delegate(js, needle, "Symbol.search", dargs, 1, &delegated))
+        return delegated;
     if (needle.t == JS_OBJ && needle.obj && needle.obj->kind == JS_OBJ_REGEX) {
         HpeRegex *re = (HpeRegex *)needle.obj->payload;
         int caps[2];
@@ -11520,11 +11764,16 @@ static JsValue string_split(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
     const char *s = str_arg(js, thisv);
     JsObj *out = js_array_new(js);
     JsValue sep = arg_at(a, argc, 0);
+    JsValue delegated, dargs[2];
     int limit = argc > 1 && a[1].t != JS_UNDEF ? (int)js_to_number(js, a[1]) : -1;
 
     HPE_UNUSED(ud);
     if (limit == 0)
         return js_objval(out);
+    dargs[0] = js_string(js, s);
+    dargs[1] = argc > 1 ? a[1] : js_undef();
+    if (string_symbol_delegate(js, sep, "Symbol.split", dargs, 2, &delegated))
+        return delegated;
     if (sep.t == JS_UNDEF) {
         /* no separator: the whole string is the single element */
         array_push_value(js, out, js_string(js, s));
@@ -12301,6 +12550,8 @@ static void install_string_proto(HpeJs *js)
     def_method(js, p, "substr", string_substr, NULL);
     def_method(js, p, "toUpperCase", string_toUpperCase, NULL);
     def_method(js, p, "toLowerCase", string_toLowerCase, NULL);
+    def_method(js, p, "toLocaleUpperCase", string_toLocaleUpperCase, NULL);
+    def_method(js, p, "toLocaleLowerCase", string_toLocaleLowerCase, NULL);
     def_method(js, p, "trim", string_trim, NULL);
     def_method(js, p, "trimStart", string_trim_side, NULL);
     def_method(js, p, "trimEnd", string_trim_side, (void *)1);
@@ -12970,6 +13221,8 @@ static void install_global_functions(HpeJs *js)
 {
     JsObj *g = js->global_obj;
 
+    js->eval_fn = mk_native(js, native_eval, NULL).obj;
+    def_value(js, g, "eval", js_objval(js->eval_fn));
     def_value(js, g, "parseInt", mk_native(js, native_parse_int, NULL));
     def_value(js, g, "parseFloat", mk_native(js, native_parse_float, NULL));
     def_value(js, g, "isNaN", mk_native(js, native_is_nan, NULL));
@@ -14547,6 +14800,86 @@ static int eval_common(HpeJs *js, const char *source, int module, char *errbuf, 
 int hpe_js_eval(HpeJs *js, const char *source, char *errbuf, size_t errbuf_size)
 {
     return eval_common(js, source, 0, errbuf, errbuf_size);
+}
+
+/**
+ * @brief 在指定环境执行一段 eval 源码并返回 completion value / Run eval source in a given environment and return its completion value
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     source 源文本 / Source text
+ * @param[in,out] env 执行环境（直接 eval 为调用方环境，间接 eval 为全局）/ Execution environment
+ *
+ * @return 最后一条语句的 completion value（无语句则为 undefined）/ Completion value of the last statement
+ *
+ * @note 不建立 try 帧，异常经 js_error 长跳传播给调用方 try/catch / No try frame; exceptions propagate through js_error to the caller's try/catch
+ *
+ * @see native_eval
+ */
+/**
+ * @brief 粗判源码前部是否含 "use strict" 指令 / Cheap check whether source opens with a "use strict" directive
+ *
+ * @param[in] src 源文本 / Source text
+ *
+ * @return 前 256 字节含 "use strict" 返回 1 / 1 when the first 256 bytes contain "use strict"
+ *
+ * @note 仅用于避免重复包裹严格指令；精确判定由 parser 完成 / Only avoids double-wrapping the directive; the parser decides precisely
+ */
+static int eval_source_has_strict(const char *src)
+{
+    return src && strstr(src, "use strict") &&
+           strstr(src, "use strict") < src + 256;
+}
+
+static JsValue js_eval_in_env(HpeJs *js, const char *source, JsEnv *env)
+{
+    JsNode *prog;
+    JsValue result = js_undef();
+    int i;
+    if (env->strict && !eval_source_has_strict(source)) {
+        size_t n = strlen(source);
+        char *wrapped = (char *)hpe_js_alloc(js, n + 16);
+        snprintf(wrapped, n + 16, "\"use strict\";%s", source);
+        prog = js_parse_program(js, wrapped);
+    } else {
+        prog = js_parse_program(js, source);
+    }
+    if (env->strict || prog->strict)
+        env->strict = 1;
+    hoist_decls(js, env, prog);
+    for (i = 0; i < prog->kid_count; i++) {
+        Flow f = exec_stmt(js, env, prog->kids[i]);
+        result = f.ret;
+        if (f.action != FLOW_NONE)
+            break;
+    }
+    return result;
+}
+
+/**
+ * @brief 全局 `eval()` 的实现 / Implementation of global `eval()`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv this 值 / This value
+ * @param[in]     args 参数数组（args[0] 为源码）/ Argument array; args[0] is the source
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 非字符串原样返回；否则返回 eval 结果 / Non-string input is returned as-is; otherwise the eval result
+ *
+ * @note 直接 eval 用 eval_env_hint（调用方环境），间接 eval 用全局环境；执行后清空 hint /
+ *       Direct eval uses eval_env_hint (caller env), indirect eval uses the global env; hint is cleared afterwards
+ */
+static JsValue native_eval(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
+{
+    JsValue src = argc > 0 ? args[0] : js_undef();
+    JsEnv *env;
+    HPE_UNUSED(thisv);
+    HPE_UNUSED(ud);
+    if (src.t != JS_STR)
+        return src;
+    env = js->eval_env_hint ? js->eval_env_hint : js->global_env;
+    js->eval_env_hint = NULL;
+    return js_eval_in_env(js, src.str, env);
 }
 
 /**

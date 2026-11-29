@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>JS Runtime Gaps — v0.30</title>
+<style>
+  body { font: 13px/1.5 Consolas, monospace; margin: 16px; background: #fafafa; color: #222; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 8px; margin-bottom: 10px; }
+  .row { padding: 1px 4px; }
+  .row.ok { color: #070; }
+  .row.fail { color: #c00; font-weight: bold; }
+  h2 { font-size: 13px; margin: 0 0 4px; }
+</style>
+</head>
+<body>
+  <h1>JS 运行时缺口（§14.5 / v0.30）</h1>
+  <div class="card"><h2>严格模式与 eval</h2><div id="secA"></div></div>
+  <div class="card"><h2>Symbol.species 与字符串符号委托</h2><div id="secB"></div></div>
+  <div class="card"><h2>异步迭代</h2><div id="secC"></div></div>
+  <div class="card"><h2>Intl 细化与 Atomics/SAB</h2><div id="secD"></div></div>
+  <div class="card"><h2>Results</h2><div id="out"></div></div>
+<script>
+var lines = [], passCount = 0, total = 0;
+function hpeCheck(label, got, want) {
+  var pass = String(got) === String(want);
+  lines.push((pass ? "  ok   " : "  FAIL ") + label + " = " + got + (pass ? "" : "   (want " + want + ")"));
+  total++; if (pass) passCount++;
+  return pass;
+}
+function section(id, rows) {
+  var el = document.getElementById(id), i, row;
+  for (i = 0; i < rows.length; i++) {
+    row = document.createElement("div");
+    row.className = "row " + (rows[i].indexOf("  ok") === 0 ? "ok" : "fail");
+    row.textContent = rows[i];
+    el.appendChild(row);
+  }
+}
+function finish() {
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  var el = document.getElementById("out"), cls = passCount === total ? "ok" : "fail", i, row;
+  for (i = 0; i < lines.length; i++) {
+    row = document.createElement("div");
+    row.className = "row " + (i === 0 ? cls : "");
+    row.textContent = lines[i];
+    el.appendChild(row);
+  }
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+
+/* ---- A. strict mode remnants + eval ---- */
+(function () {
+  var a = [];
+  function aCheck(k, g, w) { var n = lines.length; hpeCheck(k, g, w); a.push(lines[n]); }
+  aCheck("eval simple", eval("1+2"), 3);
+  var x = 10;
+  aCheck("eval sees caller", eval("x+5"), 15);
+  eval("var evalDecl = 7;");
+  aCheck("eval var decl", evalDecl, 7);
+  aCheck("eval completion", eval("1;2;3"), 3);
+  aCheck("eval nonstring", eval(42), 42);
+  function f() { var local = 99; var ge = eval; try { return ge("local"); } catch (e) { return "threw"; } }
+  aCheck("indirect eval scope", f(), "threw");
+  function ds() { "use strict"; return eval("this === undefined"); }
+  aCheck("strict eval this", ds(), true);
+  function sloppy(v) { return arguments.callee === sloppy; }
+  aCheck("sloppy callee", sloppy(1), true);
+  function strictCallee() { "use strict"; try { var c = arguments.callee; return "no-throw"; } catch (e) { return e.name; } }
+  aCheck("strict callee throws", strictCallee(), "TypeError");
+  aCheck("sloppy octal kept", (function () { return 010; })(), 10);
+  function strictOctal() { "use strict"; return eval("010"); }
+  try { strictOctal(); a.push("  FAIL strict octal no-throw"); total++; }
+  catch (e) { aCheck("strict octal rejected", e.name, "SyntaxError"); }
+  var reservedErr = "none";
+  try { eval("'use strict'; var implements = 1;"); reservedErr = "no-throw"; }
+  catch (e) { reservedErr = e.name; }
+  aCheck("strict reserved word", reservedErr, "SyntaxError");
+  section("secA", a);
+})();
+
+/* ---- B. species + symbol delegation ---- */
+(function () {
+  var b = [];
+  function bCheck(k, g, w) { var n = lines.length; hpeCheck(k, g, w); b.push(lines[n]); }
+  var calls = 0;
+  function MyC() { calls++; }
+  var arr = [1, 2, 3];
+  arr.constructor = { "Symbol.species": MyC };
+  var mapped = arr.map(function (x) { return x * 2; });
+  bCheck("species map ctor", calls >= 1, true);
+  bCheck("species map instanceof", mapped instanceof MyC, true);
+  bCheck("species map values", mapped[0] + "," + mapped[1] + "," + mapped[2], "2,4,6");
+  bCheck("species slice", arr.slice(1) instanceof MyC, true);
+  var obj = {};
+  obj["Symbol.match"] = function (s) { return "MATCH:" + s; };
+  obj["Symbol.search"] = function (s) { return 42; };
+  obj["Symbol.replace"] = function (s, rep) { return "REP:" + s + ":" + rep; };
+  obj["Symbol.split"] = function (s, lim) { return "SPLIT:" + s; };
+  obj["Symbol.matchAll"] = function (s) { return "ALL:" + s; };
+  bCheck("match delegate", "abc".match(obj), "MATCH:abc");
+  bCheck("search delegate", "abc".search(obj), 42);
+  bCheck("replace delegate", "abc".replace(obj, "X"), "REP:abc:X");
+  bCheck("split delegate", "abc".split(obj), "SPLIT:abc");
+  bCheck("matchAll delegate", "abc".matchAll(obj), "ALL:abc");
+  bCheck("builtin regex match", "abc123".match(/[0-9]+/)[0], "123");
+  bCheck("builtin regex replace", "abc123".replace(/[0-9]+/, "X"), "abcX");
+  bCheck("builtin regex split", "a,b,c".split(/,/).length, 3);
+  section("secB", b);
+})();
+
+/* ---- C. async iteration ---- */
+var cRows = [];
+function cCheck(k, g, w) { var n = lines.length; hpeCheck(k, g, w); cRows.push(lines[n]); }
+function makeAsyncIter(items) {
+  var i = 0;
+  return {
+    "Symbol.asyncIterator": function () { return this; },
+    next: function () {
+      var done = i >= items.length;
+      var v = done ? undefined : items[i++];
+      return Promise.resolve({ value: v, done: done });
+    }
+  };
+}
+async function testForAwait() {
+  var acc = "";
+  for await (var x of makeAsyncIter([10, 20, 30])) acc = acc + x + ";";
+  return acc;
+}
+async function* agen() { yield 1; yield 2; yield 3; }
+async function testAsyncGen() {
+  var acc = "";
+  for await (var v of agen()) acc = acc + v + ",";
+  return acc;
+}
+
+/* ---- D. Intl + Atomics ---- */
+(function () {
+  var d = [];
+  function dCheck(k, g, w) { var n = lines.length; hpeCheck(k, g, w); d.push(lines[n]); }
+  var pr = new Intl.PluralRules("en-US");
+  dCheck("plural one", pr.select(1), "one");
+  dCheck("plural other", pr.select(2), "other");
+  dCheck("plural neg one", pr.select(-1), "one");
+  var ord = new Intl.PluralRules("en-US", { type: "ordinal" });
+  dCheck("ordinal 1st", ord.select(1), "one");
+  dCheck("ordinal 2nd", ord.select(2), "other");
+  dCheck("plural resolved", pr.resolvedOptions().locale, "en-US");
+  var rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "always" });
+  dCheck("rtf past", rtf.format(-3, "day"), "3 days ago");
+  dCheck("rtf future", rtf.format(3, "day"), "in 3 days");
+  dCheck("rtf one past", rtf.format(-1, "day"), "1 day ago");
+  var rtfAuto = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
+  dCheck("rtf yesterday", rtfAuto.format(-1, "day"), "yesterday");
+  dCheck("rtf tomorrow", rtfAuto.format(1, "day"), "tomorrow");
+  dCheck("rtf style", rtf.resolvedOptions().style, "long");
+  dCheck("locale upper", "hello".toLocaleUpperCase("en-US"), "HELLO");
+  dCheck("locale lower", "HELLO".toLocaleLowerCase("en-US"), "hello");
+  var sab = new SharedArrayBuffer(16);
+  dCheck("sab bytes", sab.byteLength, 16);
+  var ia = new Int32Array(sab);
+  Atomics.store(ia, 0, 7);
+  dCheck("atomics load", Atomics.load(ia, 0), 7);
+  dCheck("atomics add", Atomics.add(ia, 0, 3), 7);
+  dCheck("atomics after add", Atomics.load(ia, 0), 10);
+  dCheck("atomics sub", Atomics.sub(ia, 0, 4), 10);
+  dCheck("atomics after sub", Atomics.load(ia, 0), 6);
+  dCheck("atomics cas", Atomics.compareExchange(ia, 0, 6, 99), 6);
+  dCheck("atomics after cas", Atomics.load(ia, 0), 99);
+  dCheck("atomics exchange", Atomics.exchange(ia, 0, 5), 99);
+  dCheck("atomics lockfree", Atomics.isLockFree(4), true);
+  dCheck("atomics wait", Atomics.wait(ia, 0, 5), "ok");
+  dCheck("atomics notify", Atomics.notify(ia, 0), 0);
+  section("secD", d);
+})();
+
+/* async section drives the final summary */
+testForAwait().then(function (v) {
+  cCheck("for await custom", v, "10;20;30;");
+  return testAsyncGen();
+}).then(function (v) {
+  cCheck("async generator", v, "1,2,3,");
+  section("secC", cRows);
+  finish();
+}).catch(function (e) {
+  cCheck("async iteration error", e.name + ":" + e.message, "none");
+  section("secC", cRows);
+  finish();
+});
+</script>
+</body>
+</html>

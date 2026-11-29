@@ -26,10 +26,10 @@
 | 树遍历解释器 + arena 堆 | 整块释放 | ✅ |
 | 异常传播 | `setjmp/longjmp`（`try_top` 活动帧链） | ✅ |
 | 垃圾回收 | Boehm 式保守 mark-sweep；根含栈 / 寄存器 / 定时器表 / DOM 监听器 / 协程栈；`__gc()` / `__gcStats()` 调试内建 | ✅ |
-| 严格模式 | `"use strict"` 识别与传播、类体恒严格、拒绝未声明赋值 / `with` / 重复参数名 / `eval`·`arguments` 绑定等；严格调用 `this` 为 undefined | 🟡 |
+| 严格模式 | `"use strict"` 识别与传播、类体恒严格、拒绝未声明赋值 / `with` / 重复参数名 / `eval`·`arguments` 绑定、legacy 八进制与严格保留字拒绝、`arguments.callee` 严格抛错；严格调用 `this` 为 undefined | ✅ |
 | 深递归栈保护 | `call_depth` 上限 300（约 2-3KB C 栈/层），超限抛 `Maximum call stack size exceeded` | ✅ |
 
-严格模式缺口（对应 🟡）：八进制字面量拒绝、保留字标识符拒绝、`arguments.callee`（需求 §7.1 #206）。
+严格模式缺口已全部补齐（v0.30；需求 §14.5）。
 
 ## 3. 语句
 
@@ -83,7 +83,7 @@
 | 特性 | 说明 | 状态 |
 |---|---|---|
 | `Symbol.toPrimitive` / `toStringTag` / `hasInstance` / `unscopables` / `isConcatSpreadable` / 自定义 `iterator` / 计算名 | 内部槽已建模，符号按真实 symbol 身份（`JS_SYMBOL` 原语） | ✅ |
-| `Symbol.species` / `match`·`replace`·`search`·`split` 委托 / `Symbol.asyncIterator` | 未实现（需求 §7.3 #244 未覆盖说明） | ❌ |
+| `Symbol.species` 派生 / `match`·`replace`·`search`·`split`·`matchAll` 委托 / `Symbol.asyncIterator` + `async function*` + `for await...of` | v0.30 落地（需求 §14.5） | ✅ |
 
 ## 7. 内置对象
 
@@ -110,7 +110,7 @@
 | `Date` | `get*/set*` + `getUTC*/setUTC*`、`toISOString` / `toJSON` / `toString` / `toLocale*` / `valueOf`、静态 now / parse / UTC；Hinnant civil 日历 + 历史时区 / 夏令时 | ✅ |
 | `Number` | toFixed / toExponential / toPrecision / toLocaleString + 静态 isInteger / isFinite / isNaN / isSafeInteger | ✅ |
 | `String` | 全量方法（charAt / codePointAt…trim / trimStart / trimEnd / padStart / padEnd / repeat / split / replace / replaceAll / match / matchAll / search / startsWith / endsWith / localeCompare / at）+ 静态 fromCharCode / fromCodePoint | ✅ |
-| `Intl` | NumberFormat / DateTimeFormat / Collator（`hpe_js_intl.c`） | ✅ |
+| `Intl` | NumberFormat / DateTimeFormat / Collator / PluralRules / RelativeTimeFormat + locale 大小写（`hpe_js_intl.c`） | ✅ |
 | `Proxy` / `Reflect` | Proxy 八种捕获器；Reflect 全部静态方法 | ✅ |
 | `WeakMap` / `WeakSet` / `WeakRef` / `FinalizationRegistry` | — | ✅ |
 | `BigInt` | `hpe_js_bigint.c` | ✅ |
@@ -199,10 +199,10 @@
 | 网络 API | fetch / XHR / WebSocket —— 项目硬约束「无网络能力」（需求 §0） | ❌ |
 | Worker / 多线程 | — | ❌ |
 | 真尾调用（PTC） | 采用与 V8 一致的深递归栈保护而非 PTC（需求 §7.1 #207） | ❌ |
-| `Symbol.species` | 需求 §7.3 #244 未覆盖说明 | ❌ |
+| `Symbol.species` | v0.30：Array 派生方法与 Promise.then 走 species 构造 | ✅ |
 | `match` / `replace` / `search` / `split` 符号委托 | 同上 | ❌ |
 | `Symbol.asyncIterator` / 异步迭代 | 同上 | ❌ |
-| 严格模式细节 | 八进制字面量拒绝、保留字标识符拒绝、`arguments.callee`（需求 §7.1 #206 未覆盖说明） | ❌ |
+| 严格模式细节 | v0.30：八进制/保留字拒绝、`arguments.callee` 访问器 | ✅ |
 | `@stream` 等草案语法 / 其余未列出的全局与 API | 需求清单未覆盖 | ❌ |
 
 ---

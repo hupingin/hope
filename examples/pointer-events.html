@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>pointer events</title>
+<style>
+body { font: 13px sans-serif; margin: 8px; }
+#target { width: 300px; height: 200px; background: #dde; border: 1px solid #558; }
+#wrap { width: 320px; }
+#out { font: 12px monospace; white-space: pre; }
+.ok { color: #0a7a0a; font-weight: bold; }
+.fail { color: #d93025; font-weight: bold; }
+</style>
+</head>
+<body>
+<h3>Pointer Events / WheelEvent / contextmenu</h3>
+<div id="wrap"><div id="target">target</div></div>
+<div id="out"></div>
+
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+  return ok;
+}
+function finish() {
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  var el = document.getElementById("out");
+  for (var i = 0; i < lines.length; i++) {
+    var row = document.createElement("div");
+    row.className = "row " + (i === 0 ? (passCount === total ? "ok" : "fail") : "");
+    row.textContent = lines[i];
+    el.appendChild(row);
+  }
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+
+var t = document.getElementById("target");
+var down = 0, move = 0, up = 0, enter = 0, leave = 0, ctx = 0, wheel = 0;
+var syn = 0, onDown = 0, onCtx = 0, parentEnter = 0, parentLeave = 0;
+var prevented = false, d = null, m = null, c = null, w = null, s = null;
+
+t.addEventListener("pointerdown", function (e) {
+  if (e.pointerId === 9) { syn++; s = e; }
+  else { down++; d = e; t.setPointerCapture(1); }
+});
+t.addEventListener("pointermove", function (e) { move++; m = e; });
+t.addEventListener("pointerup", function (e) { up++; });
+t.addEventListener("pointerenter", function (e) { enter++; });
+t.addEventListener("pointerleave", function (e) { leave++; });
+t.addEventListener("contextmenu", function (e) { ctx++; c = e; e.preventDefault(); prevented = true; });
+t.addEventListener("wheel", function (e) { wheel++; w = e; });
+t.onpointerdown = function (e) { if (e.pointerId === 1) onDown++; };
+t.oncontextmenu = function () { onCtx++; };
+document.getElementById("wrap").addEventListener("pointerenter", function () { parentEnter++; });
+document.getElementById("wrap").addEventListener("pointerleave", function () { parentLeave++; });
+
+/* constructor + dispatchEvent field copy run synchronously */
+var cw = new WheelEvent("wheel", { deltaY: 42, deltaMode: 1, deltaZ: 7 });
+ck("WheelEvent ctor deltaY", cw.deltaY, 42);
+ck("WheelEvent ctor deltaMode", cw.deltaMode, 1);
+ck("WheelEvent ctor deltaZ", cw.deltaZ, 7);
+var cp = new PointerEvent("pointerdown", { pointerId: 9, pointerType: "pen", isPrimary: true });
+ck("PointerEvent ctor id", cp.pointerId, 9);
+ck("PointerEvent ctor type", cp.pointerType, "pen");
+t.dispatchEvent(cp);
+ck("dispatchEvent pointerId copied", syn, 1);
+ck("dispatchEvent isPrimary copied", s.isPrimary, true);
+
+setTimeout(function () {
+  ck("pointerdown fired", down, 1);
+  ck("onpointerdown fired", onDown, 1);
+  ck("down pointerId", d.pointerId, 1);
+  ck("down pointerType", d.pointerType, "mouse");
+  ck("down isPrimary", d.isPrimary, true);
+  ck("down button", d.button, 0);
+  ck("down buttons", d.buttons, 1);
+  ck("down clientX", d.clientX, 100);
+  ck("pointermove fired", move, 1);
+  ck("pointermove routed by capture", m.target.id, "target");
+  ck("hasPointerCapture", t.hasPointerCapture(1), true);
+  t.releasePointerCapture(1);
+  ck("releasePointerCapture", t.hasPointerCapture(1), false);
+  ck("pointerup fired", up, 1);
+  ck("pointerenter fired", enter, 1);
+  ck("pointerleave fired", leave, 1);
+  ck("enter does not bubble", parentEnter, 0);
+  ck("leave does not bubble", parentLeave, 0);
+  ck("contextmenu fired", ctx, 1);
+  ck("oncontextmenu fired", onCtx, 1);
+  ck("contextmenu button", c.button, 2);
+  ck("contextmenu prevented", prevented, true);
+  ck("wheel fired", wheel, 1);
+  ck("wheel deltaX", w.deltaX, 12);
+  ck("wheel deltaY", w.deltaY, -96);
+  ck("wheel deltaZ", w.deltaZ, 7);
+  ck("wheel deltaMode", w.deltaMode, 1);
+  finish();
+}, 10);
+</script>
+</body>
+</html>

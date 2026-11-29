@@ -208,6 +208,27 @@ static void app_scroll(void *user, float lines)
 }
 
 /**
+ * @brief 响应水平滚轮 / Handle a horizontal wheel gesture
+ */
+static void app_scroll_h(void *user, float delta)
+{
+    App *app = (App *)user;
+    int dx = (int)(delta * 48.0f);
+    hpe_engine_wheel_event_ex(app->engine, app->mouse_x, app->mouse_y, dx, 0, 0, 0, 0);
+    hpe_window_invalidate(app->window);
+}
+
+/**
+ * @brief 把平台层拖入的文件交给页面 / Hand platform-dropped files to the page
+ */
+static void app_drop_files(void *user, int x, int y, const char **paths, int count)
+{
+    App *app = (App *)user;
+    if (hpe_engine_drop_files(app->engine, x, y, paths, count))
+        hpe_window_invalidate(app->window);
+}
+
+/**
  * @brief 把虚拟键码映射为地址栏编辑键 / Map a virtual key code to an address-bar editing key
  *
  * @param[in]     vk 虚拟键码 / Virtual key code
@@ -849,7 +870,7 @@ static void hook_test_click_at(HpeEngine *engine)
         return;
     snprintf(buf, sizeof(buf), "%s", click);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
-        int cx = 0, cy = 0, btn = 1;
+        int cx = 0, cy = 0, btn = 0;
         if (sscanf(tok, "%d,%d,%d", &cx, &cy, &btn) < 2)
             continue;
         hpe_engine_mouse_move(engine, cx, cy);
@@ -1270,6 +1291,8 @@ static int run_window(HpeEngine *engine, int width, int height)
     callbacks.on_paint = app_paint;
     callbacks.on_resize = app_resize;
     callbacks.on_scroll = app_scroll;
+    callbacks.on_scroll_h = app_scroll_h;
+    callbacks.on_drop_files = app_drop_files;
     callbacks.on_key = app_key;
     callbacks.on_key_up = app_key_up;
     callbacks.on_char = app_char;

@@ -97,6 +97,7 @@ typedef struct HpeJsGen {
     JsValue delegate_ret;
     /* per-fiber exception context: see `HpeJsFiberCtx` for why this is needed */
     HpeJsFiberCtx fib;
+    int is_async;     /* async generator: next() returns a fulfilled Promise / 异步生成器：next() 返回已兑现 Promise */
 } HpeJsGen;
 
 static void gen_body(void *ud);
@@ -131,6 +132,26 @@ static JsValue gen_result(HpeJs *js, JsValue value, int done)
     js_obj_set(js, o, "value", value);
     js_obj_set(js, o, "done", js_bool(done));
     return js_objval(o);
+}
+
+/**
+ * @brief 把生成器结果包装成已兑现 Promise（异步生成器）/ Wrap a generator result in a fulfilled Promise
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     g 生成器状态 / Generator state
+ * @param[in]     result 原始 `{value, done}` 结果 / The raw result
+ *
+ * @return 普通生成器原样返回；异步生成器返回已兑现 Promise / Plain generators return as-is; async generators return a fulfilled Promise
+ */
+static JsValue gen_wrap_result(HpeJs *js, HpeJsGen *g, JsValue result)
+{
+    JsObj *p;
+    if (!g || !g->is_async)
+        return result;
+    p = js_promise_new(js);
+    p->promise_state = 1;
+    p->promise_value = result;
+    return js_objval(p);
 }
 
 /**
@@ -251,8 +272,9 @@ static JsValue gen_step(HpeJs *js, HpeJsGen *g, JsValue sent)
  */
 static JsValue gen_next(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
+    HpeJsGen *g = gen_of(ud);
     HPE_UNUSED(thisv);
-    return gen_step(js, gen_of(ud), argc > 0 ? args[0] : js_undef());
+    return gen_wrap_result(js, g, gen_step(js, g, argc > 0 ? args[0] : js_undef()));
 }
 
 /**
@@ -272,7 +294,7 @@ static JsValue gen_return(HpeJs *js, JsValue thisv, JsValue *args, int argc, voi
     JsValue v = argc > 0 ? args[0] : js_undef();
     HPE_UNUSED(thisv);
     if (!g || g->state == 2)
-        return gen_result(js, v, 1);
+        return gen_wrap_result(js, g, gen_result(js, v, 1));
     /* A never-started generator never enters its body, so there is no `finally`
      * to run: complete immediately. */
     if (g->state == 0 && !g->started) {
@@ -280,14 +302,14 @@ static JsValue gen_return(HpeJs *js, JsValue thisv, JsValue *args, int argc, voi
             hpe_coro_destroy(g->coro);
         g->coro = NULL;
         g->state = 2;
-        return gen_result(js, v, 1);
+        return gen_wrap_result(js, g, gen_result(js, v, 1));
     }
     /* Otherwise unwind the body so its `finally` blocks run: park the value and
      * resume with the return-completion marker, which `exec_try_catch` refuses
      * to catch and `exec_try_finally` runs around. */
     g->pending_return = v;
     g->has_pending_return = 1;
-    return gen_step(js, g, js_undef());
+    return gen_wrap_result(js, g, gen_step(js, g, js_undef()));
 }
 
 /**
@@ -327,7 +349,7 @@ static JsValue gen_throw(HpeJs *js, JsValue thisv, JsValue *args, int argc, void
      * coroutine stack, so only a raise from *there* can reach them. */
     g->pending_throw = v;
     g->has_pending_throw = 1;
-    return gen_step(js, g, js_undef());
+    return gen_wrap_result(js, g, gen_step(js, g, js_undef()));
 }
 
 /**
@@ -365,7 +387,7 @@ static JsValue gen_self(HpeJs *js, JsValue thisv, JsValue *args, int argc, void 
  * @note 函数体此时**不执行**，只建立协程；`args` 会复制进 arena，因此调用方的栈数组可以释放 / The body does **not** run yet; only the coroutine is built. `args` is copied into the arena so the caller's stack array may go away
  */
 JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, JsValue *args,
-                          int argc)
+                          int argc, int is_async)
 {
     HpeJsGen *g = (HpeJsGen *)hpe_js_alloc_typed(js, sizeof(*g), GC_T_GEN);
     JsObj *o = js_object_raw(js);
@@ -376,6 +398,7 @@ JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, 
 
     g->js = js;
     g->fn = fn;
+    g->is_async = is_async;
     g->closure = closure;
     g->this_v = this_v;
     g->argc = argc;
@@ -397,6 +420,8 @@ JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, 
     js_obj_set(js, o, "return", js_objval(js_native_new(js, gen_return, g)));
     js_obj_set(js, o, "throw", js_objval(js_native_new(js, gen_throw, g)));
     js_obj_set(js, o, "Symbol.iterator", js_objval(js_native_new(js, gen_self, g)));
+    if (is_async)
+        js_obj_set(js, o, "Symbol.asyncIterator", js_objval(js_native_new(js, gen_self, g)));
     o->payload = NULL;
     o->payload_obj = NULL;
     /* stash the state so the host side and GC teardown can find it */
@@ -469,6 +494,19 @@ void hpe_js_gen_leave(HpeJs *js)
 HpeJsGen *hpe_js_gen_active(HpeJs *js)
 {
     return js->gen_active;
+}
+
+/**
+ * @brief 当前生成器是否为异步生成器 / Whether the active generator is an async generator
+ *
+ * @param[in] js JS 运行时上下文 / JS runtime context
+ *
+ * @return 是异步生成器返回 1 / 1 when the active generator is async
+ */
+int hpe_js_gen_active_is_async(HpeJs *js)
+{
+    HpeJsGen *g = js->gen_active;
+    return g && g->is_async;
 }
 
 /**

@@ -992,17 +992,208 @@ static JsValue intl_canonical_locales(HpeJs *js, JsValue thisv, JsValue *a, int 
     return intl_supported_locales(js, thisv, a, argc, ud);
 }
 
+/* ---------------- PluralRules (en-US subset) ---------------- */
+
+/**
+ * @brief `Intl.PluralRules`：创建实例并保存 locale 与 type / Construct a PluralRules instance
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 忽略 / Ignored
+ * @param[in]     a 实参：locales、options / Arguments: locales and options
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 原型对象 / The prototype object
+ *
+ * @return 新实例 / The new instance
+ */
+static JsValue native_plural_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    JsObj *o = i_instance(js, ud, "Intl.PluralRules");
+    JsValue opts = i_arg(a, argc, 1);
+    HPE_UNUSED(thisv);
+    js_obj_set(js, o, "_locale", i_locale_value(js, i_arg(a, argc, 0)));
+    js_obj_set(js, o, "_type", js_string(js, i_opt_str(js, opts, "type", "cardinal")));
+    return js_objval(o);
+}
+
+/**
+ * @brief `PluralRules.prototype.select`：返回 en-US 复数类别 / Return the en-US plural category
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 实例 / The instance
+ * @param[in]     a 实参，a[0] 为数值 / Arguments; a[0] is the number
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return `"one"` 或 `"other"` / `"one"` or `"other"`
+ */
+static JsValue pr_select(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    double n = js_to_number(js, i_arg(a, argc, 0));
+    JsValue type = thisv.t == JS_OBJ && thisv.obj ? js_obj_get(js, thisv.obj, "_type") : js_undef();
+    int ordinal = type.t == JS_STR && type.str && !strcmp(type.str, "ordinal");
+    HPE_UNUSED(ud);
+    if (ordinal)
+        return js_string(js, ((int)n % 10 == 1 && (int)n % 100 != 11) ? "one" : "other");
+    return js_string(js, hpe_intl_plural_one(n) ? "one" : "other");
+}
+
+/**
+ * @brief `PluralRules.prototype.resolvedOptions` / Resolved options of PluralRules
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 实例 / The instance
+ * @param[in]     a 未使用 / Unused
+ * @param[in]     argc 未使用 / Unused
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 含 locale 与 type 的对象 / An object with locale and type
+ */
+static JsValue pr_resolved(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    JsObj *o = js_object_new(js);
+    HPE_UNUSED(a);
+    HPE_UNUSED(argc);
+    HPE_UNUSED(ud);
+    js_obj_set(js, o, "locale", thisv.t == JS_OBJ && thisv.obj
+                                    ? js_obj_get(js, thisv.obj, "_locale") : js_string(js, "en-US"));
+    js_obj_set(js, o, "type", thisv.t == JS_OBJ && thisv.obj
+                                  ? js_obj_get(js, thisv.obj, "_type") : js_string(js, "cardinal"));
+    return js_objval(o);
+}
+
+/* ---------------- RelativeTimeFormat (en-US subset) ---------------- */
+
+/**
+ * @brief 取相对时间单位在指定 style 下的词 / Look up the relative-time unit word for a style
+ *
+ * @param[in] unit 单位名 / Unit name
+ * @param[in] style long/short/narrow / The style
+ *
+ * @return 单位词（可为空）/ The unit word, possibly NULL
+ */
+static const char *rt_unit_word(const char *unit, const char *style)
+{
+    static const char *const longs[] = {"year", "quarter", "month", "week", "day",
+                                        "hour", "minute", "second", NULL};
+    static const char *const shorts[] = {"yr", "qtr", "mo", "wk", "d", "hr", "min", "s", NULL};
+    static const char *const narrows[] = {"y", "q", "M", "w", "d", "h", "m", "s", NULL};
+    int i;
+    for (i = 0; longs[i]; i++)
+        if (!strcmp(unit, longs[i]))
+            return !strcmp(style, "short") ? shorts[i]
+                 : !strcmp(style, "narrow") ? narrows[i] : longs[i];
+    return NULL;
+}
+
+/**
+ * @brief `RelativeTimeFormat.prototype.format`：格式化相对时间 / Format a relative time
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 实例 / The instance
+ * @param[in]     a 实参：数值与单位 / Arguments: value and unit
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 形如 `"3 days ago"` 的字符串 / A string such as `"3 days ago"`
+ */
+static JsValue rtf_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    double n = js_to_number(js, i_arg(a, argc, 0));
+    const char *unit = i_opt_str(js, i_arg(a, argc, 1), "", "day");
+    JsValue nv = thisv.t == JS_OBJ && thisv.obj ? js_obj_get(js, thisv.obj, "_numeric") : js_undef();
+    JsValue sv = thisv.t == JS_OBJ && thisv.obj ? js_obj_get(js, thisv.obj, "_style") : js_undef();
+    const char *numeric = (nv.t == JS_STR && nv.str) ? nv.str : "always";
+    const char *style = (sv.t == JS_STR && sv.str) ? sv.str : "long";
+    const char *word = rt_unit_word(unit, style);
+    char buf[96];
+    int len = 0;
+    HPE_UNUSED(ud);
+    if (!word)
+        return js_string(js, "");
+    if (!strcmp(numeric, "auto") && fabs(n) == 1.0) {
+        const char *special = !strcmp(unit, "day") ? (n < 0 ? "yesterday" : "tomorrow")
+                            : !strcmp(unit, "year") ? (n < 0 ? "last year" : "next year")
+                            : NULL;
+        if (special)
+            return js_string(js, special);
+    }
+    if (!strcmp(style, "long") && hpe_intl_plural_one(n))
+        len = i_append(buf, sizeof(buf), len, "1 %s", word);
+    else
+        len = i_append(buf, sizeof(buf), len, "%d %ss", (int)fabs(n), word);
+    if (n < 0) {
+        i_append(buf, sizeof(buf), len, " ago");
+        return js_string(js, buf);  /* "3 days ago" */
+    }
+    {
+        char out[100];
+        snprintf(out, sizeof(out), "in %s", buf);
+        return js_string(js, out);  /* "in 3 days" */
+    }
+}
+
+/**
+ * @brief `RelativeTimeFormat.prototype.resolvedOptions` / Resolved options
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 实例 / The instance
+ * @param[in]     a 未使用 / Unused
+ * @param[in]     argc 未使用 / Unused
+ * @param[in]     ud 未使用 / Unused
+ *
+ * @return 含 locale/numeric/style 的对象 / An object with locale, numeric and style
+ */
+static JsValue rtf_resolved(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    JsObj *o = js_object_new(js);
+    HPE_UNUSED(a);
+    HPE_UNUSED(argc);
+    HPE_UNUSED(ud);
+    js_obj_set(js, o, "locale", thisv.t == JS_OBJ && thisv.obj
+                                    ? js_obj_get(js, thisv.obj, "_locale") : js_string(js, "en-US"));
+    js_obj_set(js, o, "numeric", thisv.t == JS_OBJ && thisv.obj
+                                     ? js_obj_get(js, thisv.obj, "_numeric") : js_string(js, "always"));
+    js_obj_set(js, o, "style", thisv.t == JS_OBJ && thisv.obj
+                                   ? js_obj_get(js, thisv.obj, "_style") : js_string(js, "long"));
+    return js_objval(o);
+}
+
+/**
+ * @brief `Intl.RelativeTimeFormat` 构造器 / Constructor
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 忽略 / Ignored
+ * @param[in]     a 实参：locales、options / Arguments: locales and options
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     ud 原型对象 / The prototype
+ *
+ * @return 新实例 / The new instance
+ */
+static JsValue native_rtf_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
+{
+    JsObj *o = i_instance(js, ud, "Intl.RelativeTimeFormat");
+    JsValue opts = i_arg(a, argc, 1);
+    HPE_UNUSED(thisv);
+    js_obj_set(js, o, "_locale", i_locale_value(js, i_arg(a, argc, 0)));
+    js_obj_set(js, o, "_numeric", js_string(js, i_opt_str(js, opts, "numeric", "always")));
+    js_obj_set(js, o, "_style", js_string(js, i_opt_str(js, opts, "style", "long")));
+    return js_objval(o);
+}
+
 /* ---------------- install ---------------- */
 
 /**
- * @brief 创建三个格式化原型对象 / Create the three formatter prototype objects
+ * @brief 创建五个格式化原型对象 / Create the five formatter prototype objects
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
  * @param[out]    nfp 接收 `NumberFormat.prototype` / Receives `NumberFormat.prototype`
  * @param[out]    dtp 接收 `DateTimeFormat.prototype` / Receives `DateTimeFormat.prototype`
  * @param[out]    cop 接收 `Collator.prototype` / Receives `Collator.prototype`
+ * @param[out]    prp 接收 `PluralRules.prototype` / Receives `PluralRules.prototype`
+ * @param[out]    rtp 接收 `RelativeTimeFormat.prototype` / Receives `RelativeTimeFormat.prototype`
  */
-static void intl_make_protos(HpeJs *js, JsObj **nfp, JsObj **dtp, JsObj **cop)
+static void intl_make_protos(HpeJs *js, JsObj **nfp, JsObj **dtp, JsObj **cop,
+                             JsObj **prp, JsObj **rtp)
 {
     *nfp = js_object_new(js);
     (*nfp)->class_name = "Intl.NumberFormat";
@@ -1010,6 +1201,10 @@ static void intl_make_protos(HpeJs *js, JsObj **nfp, JsObj **dtp, JsObj **cop)
     (*dtp)->class_name = "Intl.DateTimeFormat";
     *cop = js_object_new(js);
     (*cop)->class_name = "Intl.Collator";
+    *prp = js_object_new(js);
+    (*prp)->class_name = "Intl.PluralRules";
+    *rtp = js_object_new(js);
+    (*rtp)->class_name = "Intl.RelativeTimeFormat";
 }
 
 /**
@@ -1023,9 +1218,9 @@ static void intl_make_protos(HpeJs *js, JsObj **nfp, JsObj **dtp, JsObj **cop)
 void hpe_js_intl_install(HpeJs *js)
 {
     JsObj *intl = js_object_new(js);
-    JsObj *nfp, *dtp, *cop;
+    JsObj *nfp, *dtp, *cop, *prp, *rtp;
     intl->class_name = "Intl";
-    intl_make_protos(js, &nfp, &dtp, &cop);
+    intl_make_protos(js, &nfp, &dtp, &cop, &prp, &rtp);
 
     i_def(js, nfp, "format", nf_format, NULL);
     i_def(js, nfp, "resolvedOptions", nf_resolved, NULL);
@@ -1033,14 +1228,23 @@ void hpe_js_intl_install(HpeJs *js)
     i_def(js, dtp, "resolvedOptions", dt_resolved, NULL);
     i_def(js, cop, "compare", co_compare, NULL);
     i_def(js, cop, "resolvedOptions", co_resolved, NULL);
+    i_def(js, prp, "select", pr_select, NULL);
+    i_def(js, prp, "resolvedOptions", pr_resolved, NULL);
+    i_def(js, rtp, "format", rtf_format, NULL);
+    i_def(js, rtp, "resolvedOptions", rtf_resolved, NULL);
 
     i_ctor(js, intl, "NumberFormat", native_numberformat_ctor, nfp);
     i_ctor(js, intl, "DateTimeFormat", native_datetime_ctor, dtp);
     i_ctor(js, intl, "Collator", native_collator_ctor, cop);
+    i_ctor(js, intl, "PluralRules", native_plural_ctor, prp);
+    i_ctor(js, intl, "RelativeTimeFormat", native_rtf_ctor, rtp);
     i_def(js, js_obj_get(js, intl, "NumberFormat").obj, "supportedLocalesOf", intl_supported_locales, NULL);
     i_def(js, js_obj_get(js, intl, "DateTimeFormat").obj, "supportedLocalesOf", intl_supported_locales,
           NULL);
     i_def(js, js_obj_get(js, intl, "Collator").obj, "supportedLocalesOf", intl_supported_locales, NULL);
+    i_def(js, js_obj_get(js, intl, "PluralRules").obj, "supportedLocalesOf", intl_supported_locales, NULL);
+    i_def(js, js_obj_get(js, intl, "RelativeTimeFormat").obj, "supportedLocalesOf", intl_supported_locales,
+          NULL);
 
     i_def(js, intl, "getCanonicalLocales", intl_canonical_locales, NULL);
     js_obj_set(js, js->global_obj, "Intl", js_objval(intl));

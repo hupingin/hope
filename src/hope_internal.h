@@ -210,6 +210,22 @@ struct HpeEngine {
     char ime_comp[HPE_ADDR_MAX];
     int ime_comp_len;
 
+    /* body IME composition (v0.29): while `body_composing` is set, the control
+     * value temporarily holds the preedit text at [body_ime_start, +body_ime_len)
+     * so composition updates can replace it in place */
+    int body_composing;
+    int body_ime_start;
+    int body_ime_len;
+
+    /* pointer identity + HTML drag state (v0.29) */
+    int pointer_id;
+    int pointer_buttons;
+    HpeDomNode *drag_node;
+    int drag_start_x;
+    int drag_start_y;
+    int drag_active;
+    int drag_allowed;
+
     /* page text selection (anchor = where the drag started, focus = where it
      * currently extends to); `sel_drag` is set between press and release.
      * `sel_map` is the per-box highlight table rebuilt before every repaint

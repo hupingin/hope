@@ -329,4 +329,63 @@ char *hpe_latin1_to_utf8(const char *src, size_t len, size_t *out_len);
  */
 int hpe_color_parse(const char *s, HpeColor *out);
 
+/**
+ * @brief 判断事件名是否属于带指针字段的一族 / Test whether an event name carries pointer fields
+ *
+ * @param[in] type 事件名，可为 NULL / Event name, may be NULL
+ *
+ * @return `pointer*` 与鼠标/右键事件返回 1 / 1 for `pointer*` and mouse/contextmenu names
+ *
+ * @note 纯字符串判定，无 JS 上下文依赖 / Pure string test with no JS context needed
+ */
+int hpe_event_is_pointer_like(const char *type);
+
+/**
+ * @brief 判断位移是否越过拖放启动阈值 / Test whether a displacement crosses the drag threshold
+ *
+ * @param[in] dx 水平位移 / Horizontal displacement
+ * @param[in] dy 垂直位移 / Vertical displacement
+ *
+ * @return 距离平方达到 36 像素返回 1 / 1 when the squared distance reaches 36 pixels
+ *
+ * @note 用 64 位计算避免极值溢出 / Computes in 64 bits so extreme values cannot overflow
+ */
+int hpe_drag_threshold_reached(int dx, int dy);
+
+/**
+ * @brief 判断数字字面量源码是否为 legacy 八进制 / Test whether numeric literal text is a legacy octal
+ *
+ * @param[in] s   字面量源码（可含前导 0 与后续八进制数字）/ Literal source (leading 0 plus octal digits)
+ * @param[in] len 源码长度 / Source length
+ *
+ * @return 形如 `0`、`00`、`0755` 返回 1；`0x`/`0b`/`0o` 前缀或含 8/9/小数点返回 0 /
+ *         1 for `0`, `00`, `0755`; 0 for `0x`/`0b`/`0o` prefixes or digits 8/9 or a dot
+ *
+ * @note 纯字符串判定，无 JS 上下文依赖；`0` 单体不算 legacy octal / Pure test; a lone `0` is not legacy octal
+ */
+int hpe_is_legacy_octal(const char *s, size_t len);
+
+/**
+ * @brief 判断标识符是否为严格模式专属保留字 / Test whether a name is a strict-mode-only reserved word
+ *
+ * @param[in] name 标识符 / Identifier
+ *
+ * @return `implements`/`interface`/`let`/`package`/`private`/`protected`/`public`/`static`/`yield` 返回 1 /
+ *         1 for the strict-mode reserved words
+ *
+ * @note 纯字符串判定，无 JS 上下文依赖 / Pure test with no JS context needed
+ */
+int hpe_is_strict_reserved(const char *name);
+
+/**
+ * @brief 返回 en-US 复数类别 / Return the en-US plural category of a number
+ *
+ * @param[in] n 数值 / The number
+ *
+ * @return 1 为 one（-1 与 1），0 为 other / 1 for one (-1 and 1), 0 for other
+ *
+ * @note 纯数值判定，无 JS 上下文依赖 / Pure numeric test with no JS context needed
+ */
+int hpe_intl_plural_one(double n);
+
 #endif /* HPE_UTIL_H */

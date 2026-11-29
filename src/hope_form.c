@@ -778,6 +778,34 @@ int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
     return changed;
 }
 
+int hpe_form_replace_text(HpeEngine *engine, int start, int len, const char *ins,
+                          int fire_input)
+{
+    HpeDomNode *node;
+    char buf[1024];
+    int blen, ilen;
+    if (!engine || !ins)
+        return 0;
+    node = engine->form_focus;
+    if (!node || !kind_is_editable(hpe_form_kind(node)))
+        return 0;
+    hpe_form_value_get(node, buf, (int)sizeof(buf));
+    blen = (int)strlen(buf);
+    ilen = (int)strlen(ins);
+    if (start < 0 || len < 0 || start > blen || len > blen - start)
+        return 0;
+    if (blen - len + ilen >= (int)sizeof(buf))
+        return 0;
+    memmove(buf + start + ilen, buf + start + len,
+            (size_t)(blen - start - len) + 1);
+    memcpy(buf + start, ins, (size_t)ilen);
+    engine->form_caret = start + ilen;
+    hpe_form_value_set(node, buf);
+    if (fire_input)
+        fire_event(engine, node, "input", NULL);
+    return 1;
+}
+
 /**
  * @brief JS `focus()`/`blur()` 后同步表单编辑状态 / Sync the form editing state after a JS `focus()`/`blur()`
  */

@@ -127,7 +127,7 @@ static HWND hope_create_hwnd(HINSTANCE inst, const char *title, int width, int h
     rc.right = width;
     rc.bottom = height;
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-    return CreateWindowExW(0, L"HopeWindowClass", wtitle, WS_OVERLAPPEDWINDOW,
+    return CreateWindowExW(WS_EX_ACCEPTFILES, L"HopeWindowClass", wtitle, WS_OVERLAPPEDWINDOW,
                            CW_USEDEFAULT, CW_USEDEFAULT,
                            rc.right - rc.left, rc.bottom - rc.top,
                            NULL, NULL, inst, win);
@@ -175,6 +175,8 @@ HpeWindow *hpe_window_create(const char *title, int width, int height,
         hpe_free(win);
         return NULL;
     }
+    if (win->cb.on_drop_files)
+        DragAcceptFiles(win->hwnd, TRUE);
 
     ShowWindow(win->hwnd, SW_SHOW);
     UpdateWindow(win->hwnd);
@@ -376,6 +378,55 @@ static LRESULT hope_on_mouse(HpeWindow *win, HWND hwnd, LPARAM lparam, int butto
 }
 
 /**
+ * @brief 把 WM_DROPFILES 的文件列表转成 UTF-8 路径再交给回调 / Turn WM_DROPFILES into UTF-8 paths for the callback
+ */
+static LRESULT hope_on_drop_files(HpeWindow *win, HDROP drop)
+{
+    POINT pt;
+    UINT n, i, len;
+    int count = 0, bytes;
+    const char **paths;
+    char **owned;
+    wchar_t wpath[MAX_PATH];
+    char utf8[MAX_PATH * 4];
+
+    if (win->cb.on_drop_files) {
+        n = DragQueryFileW(drop, 0xFFFFFFFF, NULL, 0);
+        if (n > 0) {
+            paths = (const char **)hpe_calloc(n, sizeof(*paths));
+            owned = (char **)hpe_calloc(n, sizeof(*owned));
+            if (paths && owned) {
+                for (i = 0; i < n; i++) {
+                    len = DragQueryFileW(drop, i, wpath, MAX_PATH);
+                    if (!len)
+                        continue;
+                    bytes = WideCharToMultiByte(CP_UTF8, 0, wpath, (int)len, utf8,
+                                                (int)sizeof(utf8), NULL, NULL);
+                    if (bytes <= 0 || bytes >= (int)sizeof(utf8))
+                        continue;
+                    utf8[bytes] = '\0';
+                    owned[count] = hpe_strdup(utf8);
+                    if (!owned[count])
+                        break;
+                    paths[count] = owned[count];
+                    count++;
+                }
+                if (count) {
+                    DragQueryPoint(drop, &pt);
+                    win->cb.on_drop_files(win->user, (int)pt.x, (int)pt.y, paths, count);
+                }
+                for (i = 0; i < (UINT)count; i++)
+                    hpe_free(owned[i]);
+                hpe_free(owned);
+                hpe_free(paths);
+            }
+        }
+    }
+    DragFinish(drop);
+    return 0;
+}
+
+/**
  * @brief 把已输入的字符派发给 `on_char` / Dispatch a typed character to `on_char`
  *
  * @param[in,out] win 窗口对象 / Window object
@@ -557,6 +608,10 @@ static LRESULT hope_wnd_input(HpeWindow *win, HWND hwnd, UINT msg, WPARAM wparam
         return hope_on_mouse(win, hwnd, lparam, 0, 1);
     case WM_LBUTTONUP:
         return hope_on_mouse(win, hwnd, lparam, 0, 0);
+    case WM_RBUTTONDOWN:
+        return hope_on_mouse(win, hwnd, lparam, 2, 1);
+    case WM_RBUTTONUP:
+        return hope_on_mouse(win, hwnd, lparam, 2, 0);
     case WM_MOUSEMOVE:
         /* button = -1 signals a pointer move (no button state change) */
         return hope_on_mouse(win, hwnd, lparam, -1, 0);
@@ -604,6 +659,13 @@ static LRESULT hope_wnd_dispatch(HpeWindow *win, HWND hwnd, UINT msg, WPARAM wpa
             win->cb.on_scroll(win->user, -(float)GET_WHEEL_DELTA_WPARAM(wparam) /
                                            (float)WHEEL_DELTA * 3.0f);
         return 0;
+    case WM_MOUSEHWHEEL:
+        if (win->cb.on_scroll_h)
+            win->cb.on_scroll_h(win->user, (float)GET_WHEEL_DELTA_WPARAM(wparam) /
+                                            (float)WHEEL_DELTA * 3.0f);
+        return 0;
+    case WM_DROPFILES:
+        return hope_on_drop_files(win, (HDROP)wparam);
     case WM_TIMER:
         if (wparam == 1 && win->cb.on_tick)
             win->cb.on_tick(win->user);

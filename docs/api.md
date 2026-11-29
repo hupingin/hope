@@ -1,22 +1,22 @@
 # Hope UI 引擎 API 参考文档
 
-本文档由 `tools/gen_api_docs.py` 从 `src/` 下的头文件自动抽取生成，共覆盖 31 个头文件、444 个函数、123 个类型定义。内容以各声明上方的 Doxygen 注释（`@brief`/`@details`/`@param`/`@return`/`@retval`/`@note`/`@see`）为准，仅保留中文部分。重复运行脚本会整体覆盖本文件。
+本文档由 `tools/gen_api_docs.py` 从 `src/` 下的头文件自动抽取生成，共覆盖 31 个头文件、460 个函数、123 个类型定义。内容以各声明上方的 Doxygen 注释（`@brief`/`@details`/`@param`/`@return`/`@retval`/`@note`/`@see`）为准，仅保留中文部分。重复运行脚本会整体覆盖本文件。
 
 > 标注「内部」的章节属于引擎内部实现接口（`*_internal.h`），不作为对外 API 使用。
 
 ## 目录
 
-- [src/base（基础类型与工具）](#srcbase基础类型与工具) —— 31 个函数 / 5 个类型
+- [src/base（基础类型与工具）](#srcbase基础类型与工具) —— 36 个函数 / 5 个类型
 - [src/canvas（）](#srccanvas) —— 0 个函数 / 0 个类型
 - [src/css（CSS 解析与样式）](#srccsscss-解析与样式) —— 27 个函数 / 51 个类型
 - [src/dom（DOM 树）](#srcdomdom-树) —— 21 个函数 / 4 个类型
 - [src/html（HTML 解析）](#srchtmlhtml-解析) —— 3 个函数 / 1 个类型
-- [src/js（JavaScript 引擎）](#srcjsjavascript-引擎) —— 170 个函数 / 30 个类型
+- [src/js（JavaScript 引擎）](#srcjsjavascript-引擎) —— 175 个函数 / 30 个类型
 - [src/layout（布局）](#srclayout布局) —— 5 个函数 / 7 个类型
 - [src/paint（绘制）](#srcpaint绘制) —— 12 个函数 / 2 个类型
 - [src/platform（平台层）](#srcplatform平台层) —— 34 个函数 / 7 个类型
 - [src/render（渲染与资源）](#srcrender渲染与资源) —— 50 个函数 / 7 个类型
-- [src（引擎入口）](#src引擎入口) —— 91 个函数 / 9 个类型
+- [src（引擎入口）](#src引擎入口) —— 97 个函数 / 9 个类型
 
 ## src/base（基础类型与工具）
 
@@ -167,7 +167,7 @@ typedef enum HpeFontFamily {
 
 ### hpe_util.h
 
-27 个函数，2 个类型。
+32 个函数，2 个类型。
 
 **函数**
 
@@ -654,6 +654,98 @@ int hpe_color_parse(const char *s, HpeColor *out);
 **返回**：解析成功返回 1
 
 **注意**：依次尝试具名色、`#` 十六进制短/长写法、`rgb()`/`rgba()`、`hsl()`/`hsla()`
+
+#### `hpe_event_is_pointer_like`
+
+```c
+int hpe_event_is_pointer_like(const char *type);
+```
+
+判断事件名是否属于带指针字段的一族
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `type` | in | 事件名，可为 NULL |
+
+**返回**：`pointer*` 与鼠标/右键事件返回 1
+
+**注意**：纯字符串判定，无 JS 上下文依赖
+
+#### `hpe_drag_threshold_reached`
+
+```c
+int hpe_drag_threshold_reached(int dx, int dy);
+```
+
+判断位移是否越过拖放启动阈值
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `dx` | in | 水平位移 |
+| `dy` | in | 垂直位移 |
+
+**返回**：距离平方达到 36 像素返回 1
+
+**注意**：用 64 位计算避免极值溢出
+
+#### `hpe_is_legacy_octal`
+
+```c
+int hpe_is_legacy_octal(const char *s, size_t len);
+```
+
+判断数字字面量源码是否为 legacy 八进制
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `s` | in | 字面量源码（可含前导 0 与后续八进制数字） |
+| `len` | in | 源码长度 |
+
+**返回**：形如 `0`、`00`、`0755` 返回 1；`0x`/`0b`/`0o` 前缀或含 8/9/小数点返回 0
+
+**注意**：纯字符串判定，无 JS 上下文依赖；`0` 单体不算 legacy octal
+
+#### `hpe_is_strict_reserved`
+
+```c
+int hpe_is_strict_reserved(const char *name);
+```
+
+判断标识符是否为严格模式专属保留字
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `name` | in | 标识符 |
+
+**返回**：`implements`/`interface`/`let`/`package`/`private`/`protected`/`public`/`static`/`yield` 返回 1
+
+**注意**：纯字符串判定，无 JS 上下文依赖
+
+#### `hpe_intl_plural_one`
+
+```c
+int hpe_intl_plural_one(double n);
+```
+
+返回 en-US 复数类别
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `n` | in | 数值 |
+
+**返回**：1 为 one（-1 与 1），0 为 other
+
+**注意**：纯数值判定，无 JS 上下文依赖
 
 **类型**
 
@@ -2778,7 +2870,7 @@ typedef struct HpeJsModuleLoader {
 
 ### hpe_js_dom.h
 
-9 个函数，1 个类型。
+13 个函数，1 个类型。
 
 **函数**
 
@@ -2967,6 +3059,74 @@ HpeDomNode *hpe_js_dom_active_element(HpeJs *js);
 
 **返回**：焦点元素，无焦点时返回 `NULL`
 
+#### `hpe_js_dom_drag_data`
+
+```c
+JsObj *hpe_js_dom_drag_data(HpeJs *js);
+```
+
+取本次拖放操作共享的 `DataTransfer` 对象
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+
+**返回**：挂在全局对象上的 DataTransfer 宿主对象
+
+**注意**：对象首次访问时创建并挂到全局隐藏属性上，因此 GC 能追到它；`setData` 写入的 字符串保存在对象自身的 `_data_<format>` 属性里，可跨 dragstart/drop 存活 Created on first access and anchored to a hidden global property so the GC can reach it; `setData` strings live in the object's own `_data_<format>` properties and survive across dragstart through drop
+
+#### `hpe_js_dom_drag_data_clear`
+
+```c
+void hpe_js_dom_drag_data_clear(HpeJs *js);
+```
+
+清空当前 `DataTransfer` 的文件与格式数据
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+
+#### `hpe_js_dom_drag_data_add_file`
+
+```c
+void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path);
+```
+
+向当前 `DataTransfer.files` 追加一个路径
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+| `path` | in | 本地文件（UTF-8） |
+
+**注意**：同时写入 `text/uri-list` 格式，使 `getData('text/uri-list')` 可用
+
+#### `hpe_js_dom_capture_target`
+
+```c
+HpeDomNode *hpe_js_dom_capture_target(HpeJs *js, int pointer_id);
+```
+
+查询指定指针当前被哪个元素捕获
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in,out | JS 运行时上下文 |
+| `pointer_id` | in | 指针标识 |
+
+**返回**：捕获元素；未捕获返回 `NULL`
+
+**注意**：引擎派发 pointermove/up 时先查此表，把事件重定向到捕获元素
+
 **类型**
 
 #### `HpeJsEventInit`
@@ -2975,9 +3135,14 @@ HpeDomNode *hpe_js_dom_active_element(HpeJs *js);
 typedef struct HpeJsEventInit {
     int client_x;        /* pointer events */
     int client_y;
-    int delta_x;         /* wheel */
+    int delta_x;         /* wheel: all three axes, in `delta_mode` units */
     int delta_y;
+    int delta_z;
     int delta_mode;      /* 0 = pixels, 1 = lines, 2 = pages */
+    int button;          /* pointer/mouse: 0 left, 1 middle, 2 right */
+    int buttons;         /* pointer: bitmask 1 left, 2 right, 4 middle */
+    int pointer_id;      /* pointer: stable identity (1 = mouse) */
+    int is_primary;      /* pointer: 1 for the primary pointer */
     int key_code;        /* keyboard: the legacy numeric code */
     int ctrl;            /* modifier flags, keyboard and pointer alike */
     int shift;
@@ -2987,8 +3152,11 @@ typedef struct HpeJsEventInit {
     int no_bubble;       /* 1 to keep the event on its target only (a `bubbles: false` Event) */
     const char *key;     /* keyboard: the printable key name (`a`, `Enter`) */
     const char *code;    /* keyboard: the physical key code (`KeyA`) */
+    const char *pointer_type; /* pointer: `"mouse"`, `"pen"` or `"touch"` */
+    const char *data;    /* composition events: the current composition string */
     const char *new_state; /* toggle/beforetoggle: `"open"` or `"closed"` */
     HpeDomNode *related; /* mouseover/mouseout: where the pointer came from or went to */
+    JsObj *data_transfer; /* drag events: the shared DataTransfer object */
 } HpeJsEventInit;
 ```
 
@@ -2996,7 +3164,7 @@ typedef struct HpeJsEventInit {
 
 ### hpe_js_internal.h（内部）
 
-140 个函数，19 个类型。
+141 个函数，19 个类型。
 
 **函数**
 
@@ -5116,7 +5284,7 @@ void hpe_js_symbol_install(HpeJs *js);
 #### `hpe_js_gen_create`
 
 ```c
-JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, JsValue *args, int argc);
+JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, JsValue *args, int argc, int is_async);
 ```
 
 创建一个惰性生成器
@@ -5131,6 +5299,7 @@ JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, 
 | `this_v` | in | 调用时的 this 值 |
 | `args` | in,out | 实参数组 |
 | `argc` | in | 实参个数 |
+| `is_async` | — | — |
 
 **返回**：生成器对象值；创建协程失败时返回一个已结束的生成器
 
@@ -5200,6 +5369,22 @@ HpeJsGen *hpe_js_gen_active(HpeJs *js);
 | `js` | in,out | JS 运行时上下文 |
 
 **返回**：生成器状态；不在生成器体内时为 `NULL`
+
+#### `hpe_js_gen_active_is_async`
+
+```c
+int hpe_js_gen_active_is_async(HpeJs *js);
+```
+
+当前生成器是否为异步生成器
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `js` | in | JS 运行时上下文 |
+
+**返回**：是异步生成器返回 1
 
 #### `hpe_js_gen_set_yielded`
 
@@ -7027,6 +7212,11 @@ typedef struct HpeWindowCallbacks {
     void (*on_paint)(void *user);
     void (*on_resize)(void *user, int width, int height);
     void (*on_scroll)(void *user, float delta_lines);
+    /* horizontal wheel, in the same line units as on_scroll; may be NULL */
+    void (*on_scroll_h)(void *user, float delta_lines);
+    /* files dropped onto the client area; `paths` are UTF-8 and valid for the
+     * duration of the call. May be NULL. */
+    void (*on_drop_files)(void *user, int x, int y, const char **paths, int count);
     /* virtual-key press; `mods` is a mask of HPE_MOD_* captured at the moment
      * of the key event (needed for shortcuts such as Ctrl+V) */
     void (*on_key)(void *user, int vk_code, int mods);
@@ -8214,7 +8404,7 @@ typedef struct HpeRasterStop {
 
 ### hope.h
 
-44 个函数，2 个类型。
+49 个函数，2 个类型。
 
 **函数**
 
@@ -8405,6 +8595,121 @@ int hpe_engine_wheel_event(HpeEngine *engine, int x, int y, int delta_x, float l
 **注意**：打到指针下的元素上并向上冒泡；事件对象带 `deltaX`/`deltaY`/`deltaMode` Targets the element under the pointer and bubbles; the event object carries `deltaX`/`deltaY`/`deltaMode`
 
 **参见**：`hpe_engine_wheel_scroll`
+
+#### `hpe_engine_wheel_event_ex`
+
+```c
+int hpe_engine_wheel_event_ex(HpeEngine *engine, int x, int y, int delta_x, int delta_y, int delta_z, int delta_mode, int mods);
+```
+
+按原始增量派发 WheelEvent
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `engine` | in,out | 引擎实例，无 JS 上下文时返回 0 |
+| `x` | in | X 坐标（窗口坐标） |
+| `y` | in | Y 坐标（窗口坐标） |
+| `delta_x` | in | 水平增量 |
+| `delta_y` | in | 垂直增量 |
+| `delta_z` | in | 第三轴增量 |
+| `delta_mode` | in | 单位（0 像素、1 行、2 页） |
+| `mods` | in | `HPE_MOD_*` 修饰键掩码 |
+
+**返回**：有监听器触发返回 1，否则 0
+
+**注意**：事件对象带 `deltaX`/`deltaY`/`deltaZ`/`deltaMode` 四个字段
+
+#### `hpe_engine_pointer_event`
+
+```c
+int hpe_engine_pointer_event(HpeEngine *engine, int x, int y, int kind, int button, int buttons, int pointer_id, const char *pointer_type, int mods);
+```
+
+派发 Pointer Events 子集
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `engine` | in,out | 引擎实例 |
+| `x` | in | X 坐标（窗口坐标） |
+| `y` | in | Y 坐标（窗口坐标） |
+| `kind` | in | 0 = pointerdown、1 = pointerup、2 = pointermove、3 = pointerenter、4 = pointerleave、5 = pointercancel |
+| `button` | in | 变化的按键（0 左、1 中、2 右） |
+| `buttons` | in | 当前按下的按键位掩码 |
+| `pointer_id` | in | 指针标识 |
+| `pointer_type` | in | 指针种类（`"mouse"` 等） |
+| `mods` | in | `HPE_MOD_*` 修饰键掩码 |
+
+**返回**：有监听器触发返回 1，否则 0
+
+**注意**：若脚本调用了 `setPointerCapture`，事件会改派到捕获元素；enter/leave 不冒泡
+
+#### `hpe_engine_contextmenu`
+
+```c
+int hpe_engine_contextmenu(HpeEngine *engine, int x, int y, int button, int mods, int *prevented);
+```
+
+在指针处派发可取消的 `contextmenu`
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `engine` | in,out | 引擎实例 |
+| `x` | in | X 坐标（窗口坐标） |
+| `y` | in | Y 坐标（窗口坐标） |
+| `button` | in | 触发按键（通常为 2） |
+| `mods` | in | `HPE_MOD_*` 修饰键掩码 |
+| `prevented` | out | 处理器调用 `preventDefault` 时置 1，可为 `NULL` |
+
+**返回**：有监听器触发返回 1，否则 0
+
+#### `hpe_engine_drag_event`
+
+```c
+int hpe_engine_drag_event(HpeEngine *engine, int x, int y, int kind);
+```
+
+派发拖放事件
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `engine` | in,out | 引擎实例 |
+| `x` | in | X 坐标（窗口坐标） |
+| `y` | in | Y 坐标（窗口坐标） |
+| `kind` | in | 0 = dragstart、1 = dragover、2 = drop、3 = dragend |
+
+**返回**：有监听器触发返回 1，否则 0
+
+**注意**：事件对象带共享的 `dataTransfer`；`dragover` 的 `preventDefault` 记入引擎， 决定随后的 `drop` 是否派发
+
+#### `hpe_engine_drop_files`
+
+```c
+int hpe_engine_drop_files(HpeEngine *engine, int x, int y, const char **paths, int count);
+```
+
+把外部拖入的文件交给页面
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `engine` | in,out | 引擎实例 |
+| `x` | in | X 坐标（窗口坐标） |
+| `y` | in | Y 坐标（窗口坐标） |
+| `paths` | in | UTF-8 文件路径数组 |
+| `count` | in | 路径个数 |
+
+**返回**：有监听器触发返回 1，否则 0
+
+**注意**：先清空并填充共享 `dataTransfer.files`，再依次派发 `dragover`
 
 #### `hpe_engine_key_event`
 
@@ -9116,7 +9421,7 @@ typedef struct HpeDomNode HpeDomNode;
 
 ### hope_form.h
 
-14 个函数，1 个类型。
+15 个函数，1 个类型。
 
 **函数**
 
@@ -9286,6 +9591,28 @@ int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods);
 **返回**：控件状态被改变返回 1（调用方须 flush）
 
 **注意**：仅作用于获得焦点的可编辑控件：打印字符插入、退格/删除、方向/Home/End 移动插入符； 每次编辑派发 `input`
+
+#### `hpe_form_replace_text`
+
+```c
+int hpe_form_replace_text(HpeEngine *engine, int start, int len, const char *ins, int fire_input);
+```
+
+替换焦点控件值中的一段文本（IME 预编辑用）
+
+**参数**：
+
+| 名称 | 方向 | 说明 |
+| --- | --- | --- |
+| `engine` | in,out | 引擎实例 |
+| `start` | in | 起始字节偏移 |
+| `len` | in | 要替换的字节数 |
+| `ins` | in | 替换文本（UTF-8） |
+| `fire_input` | in | 是否派发 `input` 事件 |
+
+**返回**：成功返回 1、无焦点或越界返回 0
+
+**注意**：替换后插入符落在插入文本的末尾；预编辑阶段传 `fire_input = 0`，提交时传 1
 
 #### `hpe_form_blur`
 

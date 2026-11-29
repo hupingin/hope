@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>body IME and drag and drop</title>
+<style>
+body { font: 13px sans-serif; margin: 8px; }
+input { width: 260px; height: 28px; }
+.box { width: 260px; height: 50px; margin-top: 8px; padding: 2px; }
+#drag { background: #dde; }
+#dragTarget { background: #eee; }
+#fileTarget { background: #fee; }
+#out { font: 12px monospace; white-space: pre; margin-top: 8px; }
+.ok { color: #0a7a0a; font-weight: bold; }
+.fail { color: #d93025; font-weight: bold; }
+</style>
+</head>
+<body>
+<input id="t" type="text">
+<div id="drag" class="box" draggable="true">drag me</div>
+<div id="dragTarget" class="box">drop here</div>
+<div id="fileTarget" class="box">file drop here</div>
+<div id="out"></div>
+
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+  return ok;
+}
+function finish() {
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  var el = document.getElementById("out");
+  for (var i = 0; i < lines.length; i++) {
+    var row = document.createElement("div");
+    row.className = "row " + (i === 0 ? (passCount === total ? "ok" : "fail") : "");
+    row.textContent = lines[i];
+    el.appendChild(row);
+  }
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+
+var comp = [], dragSeq = [], overData = "", dropData = "";
+var fileCount = -1, file0 = "", fileUri = "", inputEvents = 0;
+var t = document.getElementById("t");
+t.focus();
+t.addEventListener("input", function () { inputEvents++; });
+t.addEventListener("compositionstart", function (e) { comp.push("start:" + e.data); });
+t.addEventListener("compositionupdate", function (e) { comp.push("update:" + e.data); });
+t.addEventListener("compositionend", function (e) { comp.push("end:" + e.data); });
+
+var src = document.getElementById("drag");
+src.addEventListener("dragstart", function (e) {
+  dragSeq.push("start");
+  if (e.dataTransfer)
+    e.dataTransfer.setData("text/plain", "hello-drag");
+});
+src.addEventListener("dragend", function () { dragSeq.push("end"); });
+
+var dst = document.getElementById("dragTarget");
+dst.addEventListener("dragover", function (e) {
+  dragSeq.push("over");
+  if (e.dataTransfer)
+    overData = e.dataTransfer.getData("text/plain");
+  e.preventDefault();
+});
+dst.addEventListener("drop", function (e) {
+  dragSeq.push("drop");
+  if (e.dataTransfer)
+    dropData = e.dataTransfer.getData("text/plain");
+});
+
+var ft = document.getElementById("fileTarget");
+ft.addEventListener("dragover", function (e) { e.preventDefault(); });
+ft.addEventListener("drop", function (e) {
+  if (e.dataTransfer) {
+    fileCount = e.dataTransfer.files.length;
+    file0 = e.dataTransfer.files[0];
+    fileUri = e.dataTransfer.getData("text/uri-list");
+  }
+});
+
+setTimeout(function () {
+  ck("composition events count", comp.length, 4);
+  ck("compositionstart data", comp[0], "start:nihao");
+  ck("first update data", comp[1], "update:nihao");
+  ck("second update data", comp[2], "update:ni-hao");
+  ck("compositionend data", comp[3], "end:ni-hao");
+  ck("committed value", t.value, "ni-hao");
+  ck("input fired on commit", inputEvents > 0, true);
+  ck("drag sequence", dragSeq.join(","), "start,over,drop,end");
+  ck("dataTransfer on dragover", overData, "hello-drag");
+  ck("dataTransfer on drop", dropData, "hello-drag");
+  ck("dropped file count", fileCount, 1);
+  ck("dropped file path", file0, "C:/tmp/test.txt");
+  ck("uri-list format", fileUri, "C:/tmp/test.txt");
+  finish();
+}, 10);
+</script>
+</body>
+</html>

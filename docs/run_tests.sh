@@ -33,7 +33,7 @@ fail=0
 # `--dump` is headless and chrome-less, so identical geometry gives identical bytes.
 # A non-zero exit is a hard failure: the engine must tear down cleanly even on
 # pages that register timers (a bad free() there once corrupted the heap at exit).
-for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen; do
+for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime; do
   html="examples/$f.html"
   [ -f "$html" ] || continue
   bmp="$OUT/$f.bmp"
@@ -73,7 +73,7 @@ done
 # css-layout-matrix: layout property matrix (box model / flow / flex / grid / table)
 # eventloop  : task/microtask order + 4 ms nesting clamp (needs wall time: page:wait)
 # js-gc      : conservative GC (__gc/__gcStats, garbage cycles, survivors, gen/promise)
-for spec in js-modern js-builtins dom-api dom-mutation globals html-parse css-layout-matrix eventloop:1.2 js-gc:0.5; do
+for spec in js-modern js-builtins dom-api dom-mutation globals html-parse css-layout-matrix eventloop:1.2 js-gc:0.5 js-runtime; do
   f="${spec%%:*}"
   wait_s=""
   [ "$f" != "$spec" ] && wait_s="${spec#*:}"
@@ -263,6 +263,32 @@ if printf '%s\n' "$ofout" | grep -q 'PASS 20/20'; then
 else
   echo "  observers    FAIL"
   printf '%s\n' "$ofout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a10. Pointer / wheel / contextmenu (v0.29) ----------------
+peout="$(HOPE_TEST_WAIT=0.2 HOPE_TEST_TEXT=out HOPE_TEST_POINTER=100,100 \
+         HOPE_TEST_CONTEXTMENU=100,100,2 HOPE_TEST_WHEEL_EX=100,100,12,-96,7,1 \
+         "$BIN" examples/pointer-events.html \
+         --width 400 --height 600 --dump "$OUT/pointer-events.bmp" 2>&1)"
+if printf '%s\n' "$peout" | grep -q 'PASS 33/33'; then
+  echo "  pointer-evts PASS 33/33"
+else
+  echo "  pointer-evts FAIL"
+  printf '%s\n' "$peout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a11. Body IME + drag-and-drop (v0.29) ----------------
+idout="$(HOPE_TEST_WAIT=0.2 HOPE_TEST_TEXT=out HOPE_TEST_BODY_IME=ni-hao \
+         HOPE_TEST_DRAG=100,70,100,130 HOPE_TEST_DROP_FILES=100,190,C:/tmp/test.txt \
+         "$BIN" examples/ime-drag.html \
+         --width 400 --height 600 --dump "$OUT/ime-drag.bmp" 2>&1)"
+if printf '%s\n' "$idout" | grep -q 'PASS 13/13'; then
+  echo "  ime-drag     PASS 13/13"
+else
+  echo "  ime-drag     FAIL"
+  printf '%s\n' "$idout" | grep 'FAIL' | head -5
   fail=1
 fi
 
