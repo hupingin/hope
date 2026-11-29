@@ -151,9 +151,13 @@ cmake --build build
 - 交互：滚轮滚动、F5 重新加载、Esc 退出。
 - 回归自检：`./docs/run_tests.sh`（脚本位于 `docs/`，内部自行 `cd` 到项目根；逐字节像素基线
   `build/baseline/*.bmp` + `js-modern.html`/`js-builtins.html`/`dom-mutation.html`/`html-parse.html` 断言 +
-  headless 模块校验；`--rebase` 刷新基线）。
+  headless 模块校验 + C 随机单测与覆盖率审计；`--rebase` 刷新基线）。
 - 代码规范自查：`python3 docs/func_len_audit.py 50`（C 感知，剥离注释/字符串后计花括号配平）列出
   `src/**/*.c` 中超过 50 行的函数；当前为空（全项目无函数超 50 行）。
+- **随机单测规范**（`tests/hpe_test_random.h`）：测试不手挑 0/200/500 等固定值；每个数值函数用
+  合法范围内的伪随机值测 10 次（前 4 次取 lo/hi/lo+1/hi-1 边界），断言用不变量。默认固定 seed
+  可复现，`HPE_TEST_SEED=<n>` 切换随机序列做 fuzz。`python3 docs/test_coverage_audit.py` 审计
+  74 个可独立调用导出函数均有 dummy 单测（0 缺口）；上下文相关函数由 examples 断言页覆盖。
 - `--dump` 无窗口渲染为 BMP，用于无头验证渲染结果（默认不含地址栏，加 `--chrome` 才包含）。
 - 环境变量 `HOPE_DEBUG=1` 会打印 DOM 树与盒树坐标；`HOPE_TEST_CLICK=id`（按 id 触发点击）/
   `HOPE_TEST_CLICK_AT=x,y[;x,y...]`（按坐标合成点击，可驱动 SVG 节点折叠等交互）/
@@ -231,7 +235,9 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
     `mask_rotate90` 顶对齐掩码）；基线 `examples/vertical.html`。
   - **彩色 emoji**：COLRv0/CPAL 逐层合成精灵（`g_sprites` 缓存含前景色键），ZWJ/VS16/修饰符/
     地区旗序列；回退链 `fb[]` 分段合成段落掩码；基线 `examples/emoji.html`。
-  - **测试与质量**：C 单测框架 `hope_tests`（42 用例/223 断言，CTest 接入）；CSS 布局矩阵
+  - **测试与质量**：C 单测框架 `hope_tests`（88 用例，CTest 接入）——改造为随机值驱动
+    （`tests/hpe_test_random.h`，10 轮+边界，默认 seed 可复现 / `HPE_TEST_SEED` fuzz），
+    74 个独立函数 dummy 单测全覆盖（`docs/test_coverage_audit.py` 0 缺口）；CSS 布局矩阵
     `css-layout-matrix.html`（56 过 + 12 XFAIL）；基准入库 `tools/bench_run.py` +
     `bench_compare.py`；内存账本 `HPE_ALLOC_STATS=1|2`（借其修复 emoji 精灵/竖排掩码/
     PNG 解压缓冲/图片缓存键四类泄漏）。

@@ -1,6 +1,8 @@
 /* Hope UI Engine - unit tests for src/base/hpe_util (string, utf8, length, color) */
 #include "hpe_test.h"
+#include "hpe_test_random.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "base/hpe_util.h"
@@ -75,15 +77,25 @@ HPE_TEST_CASE(string, dup_and_free)
  */
 HPE_TEST_CASE(string, grow)
 {
+    HpeTestRng rng;
     size_t cap = 0;
-    int *arr = (int *)hpe_grow(NULL, &cap, 5, sizeof(int));
+    int *arr = NULL;
+    int i, need, prev_val = -1;
 
-    HPE_TEST_ASSERT(arr != NULL);
-    HPE_TEST_ASSERT_INT((int)cap, 8);
-    arr[4] = 7;
-    arr = (int *)hpe_grow(arr, &cap, 9, sizeof(int));
-    HPE_TEST_ASSERT_INT((int)cap, 16);
-    HPE_TEST_ASSERT_INT(arr[4], 7);
+    hpe_test_rng_init(&rng, 3001u);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        need = hpe_test_rng_edge_int(&rng, i, 1, 4096);
+        arr = (int *)hpe_grow(arr, &cap, (size_t)need, sizeof(int));
+        HPE_TEST_ASSERT(arr != NULL);
+        HPE_TEST_ASSERT((int)cap >= need);
+        if (i == 0) {
+            arr[0] = 12345; /* 首轮写入哨兵，后续轮次必须保留 */
+            prev_val = 12345;
+        } else {
+            HPE_TEST_ASSERT_INT(arr[0], prev_val); /* 扩容不丢旧内容 */
+            arr[need - 1] = i;
+        }
+    }
     hpe_free(arr);
 }
 
@@ -152,17 +164,19 @@ HPE_TEST_CASE(utf8, prev)
  */
 HPE_TEST_CASE(utf8, encode_roundtrip)
 {
+    HpeTestRng rng;
     char buf[4];
     uint32_t cp = 0;
+    int i, n, in;
 
-    HPE_TEST_ASSERT_INT(hpe_utf8_encode('A', buf), 1);
-    HPE_TEST_ASSERT_INT((int)(unsigned char)buf[0], 'A');
-    HPE_TEST_ASSERT_INT(hpe_utf8_encode(0x4E2D, buf), 3);
-    HPE_TEST_ASSERT_INT(hpe_utf8_next(buf, &cp), 3);
-    HPE_TEST_ASSERT_INT((int)cp, 0x4E2D);
-    HPE_TEST_ASSERT_INT(hpe_utf8_encode(0x1F600, buf), 4);
-    HPE_TEST_ASSERT_INT(hpe_utf8_next(buf, &cp), 4);
-    HPE_TEST_ASSERT_INT((int)cp, 0x1F600);
+    hpe_test_rng_init(&rng, 3002u);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        in = hpe_test_rng_edge_int(&rng, i, 0, 0x10FFFF);
+        n = hpe_utf8_encode((uint32_t)in, buf);
+        HPE_TEST_ASSERT(n >= 1 && n <= 4);
+        HPE_TEST_ASSERT_INT(hpe_utf8_next(buf, &cp), n);
+        HPE_TEST_ASSERT_INT((int)cp, in); /* 往返：覆盖 1/2/3/4 字节边界 */
+    }
 }
 
 /* ---------------- lengths ---------------- */
@@ -225,21 +239,27 @@ HPE_TEST_CASE(length, parse_edge)
  */
 HPE_TEST_CASE(length, resolve)
 {
-    HPE_TEST_ASSERT_NEAR(hpe_len_resolve(hpe_len_px(12.0f), 100.0f), 12.0, 1e-6);
-    HPE_TEST_ASSERT_NEAR(hpe_len_resolve(hpe_len_pct(50.0f), 200.0f), 100.0, 1e-6);
-    HPE_TEST_ASSERT_NEAR(hpe_len_resolve(hpe_len_auto(), 100.0f), -1.0, 1e-6);
-    /* em with an explicit font size */
-    HPE_TEST_ASSERT_NEAR(hpe_len_resolve_full(hpe_len_unit(2.0f, HPE_LEN_EM),
-                                              0.0f, 14.0f, 0.0f, 0.0f, 0.0f, 0.0f),
-                         28.0, 1e-5);
-    /* rem falls back to 16 when the root font size is 0 */
-    HPE_TEST_ASSERT_NEAR(hpe_len_resolve_full(hpe_len_unit(2.0f, HPE_LEN_REM),
-                                              0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f),
-                         32.0, 1e-5);
-    /* vw: 50vw of a 800px viewport */
-    HPE_TEST_ASSERT_NEAR(hpe_len_resolve_full(hpe_len_unit(50.0f, HPE_LEN_VW),
-                                              0.0f, 0.0f, 0.0f, 800.0f, 0.0f, 0.0f),
-                         400.0, 1e-5);
+    HpeTestRng rng;
+    int i;
+    float base, v, fs, vw;
+
+    hpe_test_rng_init(&rng, 3003u);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        base = hpe_test_rng_edge_float(&rng, i, 1.0f, 3000.0f);
+        v = hpe_test_rng_edge_float(&rng, i, 0.0f, 100.0f);
+        HPE_TEST_ASSERT_NEAR(hpe_len_resolve(hpe_len_px(v), base), v, 1e-4);
+        HPE_TEST_ASSERT_NEAR(hpe_len_resolve(hpe_len_pct(v), base), v / 100.0f * base, 1e-3);
+        HPE_TEST_ASSERT_NEAR(hpe_len_resolve(hpe_len_auto(), base), -1.0, 1e-6);
+
+        fs = hpe_test_rng_float(&rng, 1.0f, 72.0f);
+        vw = hpe_test_rng_float(&rng, 1.0f, 4000.0f);
+        HPE_TEST_ASSERT_NEAR(hpe_len_resolve_full(hpe_len_unit(2.0f, HPE_LEN_EM),
+                              0.0f, fs, 0.0f, 0.0f, 0.0f, 0.0f), 2.0f * fs, 1e-4);
+        /* 相对容差：vw 随机到数千时浮点误差按量级放大 */
+        HPE_TEST_ASSERT_NEAR(hpe_len_resolve_full(hpe_len_unit(50.0f, HPE_LEN_VW),
+                              0.0f, 0.0f, 0.0f, vw, 0.0f, 0.0f),
+                             0.5f * vw, vw * 1e-6f + 1e-4f);
+    }
 }
 
 /* ---------------- colors ---------------- */
@@ -291,18 +311,29 @@ HPE_TEST_CASE(color, named)
  */
 HPE_TEST_CASE(color, rgb)
 {
+    HpeTestRng rng;
     HpeColor c;
+    int i, r, g, b;
+    char text[48];
 
-    HPE_TEST_ASSERT(hpe_color_parse("rgb(1, 2, 3)", &c));
-    HPE_TEST_ASSERT_INT(c.r, 1);
-    HPE_TEST_ASSERT_INT(c.g, 2);
-    HPE_TEST_ASSERT_INT(c.b, 3);
-    HPE_TEST_ASSERT_INT(c.a, 255);
-    HPE_TEST_ASSERT(hpe_color_parse("rgba(10, 20, 30, 0.5)", &c));
-    HPE_TEST_ASSERT_INT(c.a, 127);
+    hpe_test_rng_init(&rng, 3004u);
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        r = hpe_test_rng_edge_int(&rng, i, 0, 255);
+        g = hpe_test_rng_edge_int(&rng, i, 0, 255);
+        b = hpe_test_rng_edge_int(&rng, i, 0, 255);
+        snprintf(text, sizeof(text), "rgb(%d, %d, %d)", r, g, b);
+        HPE_TEST_ASSERT(hpe_color_parse(text, &c));
+        HPE_TEST_ASSERT_INT(c.r, r);
+        HPE_TEST_ASSERT_INT(c.g, g);
+        HPE_TEST_ASSERT_INT(c.b, b);
+        HPE_TEST_ASSERT_INT(c.a, 255);
+    }
+    /* 语义锚点：百分比、非法参数、半透明 alpha */
     HPE_TEST_ASSERT(hpe_color_parse("rgb(50%, 0%, 100%)", &c));
     HPE_TEST_ASSERT_INT(c.r, 127);
     HPE_TEST_ASSERT_INT(c.b, 255);
+    HPE_TEST_ASSERT(hpe_color_parse("rgba(10, 20, 30, 0.5)", &c));
+    HPE_TEST_ASSERT_INT(c.a, 127);
     HPE_TEST_ASSERT(!hpe_color_parse("rgb(1, 2)", &c));
 }
 

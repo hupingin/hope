@@ -12,8 +12,11 @@ engine context.
 | 文件 / File | 说明 / Description |
 | --- | --- |
 | `hpe_test.h` | 单头测试框架：用例自动注册宏、断言宏 / Single-header framework: auto-registration macro and assertion macros |
+| `hpe_test_random.h` | 可复现随机值工具层：xorshift32 + 边界感知生成器 + 10 轮宏 / Reproducible random toolkit: xorshift32, boundary-aware generators, 10-round macro |
 | `test_main.c` | `main` 入口与注册表实现，返回失败用例数作退出码 / `main` entry and registry implementation, exits with the failed-case count |
-| `test_base.c` | `hpe_util` 单测：字符串、UTF-8、长度、颜色 / `hpe_util` tests: strings, UTF-8, lengths, colours |
+| `test_random.c` | 随机工具层自身的单测：可复现、范围、边界序列 / Tests of the toolkit itself: reproducibility, ranges, edge sequences |
+| `test_dummy.c` / `test_dummy_more.c` | 每个可独立调用纯函数的 dummy 单测：10 轮随机+边界 / Dummy tests for every independent pure function: 10 rounds of random + boundary inputs |
+| `test_base.c` | `hpe_util` 单测：字符串、UTF-8、长度、颜色（数值用例随机化）/ `hpe_util` tests (numeric cases randomised) |
 | `test_css.c` | CSS 单测：声明解析、样式表、选择器匹配、内联样式 / CSS tests: declarations, stylesheet, selector matching, inline style |
 | `test_html.c` | HTML 单测：实体解码、编码探测 / HTML tests: entity decoding, encoding detection |
 
@@ -95,3 +98,36 @@ HPE_TEST_CASE(utf8, decode_multibyte)   /* 段名, 用例名 / section, case nam
   only bumps the failure count and continues with the following assertions.
 - 可用断言宏 / Available assertion macros: `HPE_TEST_ASSERT`、
   `HPE_TEST_ASSERT_INT`、`HPE_TEST_ASSERT_STR`、`HPE_TEST_ASSERT_NEAR`。
+
+## 随机测试规范 / Random testing convention
+
+测试**不手挑固定值**（0/200/500 之类）。每个数值函数用合法范围内的伪随机值测
+10 次，每轮前 4 次取边界（lo/hi/lo+1/hi-1），其余为范围内均匀随机；断言用
+不变量（往返、恒等、比例、范围保证），不依赖手挑期望值。Tests never hand-pick
+fixed values; each numeric function runs 10 rounds of pseudo-random inputs from
+the legal range (first 4 hit boundaries), asserting invariants.
+
+```c
+#include "hpe_test_random.h"
+
+HPE_TEST_CASE(demo, ff)
+{
+    HpeTestRng rng;              /* void ff(int x), 要求 0<x<10000 */
+    int i, x;
+    hpe_test_rng_init(&rng, 1u); /* 固定 seed，回归可复现 */
+    for (i = 0; i < HPE_TEST_ROUNDS; i++) {
+        x = hpe_test_rng_edge_int(&rng, i, 1, 9999); /* 边界+随机，不用 0/200/500 */
+        ff(x);
+        HPE_TEST_ASSERT(/* 不变量 */);
+    }
+}
+```
+
+- 默认固定 seed 保证回归可复现；设置 `HPE_TEST_SEED=<n>` 每次运行换一组随机值
+  （fuzz），回归脚本两种模式都跑 / Fixed seed by default; `HPE_TEST_SEED=<n>`
+  gives a fresh sequence (fuzz); the regression script runs both modes.
+- `python docs/test_coverage_audit.py` 审计所有可独立调用导出函数是否都有 dummy
+  单测（当前 74/74，0 缺口）/ Audits that every independent exported function
+  has a dummy test (currently 74/74, zero gaps).
+- 依赖引擎/JS/DOM 上下文的函数由 `examples/*.html` 断言页覆盖，不在此 C 单测层 /
+  Context-dependent functions are covered by the HTML assertion pages.

@@ -65,6 +65,9 @@ target_include_directories(hope PRIVATE src)
 # --- Unit tests: base / css / dom / html only (no platform backend) ---
 add_executable(hope_tests
     tests/test_main.c
+    tests/test_random.c
+    tests/test_dummy.c
+    tests/test_dummy_more.c
     tests/test_base.c
     tests/test_css.c
     tests/test_anim.c
@@ -75,6 +78,8 @@ add_executable(hope_tests
     src/dom/hpe_dom.c
     src/html/hpe_html.c
     src/html/hpe_encoding.c
+    src/render/hpe_pixmap.c
+    src/render/hpe_raster.c
 )
 target_include_directories(hope_tests PRIVATE src tests)
 

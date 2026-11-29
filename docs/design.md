@@ -77,6 +77,13 @@
     跨越 threshold 时投递回调；几何经新导出的 `hpe_js_dom_node_rect()` / `hpe_js_dom_viewport()`。
     Fullscreen 用 `hope_fullscreen_hook()` 注入内联 fixed 覆盖样式（退出还原）并派发
     `fullscreenchange`；`examples/observer-fullscreen.html` 20 断言 + 像素基线。
+27. ✅ 测试体系随机值改造：`tests/hpe_test_random.h` 建立可复现随机工具层（xorshift32 PRNG，
+    环境变量 `HPE_TEST_SEED` 覆盖种子做 fuzz），把测试从手挑固定值（0/200/500）改为每个函数
+    测 10 次合法范围随机值、前 4 次取 lo/hi/lo+1/hi-1 边界，断言为不变量（往返/恒等/比例/范围）。
+    新增 `test_random.c`（工具层自身）、`test_dummy.c` / `test_dummy_more.c`（74 个可独立调用
+    导出函数的 dummy 单测），`test_base.c` 的数值用例随机化。多种子 fuzz 暴露并修正了
+    `50vw` 相对容差与 `reproducible` 覆盖问题。`docs/test_coverage_audit.py` 审计 74/74 无缺口；
+    回归脚本加 c-unit / test-audit / c-unit-fuzz 三项。当前 88 用例 / 1484 断言。
 
 > 注：早期规划中的「float / flex 属绘制补全」已在 v0.4 / v0.6 提前落地，本列表据实回填。
 

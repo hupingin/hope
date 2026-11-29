@@ -320,12 +320,34 @@ anim_check 0.5   5  kf    'opacity=0.200'   # fill both after 2 alternate iterat
 anim_check 0.125 5  steps 'opacity=0.500'   # steps(4, end) quantisation
 anim_check 0.5   8  slide 'ml=0.00'         # fill none: back to the declared value
 
-# ---------------- 4. C unit tests ----------------
-# hope_tests covers base (utf8/string) + css parsing + html parsing + encoding.
+# ---------------- 4. C unit tests (random-value driven) ----------------
+# hope_tests covers base/css/html/dom/pixmap/raster with 10-round random inputs.
 TESTS_BIN="build/bin/hope_tests.exe"
 if [ -x "$TESTS_BIN" ]; then
-  "$TESTS_BIN" | tail -1 | grep -q "cases passed" || { echo "  hope_tests   FAIL"; fail=1; }
-  printf '  %-12s %s\n' "hope_tests" "$("$TESTS_BIN" 2>/dev/null | grep -o '[0-9]*/[0-9]* cases passed' | tail -1)"
+  "$TESTS_BIN" | tail -1 | grep -qE "[0-9]+/[0-9]+ cases passed, [0-9]+/[0-9]+ asserts passed" || { echo "  hope_tests   FAIL"; fail=1; }
+  UNIT_SUM="$("$TESTS_BIN" 2>/dev/null | grep -o '[0-9]*/[0-9]* cases passed, [0-9]*/[0-9]* asserts passed' | tail -1)"
+  case "$UNIT_SUM" in
+    *"0/"*) : ;; # summary contains e.g. 88/88; verify equality explicitly below
+  esac
+  A="${UNIT_SUM%%/*}"; REST="${UNIT_SUM#*/}"; B="${REST%% *}"
+  C="${REST#*, }"; C="${C%%/*}"
+  if [ "$A" = "$B" ]; then
+    printf '  %-12s %s\n' "hope_tests" "$UNIT_SUM"
+  else
+    echo "  hope_tests   FAIL (case mismatch)"; fail=1
+  fi
+  # every independent function must have a dummy test
+  if python3 docs/test_coverage_audit.py >/dev/null 2>&1; then
+    printf '  %-12s OK\n' "test-audit"
+  else
+    echo "  test-audit   FAIL"; fail=1
+  fi
+  # a fresh random seed must still pass every case
+  if HPE_TEST_SEED=13579 "$TESTS_BIN" >/dev/null 2>&1; then
+    printf '  %-12s OK   seed=13579\n' "c-unit-fuzz"
+  else
+    echo "  c-unit-fuzz  FAIL"; fail=1
+  fi
 fi
 
 echo
