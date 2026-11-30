@@ -1258,6 +1258,21 @@ static int tab_mouse(HpeEngine *engine, int x, int y, int down)
     return 1;
 }
 
+/**
+ * @brief 把一次鼠标事件喂给地址栏 / Feed one mouse event to the address bar
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（设备坐标）/ X position in device coordinates
+ * @param[in]     y Y 坐标（设备坐标）/ Y position in device coordinates
+ * @param[in]     down 按下为 1、抬起为 0 / 1 when pressed, 0 when released
+ * @param[in]     mods 修饰键掩码 / Modifier mask
+ *
+ * @return 事件被地址栏消费返回 1，否则 0 / 1 when the bar consumed the event, otherwise 0
+ *
+ * @note y 落在条带之外一律返回 0，交给页面处理；按下时根据是否落在输入框内决定聚焦或失焦 / Returns 0 for any y outside the strip so the page handles it; on press, focus or blur is decided by whether the point is inside the field
+ *
+ * @see addr_press hpe_chrome_mouse_move
+ */
 int hpe_chrome_mouse(HpeEngine *engine, int x, int y, int down, int mods)
 {
     AddrLayout L;
@@ -1777,6 +1792,19 @@ static int tab_key(HpeEngine *engine, int key)
     return 0;
 }
 
+/**
+ * @brief 带修饰键地把按键送给地址栏 / Send a key stroke with modifiers to the address bar
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     key 按键码或码点 / Key code or code point
+ * @param[in]     mods 修饰键掩码 / Modifier mask
+ *
+ * @return 按键被地址栏消费返回 1，否则 0 / 1 when the bar consumed the key, otherwise 0
+ *
+ * @note 回车触发导航并保持聚焦；Escape 回退到获得焦点时的地址（`addr_committed`）后失焦；其余交给编辑逻辑处理 / Return triggers navigation and keeps focus; Escape restores the address the field got focus with (`addr_committed`) and blurs; the rest goes through the editing logic
+ *
+ * @see addr_key_edit hpe_chrome_navigate
+ */
 int hpe_engine_key_mods(HpeEngine *engine, int key, int mods)
 {
     int shift = (mods & HPE_MOD_SHIFT) != 0;

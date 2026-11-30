@@ -1719,6 +1719,22 @@ static int re_try_at(HpeRegex *re, ReCtx *c, size_t pos)
     return c->match_end;
 }
 
+/**
+ * @brief 从指定位置起搜索主题串 / Search the subject starting from a given offset
+ *
+ * @details `captures[0]/[1]` 为整段匹配，`[2+2g]/[3+2g]` 为第 g 个捕获组；未参与匹配的组置 -1。
+ *          `captures[0]`/`[1]` describe the whole match and `[2+2g]`/`[3+2g]` the g-th group; groups that did not participate are set to -1.
+ *
+ * @param[in,out] re 已编译的正则对象 / A compiled regex object
+ * @param[in]     subject 主题串，`NULL` 视为空串 / Subject string, `NULL` treated as empty
+ * @param[in]     start 起始字节偏移（负值夹为 0）/ Start byte offset, clamped to 0 when negative
+ * @param[out]    captures 接收捕获组的字节偏移数组 / Receives the capture byte-offset array
+ * @param[in]     ncaps `captures` 的可用长度 / Capacity of `captures`
+ *
+ * @return 匹配则返回匹配结束后的字节偏移，否则返回 -1 / The byte offset just past the match, or -1 when nothing matches
+ *
+ * @note 非多行模式下顶层 `^` 只可能在偏移 0 匹配，越过后提前退出 / A top-level `^` can only match at offset 0 outside multi-line mode, so the loop stops once past it
+ */
 int hpe_regex_search(HpeRegex *re, const char *subject, int start, int *captures, int ncaps)
 {
     ReCtx c;

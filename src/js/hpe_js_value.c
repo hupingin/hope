@@ -1207,6 +1207,16 @@ static char *js_error_to_string(HpeJs *js, JsObj *o)
  */
 static int try_to_primitive_hook(HpeJs *js, JsValue v, const char *hint, JsValue *out);
 
+/**
+ * @brief 生成对象的 `[object Class]` 形式串 / Produce the `[object Class]` form for an object
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] o JS 对象 / JS object
+ *
+ * @return `[object Object]` 或 `[object <类名>]` / `[object Object]` or `[object <class>]`
+ *
+ * @note 类名为 `Object` 或 `Module` 时统一输出 `[object Object]` / `Object` and `Module` both render as `[object Object]`
+ */
 static char *js_obj_to_string(HpeJs *js, JsObj *o)
 {
     char buf[64];
@@ -1689,6 +1699,19 @@ int js_primitive_of_checked(HpeJs *js, JsValue v, JsValue *out)
     return 1;
 }
 
+/**
+ * @brief 对象到原始值的 `ToPrimitive`（default 提示）/ `ToPrimitive` on an object with the default hint
+ *
+ * @details 数组与 Promise 直接走字符串形式；其余先调用自身 `valueOf()`，再 `toString()`，返回非对象结果即采用。
+ *          Arrays and Promises go straight through the string form; otherwise the object's own `valueOf()` then `toString()` are invoked and the first non-object result is used.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     v 待转换的值 / Value to convert
+ *
+ * @return 原始值；非对象或无法转换时返回其字符串形式 / The primitive value, or the string form when the input is not an object or conversion failed
+ *
+ * @note 只够支撑 `obj == 1` 这类宽松比较 / Sufficient for loose comparisons such as `obj == 1`
+ */
 JsValue js_primitive_of(HpeJs *js, JsValue v)
 {
     JsValue out;

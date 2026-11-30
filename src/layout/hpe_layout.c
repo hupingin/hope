@@ -2749,6 +2749,21 @@ static void flex_row_apply_shrink(FlexItem *items, int n, float free_space, floa
     }
 }
 
+/**
+ * @brief 分配 flex 行主轴上的正剩余空间 / Distribute positive free space on a flex row's main axis
+ *
+ * @param[in]     st 容器样式 / Container style
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     free_space 剩余空间 / Free space
+ * @param[in]     grow_sum flex-grow 之和 / Sum of flex-grow factors
+ * @param[in]     shrink_sum flex-shrink 之和（负剩余空间按 shrink×basis 比例回收）/ Sum of flex-shrink factors (negative free space is taken back in proportion to shrink times basis)
+ * @param[in]     autos auto 外边距个数 / Number of auto margins
+ * @param[out]    out_lead 主轴前导偏移 / Leading offset on the main axis
+ * @param[out]    out_extra item 间额外间距 / Extra spacing between items
+ *
+ * @note 顺序为 auto 外边距、flex-grow、justify-content / The order is auto margins, then flex-grow, then `justify-content`
+ */
 static void flex_row_free_space(HpeStyle *st, FlexItem *items, int n, float free_space,
                                 float grow_sum, float shrink_sum, int autos, float *out_lead,
                                 float *out_extra)
@@ -4536,6 +4551,23 @@ static void block_flow_child(LayoutCtx *ctx, HpeBox *box, HpeBox *child, float i
     }
 }
 
+/**
+ * @brief 运行流内子项（块流或 flex）并返回内容底边 / Run the in-flow children (block flow or flex), returning the content bottom
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 块盒 / Block box
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h_base 内容区高度基准 / Inner height basis
+ * @param[in]     m 本盒的四边外边距 / This box's four margin sides
+ * @param[in]     b 本盒的四边边框宽度 / This box's four border widths
+ * @param[in]     no_top_sep 上边缘无分隔为 1 / 1 when the top edge has no separator
+ * @param[out]    out_had_block 是否出现过块级子项 / Whether a block child was seen
+ * @param[out]    out_prev_bottom 最后一个子项的下外边距 / The last child's bottom margin
+ *
+ * @return 内容底边的文档 y / Content bottom in document coordinates
+ *
+ * @note flex 容器走 flex 分支；浮动子盒离开常规流 / A flex container takes the flex branch; floated children leave the flow
+ */
 static float block_flow_children(LayoutCtx *ctx, HpeBox *box, float inner_w, float inner_h_base,
                                  const float m[4], const float b[4], int no_top_sep,
                                  int *out_had_block, float *out_prev_bottom)
@@ -4903,6 +4935,20 @@ static void block_set_scroll_content_h(HpeBox *box, float cur_y)
     box->scroll_content_h = natural;
 }
 
+/**
+ * @brief 排版一个块盒 / Lay out a block box
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 待排版的块盒 / Block box to lay out
+ * @param[in]     x 边框盒左上角文档坐标 X / Document X of the margin-box origin
+ * @param[in]     y 边框盒左上角文档坐标 Y / Document Y of the margin-box origin
+ * @param[in]     avail_width 可用宽度（margin box）/ Available width, the margin box
+ * @param[in]     avail_height 可用高度 / Available height
+ *
+ * @return 本盒的外侧高度（上外边距 + 边框盒高 + 下外边距）/ The box's outer height (top margin plus border-box height plus bottom margin)
+ *
+ * @note 负责解析尺寸、排版子项、求解内容高，并放置流外后代 / Resolves the sizes, lays out the children, solves the content height and positions out-of-flow descendants
+ */
 static float layout_block(LayoutCtx *ctx, HpeBox *box, float x, float y, float avail_width,
                           float avail_height)
 {

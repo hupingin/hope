@@ -2947,6 +2947,17 @@ static JsNode *p_literal(P *p, Tok *t)
     return n;
 }
 
+/**
+ * @brief 解析初级表达式 / Parse a primary expression
+ *
+ * @param[in,out] p 解析器状态 / Parser state
+ *
+ * @return 数字、字符串、正则、模板、标识符、括号、数组或对象字面量节点 / A number, string, regex, template, identifier, parenthesised, array or object literal node
+ *
+ * @warning 遇到 `T_EOF` 或意外词法单元时报错 / Errors on `T_EOF` or an unexpected token
+ *
+ * @see p_ident_primary, p_paren_expr, p_array_literal
+ */
 static JsNode *p_primary(P *p)
 {
     Tok *t = p_cur(p);

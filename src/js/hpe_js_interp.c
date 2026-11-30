@@ -1057,6 +1057,18 @@ static JsValue arguments_callee_throw(HpeJs *js, JsValue thisv, JsValue *args, i
     return js_undef();
 }
 
+/**
+ * @brief 构造函数内部的 arguments 对象 / Build the `arguments` object for a function call
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] fn 函数对象 / Function object
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 实参个数 / Argument count
+ *
+ * @return 包含全部实参与 `length` 的 `Arguments` 对象值 / An `Arguments` object value holding all arguments plus `length`
+ *
+ * @note 元素以十进制字符串为键存放，原型为 `Object.prototype` / Elements are stored under decimal string keys with `Object.prototype` as prototype
+ */
 static JsValue make_arguments_object(HpeJs *js, JsObj *fn, JsValue *args, int argc)
 {
     JsObj *o = js_object_raw(js);
@@ -1136,6 +1148,24 @@ static void bind_params(HpeJs *js, JsEnv *fenv, JsNode *params, JsValue *args, i
     }
 }
 
+/**
+ * @brief 在新建的函数环境中执行函数体 / Execute a function body in a fresh function environment
+ *
+ * @details 非箭头函数会绑定 `this` 并定义 `arguments`；有 [[HomeObject]] 时一并写入环境。形参按顺序绑定，支持默认值（`undefined` 时求值）与 rest 参数（收集剩余实参为数组）。函数名在环境内未定义时以函数自身回填（便于递归）。构造调用时该值经环境以 new.target 暴露给函数体。
+ *          A non-arrow function binds `this` and defines `arguments`; a [[HomeObject]] is carried into the environment when present. Parameters bind in order, supporting defaults (evaluated for `undefined`) and rest (remaining arguments gathered into an array). The function name is back-filled with the function itself when not already defined, enabling recursion; on construction the value is exposed to the body as new.target.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] fn 函数对象（其 `code` 给出形参与函数体）/ Function object whose `code` supplies the parameters and body
+ * @param[in,out] closure 闭包捕获的外层环境 / Outer environment captured by the closure
+ * @param[in]     this_v 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     new_target 构造调用时传入的 new.target 值（普通调用为 undefined）/ The new.target value passed on construction (undefined for plain calls)
+ *
+ * @return `return` 流携带的返回值，否则为 undefined / The value carried by a `return` flow, otherwise undefined
+ *
+ * @note 由 `call_value` / `run_generator` / `run_async` 等调用 / Called from `call_value`, `run_generator`, `run_async` and friends
+ */
 static JsValue run_function_body(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, JsValue *args,
                                  int argc, JsValue new_target)
 {
@@ -2161,6 +2191,18 @@ static JsValue eval_bin_arith(HpeJs *js, JsNode *n, int op, JsValue l, JsValue r
     return eval_arithmetic(js, n, l, r);
 }
 
+/**
+ * @brief 分派并求值二元表达式 / Dispatch and evaluate a binary expression
+ *
+ * @details 逻辑与/或/空值合并先交给 `eval_logical`（不求值右操作数）。`instanceof` 先求左值再求右值交给 `js_instanceof`。相等类运算符用 `js_values_equal`（严格与否由运算符决定）。`in` 走 `eval_in_operator`，比较走 `eval_relational`，算术/位/移位走 `eval_arithmetic`，`+` 走 `bin_add`。未识别的运算符报错。
+ *          Logical and/or/nullish go to `eval_logical` first, without evaluating the right operand. `instanceof` evaluates the left then the right and calls `js_instanceof`. Equality operators use `js_values_equal`, strictness determined by the operator. `in` uses `eval_in_operator`, comparisons use `eval_relational`, arithmetic/bitwise/shift use `eval_arithmetic` and `+` uses `bin_add`. An unrecognised operator raises an error.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] env 词法环境 / Lexical environment
+ * @param[in,out] n 二元表达式节点 / Binary expression node
+ *
+ * @return 表达式求值结果 / The evaluated expression value
+ */
 static JsValue eval_bin(HpeJs *js, JsEnv *env, JsNode *n)
 {
     int op = n->op;
@@ -2721,6 +2763,18 @@ static JsValue import_meta_object(HpeJs *js)
     return js_objval(o);
 }
 
+/**
+ * @brief 求值对象字面量 / Evaluate an object literal
+ *
+ * @details 展开属性（`JS_N_SPREAD`）把源对象的全部自有键拷贝过来；`__proto__` 属性设置 `proto`。属性键取自节点的 `str`，取值/方法/访问器由 `op` 区分：get/set 经 `js_obj_set_accessor`，方法经 `make_method`，普通属性求值（带默认值形式取其表达式分支）。
+ *          A spread property (`JS_N_SPREAD`) copies every own key from the source object and a `__proto__` property sets `proto`. The key comes from the node's `str` and `op` selects a value, method or accessor: get/set via `js_obj_set_accessor`, methods via `make_method`, and a plain property is evaluated (a defaulted form takes its expression branch).
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] env 词法环境 / Lexical environment
+ * @param[in,out] n 对象字面量节点 / Object literal node
+ *
+ * @return 新建的对象值 / The newly created object value
+ */
 static JsValue object_literal(HpeJs *js, JsEnv *env, JsNode *n)
 {
     JsObj *o = js_object_new(js);
@@ -4347,6 +4401,23 @@ static Flow exec_forawait(HpeJs *js, JsEnv *env, JsValue it, JsNode *n,
     return flow_none();
 }
 
+/**
+ * @brief 执行 `for...of` 循环 / Execute a `for...of` loop
+ *
+ * @details 对第 1 个子节点求值得到可迭代表，取其长度后按“绑定循环变量 + 执行循环体（kid 2）”逐项迭代。
+ *          Child 1 is evaluated into an iterable, its length taken, and the loop iterates item by item while binding the loop variable and running the body (child 2).
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] env 词法环境 / Lexical environment
+ * @param[in,out] n 节点 / Node
+ * @param[in]     labels 本循环挂载的标签名数组 / Label names attached to this loop
+ * @param[in]     nlabels 标签个数 / Number of labels
+ * @param[out]    out 需向调用者传播的控制流 / Control flow to propagate to the caller
+ *
+ * @return 循环结束或传播的控制流 / The control flow at loop end or to propagate
+ *
+ * @see exec_loop loop_body_step
+ */
 static Flow exec_forof(HpeJs *js, JsEnv *env, JsNode *n, const char *const *labels, int nlabels,
                        Flow *out)
 {
@@ -9446,6 +9517,20 @@ static void json_write_num(HpeJs *js, JSBuf *b, JsValue v)
     jsbuf_add(b, s, strlen(s));
 }
 
+/**
+ * @brief 递归写出任意值的 JSON 表示 / Recursively write the JSON representation of any value
+ *
+ * @details `undefined`/`null` 写 `null`；布尔写 `true`/`false`；数字写数值串，NaN 与 ±Infinity 写 `null`；字符串加引号；对象按数组、函数、Date、普通对象分派；其他类型统一写 `null` / `undefined`/`null` become `null`; booleans become `true`/`false`; numbers are written as numeric strings with NaN and ±Infinity as `null`; strings are quoted; objects dispatch to array, function, Date or plain-object handling; everything else writes `null`.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] b JSON 输出缓冲 / JSON output buffer
+ * @param[in]     v 待序列化的值 / Value to serialise
+ * @param[in]     depth 当前递归深度 / Current recursion depth
+ *
+ * @return 写出成功返回 1；深度超过 64 层返回 0 以中断循环引用 / 1 on success; returns 0 once the depth exceeds 64 to break out of circular references
+ * @retval     0 递归过深，判定为循环结构 / Recursion too deep, treated as a circular structure
+ * @retval     1 已写出 / Written
+ */
 static int json_write(HpeJs *js, JSBuf *b, JsValue v, int depth)
 {
     if (depth > 64)
@@ -10407,6 +10492,19 @@ static int string_symbol_delegate(HpeJs *js, JsValue needle, const char *sym,
     return 1;
 }
 
+/**
+ * @brief String.prototype.replace：按分隔类型分派替换 / String.prototype.replace: dispatch the replacement by needle type
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收字符串 / The receiver string
+ * @param[in,out] a 实参数组：`a[0]` 查找目标、`a[1]` 替换值 / Argument array: `a[0]` is the needle, `a[1]` the replacement
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 未使用 / Unused
+ *
+ * @return 替换后的新字符串 / The resulting string
+ *
+ * @note `needle` 为 RegExp 时走 string_replace_regex，否则走 string_replace_plain / A RegExp `needle` goes to string_replace_regex, anything else to string_replace_plain
+ */
 static JsValue string_replace(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     char *s = js_to_string(js, thisv);
@@ -13017,6 +13115,13 @@ static void install_bigint_ctor(HpeJs *js)
     js->bigint_proto = proto;
 }
 
+/**
+ * @brief 安装 `Number` 构造器、静态方法与常量 / Install the `Number` constructor, its static methods and constants
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 含 `isInteger`/`isFinite`/`isNaN`/`isSafeInteger`、`parseInt`/`parseFloat` 及 `MAX_SAFE_INTEGER`/`NaN` 等常量 / Includes `isInteger`/`isFinite`/`isNaN`/`isSafeInteger`, `parseInt`/`parseFloat` and constants such as `MAX_SAFE_INTEGER`/`NaN`
+ */
 static void install_number_ctor(HpeJs *js)
 {
     JsObj *nc;

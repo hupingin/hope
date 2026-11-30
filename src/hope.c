@@ -1683,6 +1683,15 @@ static void test_hook_task8(HpeEngine *engine)
     test_hook_drop_files(engine);
 }
 
+/**
+ * @brief 运行 `HOPE_TEST_*` 合成事件测试钩子 / Run the `HOPE_TEST_*` synthetic-event test hooks
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @note 读取环境变量：`HOPE_TEST_CLICK`（按 id 点击）、`HOPE_TEST_HOVER`（`x,y` 悬停）、`HOPE_TEST_WAIT`（在给定秒数内跑 tick）、`HOPE_TEST_TEXT`（按 id 打印文本）；在排版后调用一次，供无头 `--dump` 验证交互页 / Reads env vars: `HOPE_TEST_CLICK` (click by id), `HOPE_TEST_HOVER` (`x,y` hover), `HOPE_TEST_WAIT` (tick for the given seconds), `HOPE_TEST_TEXT` (print text by id); runs once after layout so headless `--dump` can verify interactive pages
+ *
+ * @see click_element_by_id print_text_by_id
+ */
 static void run_test_hooks(HpeEngine *engine)
 {
     const char *test_click = getenv("HOPE_TEST_CLICK");
@@ -3362,6 +3371,19 @@ static void hover_notify(HpeEngine *engine, HpeDomNode *node, int x, int y)
     }
 }
 
+/**
+ * @brief 处理指针移动：更新 `:hover` 并派发 `mousemove` / Handle a pointer move: update `:hover` and fire `mousemove`
+ *
+ * @param[in,out] engine 引擎实例，NULL 或无盒树时返回 0 / Engine instance, returns 0 when NULL or without a box tree
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ *
+ * @return 需要重绘返回 1（悬停变化或有监听器改动了页面），否则 0 / 1 when a repaint is needed (hover changed or a listener mutated the page), otherwise 0
+ *
+ * @note 地址栏拖选进行中时交给地址栏处理；悬停变化总是强制重排（`:hover` 是选择器），否则仅在监听器产生变更时惰性 flush / Hands off to the address bar while a drag selection is live; a hover change always forces a relayout (`:hover` is a selector), otherwise a listener-driven change is flushed lazily
+ *
+ * @see node_from_hit clear_hover_flags
+ */
 int hpe_engine_mouse_move(HpeEngine *engine, int x, int y)
 {
     HpeDomNode *node;
@@ -3584,6 +3606,7 @@ static int details_click(HpeEngine *engine, HpeDomNode *node)
 /* Press dispatches `mousedown`; release dispatches `mouseup` then `click`.
  * The click's form-control default behaviour (toggle, radio group, submit /
  * reset, select cycling, label forwarding) runs after the event dispatch. */
+
 /**
  * @brief 记录一次可能的拖放起点 / Record a possible drag-and-drop origin
  */
@@ -3692,6 +3715,22 @@ static int sel_mouse_feed(HpeEngine *engine, int x, int y, int down, int mods)
     return 0;
 }
 
+/**
+ * @brief 带修饰键地派发一次鼠标按下 / 抬起 / Deliver a mouse press/release with modifiers
+ *
+ * @param[in,out] engine 引擎实例，NULL 或无盒树时返回 0 / Engine instance, returns 0 when NULL or without a box tree
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     button 鼠标按键（当前未使用）/ Mouse button (currently unused)
+ * @param[in]     down 按下为 1、抬起为 0 / 1 when pressed, 0 when released
+ * @param[in]     mods 修饰键掩码 / Modifier mask
+ *
+ * @return 触发监听器或使地址栏失焦返回 1，否则 0 / 1 when a listener fired or the address bar was blurred, otherwise 0
+ *
+ * @note 落在地址栏条带内或拖选进行中时交给地址栏；点击页面使地址栏失焦；抬起时依次派发 `mousedown`/`mouseup`/`click`，并按记录的变更做惰性 flush / Points inside the chrome strip or an in-progress drag go to the address bar; clicking the page blurs the bar; a release dispatches `mousedown`/`mouseup`/`click` in turn and lazily flushes the recorded mutations
+ *
+ * @see hpe_engine_mouse_event
+ */
 int hpe_engine_mouse_event_mods(HpeEngine *engine, int x, int y, int button, int down, int mods)
 {
     HpeDomNode *node;

@@ -4076,6 +4076,20 @@ static void parse_decl_apply(HpeStyle *decl, const char *prop, const char *value
     }
 }
 
+/**
+ * @brief 解析声明块并写入样式 / Parse a declaration block into a style
+ *
+ * @details 输入通常是 `style=""` 属性的内容；按 `;` 逐条拆分，对每条解析 `属性: 值` 并调用 `apply_property`，随后据该条是否带 `!important` 把新置位的属性位补记到 `imp`/`imp2`。
+ *          The input is normally the content of a `style=""` attribute; it is split on `;` and each `property: value` pair is parsed through `apply_property`, after which the bits newly set by that declaration are copied into `imp`/`imp2` when it carried `!important`.
+ *
+ * @param[in]     text 声明块文本 / Declaration block text
+ * @param[in]     length `text` 的字节长度 / Byte length of `text`
+ * @param[out]    decl 接收解析结果的样式 / Receives the parsed style
+ *
+ * @note 进入时先清零 `decl`；属性名或值为空、或无冒号的声明会被跳过 / `decl` is zeroed on entry; a declaration with a missing name or value, or without a colon, is skipped
+ *
+ * @see apply_property strip_important
+ */
 void hpe_css_parse_declarations(const char *text, size_t length, HpeStyle *decl)
 {
     char *copy;
@@ -4222,6 +4236,16 @@ static void nested_sel_lists_free(HpeCompound *c)
     }
 }
 
+/**
+ * @brief 释放复合选择器持有的全部内存 / Release every allocation held by a compound selector
+ *
+ * @details 依次释放标签、id、各类名与属性选择器的名字/运算符/值，最后把整个结构清零。
+ *          The tag, id, each class name and every attribute selector's name, operator and value are released before the struct is zeroed.
+ *
+ * @param[in,out] c 目标复合选择器 / Target compound selector
+ *
+ * @see compound_add_class compound_add_attr
+ */
 static void compound_free(HpeCompound *c)
 {
     int i;
@@ -4562,6 +4586,22 @@ static int pseudo_nth_arg(HpeCompound *out, const char **pp, const char *end, co
     return parse_nth_arg(pp, end, ident, dst);
 }
 
+/**
+ * @brief 解析一个 `:pseudo` token / Parse one `:pseudo` token
+ *
+ * @details `:root` 在缺少标签时补上 `html`，`:hover` 置位 `pseudo_hover`；其余动态/结构伪类被有意忽略，以便含它们的选择器仍能解析而不失败。
+ *          `:root` supplies an `html` tag when the tag is absent and `:hover` sets `pseudo_hover`; other dynamic and structural pseudo-classes are deliberately ignored so a selector containing them still parses instead of failing.
+ *
+ * @param[in,out] out 目标复合选择器 / Target compound selector
+ * @param[in,out] pp 解析游标指针 / Parse cursor pointer
+ * @param[in]     end 输入缓冲区末尾 / End of the input buffer
+ * @param[out]    ident 标识符临时缓冲 / Scratch identifier buffer
+ * @param[in]     ident_size `ident` 的容量 / Capacity of `ident`
+ *
+ * @return 成功返回 1，缺少标识符返回 0 / 1 on success, 0 when the identifier is missing
+ *
+ * @see read_ident parse_compound
+ */
 static int parse_pseudo(HpeCompound *out, const char **pp, const char *end, char *ident,
                         size_t ident_size)
 {
@@ -5367,6 +5407,19 @@ static int compound_logical_matches(const HpeCompound *c, const HpeDomNode *node
     return 1;
 }
 
+/**
+ * @brief 判断复合选择器是否匹配一个元素节点 / Test whether a compound selector matches an element node
+ *
+ * @details 元素类型不符直接不匹配；依次校验标签、`hover` 状态、id、全部类名（逐个要求在 `class` 中）与全部属性选择器，全部通过才匹配。
+ *          A non-element node fails immediately; the tag, hover state, id, every class (each required to appear in `class`) and every attribute selector are checked in turn and all must pass.
+ *
+ * @param[in]     c 复合选择器 / Compound selector
+ * @param[in]     node 待测试的 DOM 节点 / DOM node to test
+ *
+ * @return 匹配返回 1，否则返回 0 / 1 on a match, 0 otherwise
+ *
+ * @see attr_op_matches class_list_contains
+ */
 static int compound_matches(const HpeCompound *c, const HpeDomNode *node)
 {
     if (!node || node->type != HPE_NODE_ELEMENT)
@@ -7520,6 +7573,23 @@ int hpe_css_style_custom_value(const HpeStyle *style, const char *name, char *ou
     return 0;
 }
 
+/**
+ * @brief 计算节点的最终样式（两趟层叠）/ Compute a node's final style with a two-pass cascade
+ *
+ * @details 第一趟从 `hpe_style_default` 出发，按 `parent` 继承可继承属性，收集所有媒体条件通过且选择器匹配的规则，按（特异性, 源码顺序）排序后依次应用，最后叠加内联 `style=""`（胜过普通样式表声明）。
+ *          Pass one starts from `hpe_style_default`, inherits the inheritable properties from `parent`, gathers every rule whose media conditions pass and whose selectors match, applies them sorted by (specificity, source order), and finally overlays the inline `style=""`, which beats a normal stylesheet declaration.
+ *          第二趟只处理 `!important`：把（含内联的）important 声明按同一种键排序后只应用被标记为 important 的位；在 important 层内内联仍胜过样式表，其余由源码顺序决定。
+ *          Pass two handles `!important` only: the important declarations, inline ones included, are sorted by the same key and only the bits flagged important are applied; within the important origin an inline `style=""` still beats a stylesheet and otherwise source order decides.
+ *
+ * @param[in,out] sheet 样式表；为 `NULL` 时跳过规则匹配 / Stylesheet; rule matching is skipped when `NULL`
+ * @param[in]     node 待计算样式的 DOM 节点 / DOM node whose style is computed
+ * @param[in]     parent 父节点样式，用于继承；可为 `NULL` / Parent style used for inheritance; may be `NULL`
+ * @param[out]    out 接收计算后的样式 / Receives the computed style
+ *
+ * @note 计算得到的样式保留“已声明”位（`set`/`set2`），供绘制阶段区分显式值与继承值 / The computed style keeps the "declared" bits (`set`/`set2`) so later stages can tell an explicit value from an inherited one
+ *
+ * @see collect_matches apply_normal_declarations collect_imps apply_important_pass
+ */
 void hpe_css_compute(HpeStylesheet *sheet, const HpeDomNode *node, const HpeStyle *parent,
                      HpeStyle *out)
 {
@@ -7794,6 +7864,16 @@ static const char UA_CSS_FORMS[] =
     "  min-width: 0; }\n"
     "legend { display: block; padding: 0 4px; }\n";
 
+/**
+ * @brief 返回内置的用户代理默认样式表文本 / Return the built-in user-agent stylesheet text
+ *
+ * @details 这份常量文本为 `html`/`body`、标题、列表、表格、表单控件等元素提供 `display`、`margin`、`font-size` 等浏览器默认值，在 `hpe_css_init` 时被解析进样式表。
+ *          This constant text supplies browser-default `display`, `margin`, `font-size` and similar values for `html`/`body`, headings, lists, tables and form controls; it is parsed into the sheet by `hpe_css_init`.
+ *
+ * @return 以 NUL 结尾的 UA 样式表 CSS 文本 / NUL-terminated CSS text of the user-agent stylesheet
+ *
+ * @see hpe_css_init
+ */
 const char *hpe_ua_stylesheet(void)
 {
     static char buf[4096];

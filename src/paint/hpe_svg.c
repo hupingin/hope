@@ -1182,6 +1182,22 @@ static void grad_map_bbox(SvgGrad *out, float ux0, float uy0, float ux1, float u
     }
 }
 
+/**
+ * @brief 把 `fill`/`stroke` 的 `url(#id)` 解析为渐变 / Resolve a `fill`/`stroke` `url(#id)` into a gradient
+ *
+ * @param[in,out] ctx SVG 上下文 / SVG context
+ * @param[in]     n DOM 元素 / DOM element
+ * @param[in]     which 属性名（fill 或 stroke）/ Attribute name, `fill` or `stroke`
+ * @param[out]    out 解析出的渐变 / Resolved gradient
+ * @param[in]     ux0 形状用户空间包围盒左 / Shape user-space bbox left
+ * @param[in]     uy0 形状用户空间包围盒上 / Shape user-space bbox top
+ * @param[in]     ux1 形状用户空间包围盒右 / Shape user-space bbox right
+ * @param[in]     uy1 形状用户空间包围盒下 / Shape user-space bbox bottom
+ *
+ * @return 解析成功返回 1，否则 0 / 1 on success, else 0
+ *
+ * @note objectBoundingBox 单位下把分数坐标映射到形状的用户包围盒 / For objectBoundingBox units the fractional coordinates are mapped onto the shape's user bbox
+ */
 static int resolve_gradient(SvgCtx *ctx, HpeDomNode *n, const char *which, SvgGrad *out,
                             float ux0, float uy0, float ux1, float uy1)
 {

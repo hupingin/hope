@@ -432,7 +432,8 @@ void hpe_sample_stops(const HpeRasterStop *stops, int stop_count, float t, HpeCo
  * @note 色标按位置扫描采样，无需预先排序；全透明色标跳过 / Stops are sampled by a position scan so they need not be pre-sorted; fully transparent stops are skipped
  *
  * @see hpe_fill_round_rect_gradient hpe_sample_stops
- */void hpe_fill_linear_gradient(HpePixmap *pm, HpeRect rect, float angle_deg,
+ */
+void hpe_fill_linear_gradient(HpePixmap *pm, HpeRect rect, float angle_deg,
                               const HpeRasterStop *stops, int stop_count)
 {
     int x0, y0, x1, y1, px, py;

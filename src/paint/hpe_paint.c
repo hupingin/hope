@@ -2027,6 +2027,18 @@ static void paint_box_inline_frags(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, fl
     }
 }
 
+/**
+ * @brief 绘制盒自身的视觉内容 / Paint a box's own visuals
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 盒 / Box
+ * @param[in]     own_scroll 本盒的滚动偏移 / The box's own scroll offset
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ * @param[in]     radius 圆角半径，负值表示百分比 / Corner radius, negative meaning a percentage
+ *
+ * @note 依次绘制阴影、背景、边框、列表标记、文本阴影、文本 run 与装饰；原子行内 run 由子盒递归绘制 / Paints the shadow, background, borders, list marker, text shadow, text runs and decorations; atomic inline runs are painted via child recursion
+ */
 static void paint_box_own_content(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll,
                                   HpeRect bb, float radius)
 {
