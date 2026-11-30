@@ -593,5 +593,149 @@
     },
     "note": "由 `HOPE_TEST_TEXT` 使用；深度优先收集子树文本后换行输出，找不到 id 时打印 `<no element id=...>`；供无头运行断言脚本对 DOM 的修改 / Used by `HOPE_TEST_TEXT`; concatenates the subtree's text and prints it followed by a newline, printing `<no element id=...>` when the id is absent; lets headless runs assert script-driven DOM updates",
     "see": "run_test_hooks"
+  },
+  "hpe_engine_back": {
+    "brief": "回退到上一历史项 / Go back to the previous history entry",
+    "params": {
+      "engine": "引擎实例 / Engine instance"
+    },
+    "return": "发生了导航返回 1，否则 0 / 1 when a navigation happened, otherwise 0",
+    "note": "历史位置已在首项时什么都不做 / Does nothing when the history position is already at the first entry",
+    "see": "hpe_engine_forward"
+  },
+  "hpe_engine_forward": {
+    "brief": "前进到下一历史项 / Go forward to the next history entry",
+    "params": {
+      "engine": "引擎实例 / Engine instance"
+    },
+    "return": "发生了导航返回 1，否则 0 / 1 when a navigation happened, otherwise 0",
+    "note": "历史位置已在末项时什么都不做 / Does nothing when the history position is already at the last entry",
+    "see": "hpe_engine_back"
+  },
+  "hpe_engine_tab_new": {
+    "brief": "新建一个空白标签并切换过去 / Open a new blank tab and switch to it",
+    "params": {
+      "engine": "引擎实例 / Engine instance"
+    },
+    "return": "成功返回 1，已达上限返回 0 / 1 on success, 0 when the tab limit is reached",
+    "note": "先保存当前标签状态，再以空白页初始化新标签的导航环 / Saves the current tab's state first, then initialises the new tab's navigation ring with a blank page"
+  },
+  "hpe_engine_tab_close": {
+    "brief": "关闭指定下标的标签 / Close the tab at the given index",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "index": "待关闭标签的下标 / Index of the tab to close"
+    },
+    "return": "成功返回 1，下标非法返回 0 / 1 on success, 0 for an invalid index",
+    "note": "关闭最后一个标签会重置为空白页而不是关闭 / Closing the last tab resets it to the blank page instead",
+    "see": "hpe_engine_tab_new hpe_engine_tab_switch"
+  },
+  "hpe_engine_tab_switch": {
+    "brief": "切换到指定下标的标签 / Switch to the tab at the given index",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "index": "目标标签下标 / Index of the target tab"
+    },
+    "return": "成功返回 1；下标非法或已是当前标签返回 0 / 1 on success, 0 for an invalid index or the already-active tab",
+    "note": "切换会保存当前标签的路径/历史/滚动，重载目标标签的文档并恢复其滚动 / Switching saves the current tab's path/history/scroll, reloads the target document and restores its scroll",
+    "see": "hpe_engine_tab_close"
+  },
+  "hpe_engine_wheel_event": {
+    "brief": "向页面派发滚轮事件 / Dispatch a wheel event into the page",
+    "params": {
+      "engine": "引擎实例，无 JS 上下文时返回 0 / Engine instance; 0 without a JS context",
+      "x": "X 坐标（窗口坐标）/ X coordinate in window space",
+      "y": "Y 坐标（窗口坐标）/ Y coordinate in window space",
+      "delta_x": "水平滚动量（像素）/ Horizontal scroll amount in pixels",
+      "lines": "垂直滚动行数，正为下滚（按 `HPE_SCROLL_LINE_PX` 换算成 `deltaY`）/ Vertical scroll in lines, positive scrolls down (converted to `deltaY` via `HPE_SCROLL_LINE_PX`)",
+      "mods": "`HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask"
+    },
+    "return": "有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0",
+    "note": "打到指针下的元素上并向上冒泡；等价于 `hpe_engine_wheel_event_ex` 且只带垂直行数 / Targets the element under the pointer and bubbles; equivalent to `hpe_engine_wheel_event_ex` with only the vertical line count",
+    "see": "hpe_engine_wheel_event_ex"
+  },
+  "hpe_engine_pointer_event": {
+    "brief": "派发 Pointer Events 子集事件 / Dispatch a Pointer Events subset event",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "x": "X 坐标（窗口坐标）/ X coordinate in window space",
+      "y": "Y 坐标（窗口坐标）/ Y coordinate in window space",
+      "kind": "0 = pointerdown、1 = pointerup、2 = pointermove、3 = pointerenter、4 = pointerleave、5 = pointercancel / The event kind",
+      "button": "变化的按键（0 左、1 中、2 右）/ Button that changed (0 left, 1 middle, 2 right)",
+      "buttons": "当前按下的按键位掩码 / Bit mask of the buttons currently down",
+      "pointer_id": "指针标识 / Pointer identity",
+      "pointer_type": "in:指针种类（如 `\"mouse\"`）/ Pointer type such as `\"mouse\"`",
+      "mods": "`HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask"
+    },
+    "return": "有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0",
+    "note": "若脚本调用了 `setPointerCapture`，事件会改派到捕获元素；enter/leave 不冒泡 / A `setPointerCapture` redirects the event to the capturing element; enter/leave do not bubble"
+  },
+  "hpe_engine_contextmenu": {
+    "brief": "在指针处派发可取消的 `contextmenu` / Dispatch a cancelable `contextmenu` at the pointer",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "x": "X 坐标（窗口坐标）/ X coordinate in window space",
+      "y": "Y 坐标（窗口坐标）/ Y coordinate in window space",
+      "button": "触发按键（通常为 2）/ Triggering button, usually 2",
+      "mods": "`HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask",
+      "prevented": "out:处理器调用 `preventDefault` 时置 1，可为 `NULL` / Set to 1 on `preventDefault`, may be `NULL`"
+    },
+    "return": "有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0"
+  },
+  "hpe_engine_drag_event": {
+    "brief": "派发拖放事件 / Dispatch a drag-and-drop event",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "x": "X 坐标（窗口坐标）/ X coordinate in window space",
+      "y": "Y 坐标（窗口坐标）/ Y coordinate in window space",
+      "kind": "0 = dragstart、1 = dragover、2 = drop、3 = dragend / The event kind"
+    },
+    "return": "有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0",
+    "note": "事件对象带共享的 `dataTransfer`；`dragover` 的 `preventDefault` 记入引擎，决定随后的 `drop` 是否派发；`dragend` 派发到记录的拖拽源 / The event carries the shared `dataTransfer`; `preventDefault` on `dragover` is remembered and decides whether `drop` fires; `dragend` targets the recorded drag source"
+  },
+  "hpe_engine_drop_files": {
+    "brief": "把外部拖入的文件交给页面 / Deliver externally dropped files to the page",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "x": "X 坐标（窗口坐标）/ X coordinate in window space",
+      "y": "Y 坐标（窗口坐标）/ Y coordinate in window space",
+      "paths": "in:UTF-8 文件路径数组 / Array of UTF-8 file paths",
+      "count": "路径个数 / Number of paths"
+    },
+    "return": "有监听器触发或页面未消费时自动打开了本地 HTML 返回 1，否则 0 / 1 when a listener ran or an unconsumed local HTML was auto-opened, otherwise 0",
+    "note": "先清空并填充共享 `dataTransfer.files`，再依次派发 `dragover`/`drop`/`dragend`；页面未消费时本地 `.html`/`.htm` 按浏览器默认行为导航打开 / Clears and fills the shared `dataTransfer.files`, then dispatches `dragover`/`drop`/`dragend`; when the page did not consume the drop a local `.html`/`.htm` navigates as the browser default action"
+  },
+  "hpe_engine_set_focus": {
+    "brief": "设置焦点元素并同步 `:focus` 状态 / Set the focus element and sync the `:focus` state",
+    "params": {
+      "engine": "引擎实例，NULL 时直接返回 / Engine instance, returns immediately when NULL",
+      "node": "inout:新的焦点元素，`NULL` 表示清除焦点 / The new focus element, `NULL` clears the focus"
+    },
+    "note": "清除旧焦点元素的 `:focus` 标记并置位新元素，派发 `blur`/`focus` 事件，随后重排并刷新状态行；`node` 与当前焦点相同时不做任何事 / Clears the previous focus element's `:focus` flag, sets the new one, dispatches `blur`/`focus`, then relayouts and refreshes the status line; nothing happens when `node` already owns the focus",
+    "see": "hpe_engine_focused_node"
+  },
+  "mouse_track_active": {
+    "brief": "跟踪 `:active` 指针下的元素 / Track the `:active` element under the pointer",
+    "params": {
+      "engine": "引擎实例，提供活动元素槽 / Engine instance, supplies the active-element slot",
+      "node": "指针当前所在的节点 / The node currently under the pointer",
+      "down": "按下为 1、抬起为 0 / 1 when pressed, 0 when released"
+    },
+    "return": "活动元素发生变化返回 1（调用方据此重级联），否则 0 / 1 when the active element changed (so the caller recascades), otherwise 0",
+    "note": "按下时把 `active` 标记从旧元素移到 `node`，抬起时清除该标记 / A press moves the `active` flag from the old element to `node`, a release clears it"
+  },
+  "mouse_dispatch_events": {
+    "brief": "派发一次鼠标按下/抬起的全部事件 / Dispatch the full sequence of events for one mouse press or release",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "node": "鼠标下的命中节点 / The hit node under the pointer",
+      "x": "X 坐标（窗口坐标）/ X coordinate in window space",
+      "y": "Y 坐标（窗口坐标）/ Y coordinate in window space",
+      "button": "鼠标按键（0 左、2 右）/ Mouse button (0 left, 2 right)",
+      "down": "按下为 1、抬起为 0 / 1 when pressed, 0 when released",
+      "mods": "修饰键掩码 / Modifier mask"
+    },
+    "return": "有事件监听器或默认行为发生返回 1，否则 0 / 1 when any listener or default action ran, otherwise 0",
+    "note": "按下派发 `pointerdown`/`mousedown` 并记录拖拽起点；右键改走 `contextmenu`；抬起依次派发 `pointerup`/`mouseup`/`click` 及表单、`<summary>` 默认行为，拖拽进行中则派发 `drop`/`dragend` / A press dispatches `pointerdown`/`mousedown` and records a drag origin; the right button goes to `contextmenu`; a release dispatches `pointerup`/`mouseup`/`click` plus the form and `<summary>` default behaviours, or `drop`/`dragend` while a drag is in progress"
   }
 }

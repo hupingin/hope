@@ -25,14 +25,34 @@
 #include <string.h>
 
 #include "js/hpe_js_internal.h"
-
 /* ---------------- small helpers ---------------- */
+
+
+/**
+ * @brief 安全读取第 i 个实参 / Safely read the i-th actual argument
+ *
+ * @param[in]     a 实参数组，可为 NULL / The actual argument array, may be NULL
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in]     i 实参下标 / Argument index
+ *
+ * @return 存在则返回该实参，否则返回 undefined / The argument when present, otherwise undefined
+ *
+ * @note 越界或 a 为 NULL 时返回 undefined / Returns undefined when out of range or when a is NULL
+ */
 
 static JsValue b_arg(JsValue *a, int argc, int i)
 {
     return (a && i < argc) ? a[i] : js_undef();
 }
 
+/**
+ * @brief 抛出 TypeError / Throw a TypeError
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     msg 错误消息 / Error message
+ *
+ * @note 抛出后并不中断控制流，调用方需自行返回 / Throwing does not divert control flow, so the caller must return on its own
+ */
 static void b_throw(HpeJs *js, const char *msg)
 {
     js_throw_value(js, js_make_error(js, "TypeError", msg));
@@ -40,7 +60,6 @@ static void b_throw(HpeJs *js, const char *msg)
 
 static void atomics_install(HpeJs *js);
 
-/* ---------------- element kinds ---------------- */
 
 typedef struct {
     const char *name;
@@ -59,7 +78,6 @@ static const TaInfo k_ta[k_ta_count] = {
     {"BigUint64Array", 8, 0, 1, 0},
 };
 
-/* ---------------- shared byte store ---------------- */
 
 typedef struct {
     unsigned char *bytes;
@@ -72,6 +90,16 @@ typedef struct {
     HpeBufData *fd;
 } HpeBufBox;
 
+/**
+ * @brief 分配一块共享字节存储 / Allocate a shared byte store
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     n 字节长度 / Byte length
+ *
+ * @return 新的共享存储，detached 初值为 0 / The new shared store, with detached starting at 0
+ *
+ * @note 即使 n 为 0 也分配 1 字节 / One byte is allocated even when n is 0
+ */
 static HpeBufData *buf_data_new(HpeJs *js, size_t n)
 {
     HpeBufData *d = (HpeBufData *)hpe_js_alloc(js, sizeof(HpeBufData));
@@ -80,8 +108,19 @@ static HpeBufData *buf_data_new(HpeJs *js, size_t n)
     d->detached = 0;
     return d;
 }
-
 /* ---------------- element read / write ---------------- */
+
+
+/**
+ * @brief 从字节读出浮点元素 / Read a floating-point element from bytes
+ *
+ * @param[in]     p 源字节地址 / Source byte address
+ * @param[in]     t 元素种类，bytes 为 4 或 8 / Element kind, whose bytes is 4 or 8
+ *
+ * @return 读出的浮点值 / The floating-point value read
+ *
+ * @note 按宿主字节序用 memcpy 取位；4 字节走 float，其余走 double / Bits are copied by memcpy in host byte order; 4 bytes go through float, the rest through double
+ */
 
 static double ta_read_float(const unsigned char *p, const TaInfo *t)
 {
@@ -97,6 +136,15 @@ static double ta_read_float(const unsigned char *p, const TaInfo *t)
     }
 }
 
+/**
+ * @brief 把浮点值写进字节 / Write a floating-point value into bytes
+ *
+ * @param[out]    p 目标字节地址 / Target byte address
+ * @param[in]     t 元素种类，bytes 为 4 或 8 / Element kind, whose bytes is 4 or 8
+ * @param[in]     v 待写入的数值 / The value to write
+ *
+ * @note 4 字节先收窄为 float，8 字节直接写 double / 4 bytes are narrowed to float first, 8 bytes store the double directly
+ */
 static void ta_write_float(unsigned char *p, const TaInfo *t, double v)
 {
     if (t->bytes == 4) {
@@ -132,6 +180,15 @@ static unsigned long long ta_int_store(const TaInfo *t, double v)
     return (unsigned long long)r;
 }
 
+/**
+ * @brief 十六进制字符转数值 / Convert a hex digit character to its value
+ *
+ * @param[in]     c 字符 / Character
+ *
+ * @return 0..15，非十六进制返回 0 / 0..15, or 0 when not a hex digit
+ *
+ * @note 只识别小写 a-f，其它字符一律返回 0 / Only lowercase a-f is recognised and anything else yields 0
+ */
 static int ta_hexval(char c)
 {
     if (c >= '0' && c <= '9')
@@ -275,7 +332,6 @@ static JsValue ta_load(HpeJs *js, const unsigned char *p, int kind)
     return js_num((double)u);
 }
 
-/* ---------------- view descriptor ---------------- */
 
 typedef struct {
     HpeBufData *fd; /* shared store */
@@ -294,6 +350,15 @@ typedef struct {
     JsObj *proto;
 } TaCtor;
 
+/**
+ * @brief 求视图的字节长度 / Byte length of a view
+ *
+ * @param[in]     w 视图描述 / The view descriptor
+ *
+ * @return DataView 返回字节数，TypedArray 返回元素数乘元素字节 / Byte count for a DataView, element count times element size for a typed array
+ *
+ * @note kind 小于 0 表示 DataView / A kind below 0 marks a DataView
+ */
 static int view_byte_len(const TaView *w)
 {
     if (w->kind < 0)
@@ -306,6 +371,15 @@ static const HpeJsHostVt g_abuf_vt;
 static const HpeJsHostVt g_ta_vt;
 static const HpeJsHostVt g_dv_vt;
 
+/**
+ * @brief 取 TypedArray 的视图描述 / Fetch a typed array's view descriptor
+ *
+ * @param[in]     thisv 接收者 / The receiver
+ *
+ * @return 宿主指针；接收者不是 TypedArray 时返回 NULL / The host pointer, or NULL when the receiver is not a typed array
+ *
+ * @note 以虚表地址 g_ta_vt 判定类型，而不用 host_type / Identity is checked by the vtable address g_ta_vt rather than host_type
+ */
 static TaView *ta_view_of(JsValue thisv)
 {
     if (thisv.t != JS_OBJ || !thisv.obj || thisv.obj->vt != &g_ta_vt)
@@ -313,6 +387,15 @@ static TaView *ta_view_of(JsValue thisv)
     return (TaView *)thisv.obj->host_ptr;
 }
 
+/**
+ * @brief 取 DataView 的视图描述 / Fetch a DataView's view descriptor
+ *
+ * @param[in]     thisv 接收者 / The receiver
+ *
+ * @return 宿主指针；接收者不是 DataView 时返回 NULL / The host pointer, or NULL when the receiver is not a DataView
+ *
+ * @note 以虚表地址 g_dv_vt 判定类型 / Identity is checked by the vtable address g_dv_vt
+ */
 static TaView *dv_view_of(JsValue thisv)
 {
     if (thisv.t != JS_OBJ || !thisv.obj || thisv.obj->vt != &g_dv_vt)
@@ -320,14 +403,24 @@ static TaView *dv_view_of(JsValue thisv)
     return (TaView *)thisv.obj->host_ptr;
 }
 
+/**
+ * @brief 取 ArrayBuffer 的缓冲区盒子 / Fetch an ArrayBuffer's buffer box
+ *
+ * @param[in]     v 候选 ArrayBuffer / The candidate ArrayBuffer
+ *
+ * @return 宿主指针；不是 ArrayBuffer 时返回 NULL / The host pointer, or NULL when v is not an ArrayBuffer
+ *
+ * @note 以虚表地址 g_abuf_vt 判定类型 / Identity is checked by the vtable address g_abuf_vt
+ */
 static HpeBufBox *abuf_box_of(JsValue v)
 {
     if (v.t != JS_OBJ || !v.obj || v.obj->vt != &g_abuf_vt)
         return NULL;
     return (HpeBufBox *)v.obj->host_ptr;
 }
-
 /* ---------------- shadow properties ---------------- */
+
+
 
 /**
  * @brief 把属性名解析为非负数组下标 / Parse a property name into a non-negative array index
@@ -376,6 +469,14 @@ static void ta_sync_indices(HpeJs *js, TaView *w)
     }
 }
 
+/**
+ * @brief 刷新 TypedArray 的元数据影子属性 / Refresh a typed array's metadata shadow properties
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] w 视图描述 / The view descriptor
+ *
+ * @note 写入 length、byteLength、byteOffset、BYTES_PER_ELEMENT 与 buffer；DataView 的 BYTES_PER_ELEMENT 取 1 / Sets length, byteLength, byteOffset, BYTES_PER_ELEMENT and buffer; BYTES_PER_ELEMENT is 1 for a DataView
+ */
 static void ta_sync_meta(HpeJs *js, TaView *w)
 {
     js_obj_set(js, w->self, "length", js_num((double)w->length));
@@ -385,8 +486,9 @@ static void ta_sync_meta(HpeJs *js, TaView *w)
                js_num(w->kind >= 0 ? k_ta[w->kind].bytes : 1));
     js_obj_set(js, w->self, "buffer", js_objval(w->buffer));
 }
-
 /* ---------------- indexed access ---------------- */
+
+
 
 /**
  * @brief 写入一个 TypedArray 元素并刷新其影子属性 / Store one typed-array element and refresh its shadow property
@@ -443,7 +545,6 @@ static void norm_range(HpeJs *js, JsValue *a, int argc, int len, int *s, int *e)
     *e = en;
 }
 
-/* ---------------- host vtables ---------------- */
 
 static const HpeJsHostVt g_abuf_vt;
 static const HpeJsHostVt g_ta_vt;
@@ -523,8 +624,17 @@ static int ta_vt_set(HpeJs *js, void *target, const char *prop, JsValue v)
 static const HpeJsHostVt g_abuf_vt = {abuf_vt_get, NULL};
 static const HpeJsHostVt g_ta_vt = {ta_vt_get, ta_vt_set};
 static const HpeJsHostVt g_dv_vt = {NULL, NULL};
-
 /* ---------------- ArrayBuffer ---------------- */
+
+
+/**
+ * @brief 新建一个 ArrayBuffer 对象 / Create a new ArrayBuffer object
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     n 字节长度 / Byte length
+ *
+ * @return 新的 ArrayBuffer 值，原型为 arraybuffer_proto / The new ArrayBuffer value, whose prototype is arraybuffer_proto
+ */
 
 static JsValue abuf_make(HpeJs *js, size_t n)
 {
@@ -597,6 +707,21 @@ static JsValue view_make(HpeJs *js, HpeBufBox *box, JsValue bufv, int kind, JsOb
     return js_objval(o);
 }
 
+/**
+ * @brief ArrayBuffer 构造器 / The ArrayBuffer constructor
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 忽略 / Ignored
+ * @param[in]     a [length] / [length]
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 用户数据（未使用）/ User data (unused)
+ *
+ * @return 新的 ArrayBuffer / The new ArrayBuffer
+ *
+ * @note 首参为 NaN 或负数时抛 RangeError / Throws RangeError when the first argument is NaN or negative
+ *
+ * @see abuf_make
+ */
 static JsValue ab_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     double n = js_to_number(js, b_arg(a, argc, 0));
@@ -607,6 +732,19 @@ static JsValue ab_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
     return abuf_make(js, (size_t)n);
 }
 
+/**
+ * @brief ArrayBuffer.isView 的实现 / Implementation of ArrayBuffer.isView
+ *
+ * @param[in,out] js JS 运行时上下文（未使用）/ JS runtime context (unused)
+ * @param[in]     thisv 忽略 / Ignored
+ * @param[in]     a [value] / [value]
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 用户数据（未使用）/ User data (unused)
+ *
+ * @return 是 TypedArray 或 DataView 返回 true / true when the value is a typed array or a DataView
+ *
+ * @note 只看宿主虚表是否为 g_ta_vt 或 g_dv_vt / Only checks whether the host vtable is g_ta_vt or g_dv_vt
+ */
 static JsValue ab_is_view(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     JsValue v = b_arg(a, argc, 0);
@@ -616,6 +754,21 @@ static JsValue ab_is_view(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
     return js_bool(v.t == JS_OBJ && v.obj && (v.obj->vt == &g_ta_vt || v.obj->vt == &g_dv_vt));
 }
 
+/**
+ * @brief 复制 ArrayBuffer 的一段字节 / Copy a byte span of an ArrayBuffer
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收者 / The receiver
+ * @param[in]     a [start, end] / [start, end]
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 用户数据（未使用）/ User data (unused)
+ *
+ * @return 装载副本的新 ArrayBuffer / A new ArrayBuffer holding the copy
+ *
+ * @note 起止由 norm_range 归一化，负值从尾部计数、越界夹紧 / The range is normalised by norm_range, negative values counting from the end and out-of-range values clamping
+ *
+ * @warning 接收者不是 ArrayBuffer 时抛 TypeError 并返回 undefined / Throws TypeError and returns undefined when the receiver is not an ArrayBuffer
+ */
 static JsValue ab_slice(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     HpeBufBox *b = abuf_box_of(thisv);
@@ -656,8 +809,9 @@ static JsValue ta_resync(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *u
         ta_sync_indices(js, w);
     return js_undef();
 }
-
 /* ---------------- typed arrays ---------------- */
+
+
 
 /**
  * @brief 解析 TypedArray 构造实参并创建视图 / Resolve typed-array constructor arguments and create the view
@@ -720,6 +874,19 @@ static JsValue ta_build(HpeJs *js, int kind, JsValue *a, int argc, JsObj *proto)
     }
 }
 
+/**
+ * @brief TypedArray 构造器 / A typed array constructor
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 忽略 / Ignored
+ * @param[in]     a 构造实参 / Constructor arguments
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 携带元素种类与原型的 TaCtor / The TaCtor carrying the element kind and prototype
+ *
+ * @return 新的 TypedArray / The new typed array
+ *
+ * @note 转发到 ta_build，元素种类取自 ud / Forwards to ta_build with the element kind taken from ud
+ */
 static JsValue ta_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     TaCtor *c = (TaCtor *)ud;
@@ -787,6 +954,21 @@ static JsValue ta_slice_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
     return out;
 }
 
+/**
+ * @brief 在同一缓冲区上建立子视图 / Build a sub-view over the same buffer
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收者 / The receiver
+ * @param[in]     a `[start, end]` / `[start, end]`
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 用户数据（未使用）/ User data (unused)
+ *
+ * @return 共享同一字节存储的新视图 / A new view sharing the same byte store
+ *
+ * @note 与 slice 不同，结果与源共享缓冲区，写入互相可见；接收者不是 TypedArray 时返回 undefined / Unlike slice the result aliases the source buffer so writes are mutually visible; returns undefined when the receiver is not a typed array
+ *
+ * @see ta_slice_m
+ */
 static JsValue ta_subarray(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     TaView *w = ta_view_of(thisv);
@@ -844,8 +1026,18 @@ static JsValue ta_copy_within(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
     ta_sync_indices(js, w);
     return js_undef();
 }
-
 /* ---------------- DataView ---------------- */
+
+
+/**
+ * @brief 由访问器名求元素字节数 / Element size for a DataView accessor name
+ *
+ * @param[in]     name 访问器类型名，不含 get/set 前缀 / The accessor type name, without the get/set prefix
+ *
+ * @return 1、2、4 或 8；无法识别返回 0 / 1, 2, 4 or 8, and 0 when unrecognised
+ *
+ * @note 只识别 Int8/Uint8/Int16/Uint16/Int32/Uint32/Float32/Float64 / Only Int8, Uint8, Int16, Uint16, Int32, Uint32, Float32 and Float64 are recognised
+ */
 
 static int dv_size_of(const char *name)
 {
@@ -951,6 +1143,19 @@ static unsigned char *dv_at(HpeJs *js, JsValue thisv, double idx, int width)
     return w->fd->bytes + w->offset + (size_t)idx;
 }
 
+/**
+ * @brief DataView 的取值方法 / A DataView getter method
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收者 / The receiver
+ * @param[in]     a [byteOffset] / [byteOffset]
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 访问器类型名，如 Int32 / The accessor type name, e.g. Int32
+ *
+ * @return 读出的值；Big 类型返回 BigInt，其余返回 Number / The value read: a BigInt for Big names, a Number otherwise
+ *
+ * @warning 接收者不兼容或偏移越界时抛错并返回 undefined / Throws and returns undefined when the receiver is incompatible or the offset is out of range
+ */
 static JsValue dv_get(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     const char *name = (const char *)ud;
@@ -977,6 +1182,19 @@ static JsValue dv_get(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
     return js_num((double)u);
 }
 
+/**
+ * @brief DataView 的存值方法 / A DataView setter method
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 接收者 / The receiver
+ * @param[in]     a [byteOffset, value] / [byteOffset, value]
+ * @param[in]     argc 实参个数 / Argument count
+ * @param[in,out] ud 访问器类型名 / The accessor type name
+ *
+ * @return 总是返回 undefined / Always undefined
+ *
+ * @warning Big 类型要求值为 BigInt，否则抛 TypeError；偏移越界时抛 RangeError / Big names require a BigInt and otherwise throw TypeError; an out-of-range offset throws RangeError
+ */
 static JsValue dv_set(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     const char *name = (const char *)ud;
@@ -1006,8 +1224,9 @@ static JsValue dv_set(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
     }
     return js_undef();
 }
-
 /* ---------------- set / fill ---------------- */
+
+
 
 /**
  * @brief 把源数据写进 TypedArray / Copy source data into a typed array
@@ -1070,8 +1289,9 @@ static JsValue ta_fill_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *u
     ta_sync_indices(js, w);
     return thisv;
 }
-
 /* ---------------- installation ---------------- */
+
+
 
 /**
  * @brief 在对象上定义一个原生方法 / Define a native method on an object
@@ -1116,6 +1336,15 @@ static void ta_borrow_array_methods(HpeJs *js, JsObj *proto)
     }
 }
 
+/**
+ * @brief 安装 ArrayBuffer、DataView 与 TypedArray 的原型方法 / Install the prototype methods of ArrayBuffer, DataView and typed arrays
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 定义 slice、全部 get/set 对、subarray、copyWithin、set、fill 与 resync，并借用数组的通用方法 / Defines slice, every get/set pair, subarray, copyWithin, set, fill and resync, and borrows the generic array methods
+ *
+ * @see ta_install_ctors
+ */
 static void ta_install_protos(HpeJs *js)
 {
     b_def(js, js->arraybuffer_proto, "slice", ab_slice, NULL, 2);
@@ -1148,6 +1377,15 @@ static void ta_install_protos(HpeJs *js)
     ta_borrow_array_methods(js, js->ta_proto_base);
 }
 
+/**
+ * @brief 安装 ArrayBuffer、DataView 与各 TypedArray 构造器 / Install the ArrayBuffer, DataView and typed-array constructors
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 把构造器、原型与 BYTES_PER_ELEMENT 挂到全局对象，isView 挂在 ArrayBuffer 上 / Hangs the constructors, prototypes and BYTES_PER_ELEMENT off the global object, with isView on ArrayBuffer
+ *
+ * @see ta_install_protos
+ */
 static void ta_install_ctors(HpeJs *js)
 {
     JsObj *ab = js_native_new(js, ab_ctor, NULL);
@@ -1206,6 +1444,15 @@ static JsValue sab_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud
     return buf;
 }
 
+/**
+ * @brief 初始化 ArrayBuffer、TypedArray、DataView 与 Atomics / Initialise ArrayBuffer, typed arrays, DataView and Atomics
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 建立三个原型对象并安装原型与构造器，最后安装 SharedArrayBuffer 与 Atomics 命名空间 / Creates the three prototype objects, installs the prototypes and constructors, then installs SharedArrayBuffer and the Atomics namespace
+ *
+ * @see hpe_js_is_typed_array
+ */
 void hpe_js_buffer_install(HpeJs *js)
 {
     JsObj *abuf = js_object_raw(js);
@@ -1231,12 +1478,22 @@ void hpe_js_buffer_install(HpeJs *js)
     atomics_install(js);
 }
 
+/**
+ * @brief 判断值是否为 TypedArray / Test whether a value is a typed array
+ *
+ * @param[in]     v 候选值 / The candidate value
+ *
+ * @return 是 TypedArray 返回 1，否则 0 / 1 when the value is a typed array, otherwise 0
+ *
+ * @note 以虚表地址 g_ta_vt 判定，DataView 不计入 / Identity is the vtable g_ta_vt; a DataView does not count
+ */
 int hpe_js_is_typed_array(JsValue v)
 {
     return v.t == JS_OBJ && v.obj && v.obj->vt == &g_ta_vt;
 }
-
 /* ---------------- Atomics (single-thread subset) ---------------- */
+
+
 
 /**
  * @brief 校验 Atomics 的第一个实参为 Int32Array 并返回元素指针 / Validate the Atomics target and return its element pointer

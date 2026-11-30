@@ -14,6 +14,16 @@
 /* the context host wraps the DOM node (surface is looked up on each call) */
 static const HpeJsHostVt g_ctx_vt;
 
+/**
+ * @brief 取出上下文宿主包装的画布节点并标记重绘 / Fetch the canvas node wrapped by the context host and mark it dirty
+ *
+ * @param[in,out] js JS 运行时上下文（本函数未使用）/ JS runtime context (unused here)
+ * @param[in]     thisv 接收者，即 `getContext` 返回的宿主对象 / Receiver, the host object returned by `getContext`
+ *
+ * @return 包装的 `HpeCanvas` 指针；不是画布上下文宿主时为 `NULL` / The wrapped `HpeCanvas`, or `NULL` when the receiver is not a canvas-context host
+ *
+ * @note 每次调用都执行 `hpe_canvas_notify()`，使无 DOM 变更的绘制也会触发重绘 / Every call runs `hpe_canvas_notify()`, so drawing without a DOM mutation still triggers a repaint
+ */
 static HpeCanvas *ctx_node(HpeJs *js, JsValue thisv)
 {
     HpeCanvas *c;
@@ -24,8 +34,20 @@ static HpeCanvas *ctx_node(HpeJs *js, JsValue thisv)
     hpe_canvas_notify();
     return c;
 }
-
 /* ---- argument helpers ---- */
+
+
+/**
+ * @brief 取第 i 个实参并转成 `float` / Read argument i as a `float`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in]     i 下标 / Index
+ * @param[in]     fallback 参数缺失时的回退值 / Value returned when the argument is absent
+ *
+ * @return 第 i 个实参的数值；下标越界时返回 `fallback` / The numeric value of argument i, or `fallback` when the index is out of range
+ */
 
 static float argf(HpeJs *js, JsValue *args, int argc, int i, float fallback)
 {
@@ -34,14 +56,39 @@ static float argf(HpeJs *js, JsValue *args, int argc, int i, float fallback)
     return (float)js_to_number(js, args[i]);
 }
 
+/**
+ * @brief 取第 i 个实参并转成 `double` / Read argument i as a `double`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in]     i 下标 / Index
+ * @param[in]     fallback 参数缺失时的回退值 / Value returned when the argument is absent
+ *
+ * @return 第 i 个实参的数值；下标越界时返回 `fallback` / The numeric value of argument i, or `fallback` when the index is out of range
+ */
 static double argd(HpeJs *js, JsValue *args, int argc, int i, double fallback)
 {
     if (i >= argc)
         return fallback;
     return js_to_number(js, args[i]);
 }
-
 /* ---- 2D native methods ---- */
+
+
+/**
+ * @brief `fillRect(x, y, w, h)` 实现 / Implementation of `fillRect(x, y, w, h)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 四个坐标均用 `argf` 读取，缺省值为 0 / All four numbers go through `argf` with a default of 0
+ */
 
 static JsValue ctx_fill_rect(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
@@ -53,6 +100,19 @@ static JsValue ctx_fill_rect(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
     return js_undef();
 }
 
+/**
+ * @brief `clearRect(x, y, w, h)` 实现 / Implementation of `clearRect(x, y, w, h)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 四个坐标均用 `argf` 读取，缺省值为 0 / All four numbers go through `argf` with a default of 0
+ */
 static JsValue ctx_clear_rect(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -63,6 +123,19 @@ static JsValue ctx_clear_rect(HpeJs *js, JsValue thisv, JsValue *args, int argc,
     return js_undef();
 }
 
+/**
+ * @brief `strokeRect(x, y, w, h)` 实现 / Implementation of `strokeRect(x, y, w, h)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 四个坐标均用 `argf` 读取，缺省值为 0 / All four numbers go through `argf` with a default of 0
+ */
 static JsValue ctx_stroke_rect(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -73,6 +146,19 @@ static JsValue ctx_stroke_rect(HpeJs *js, JsValue thisv, JsValue *args, int argc
     return js_undef();
 }
 
+/**
+ * @brief 无参 2D 方法的统一入口，按 `ud` 分派 / Common entry for argument-less 2D methods, dispatched by `ud`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组（未使用）/ Actual argument array (unused)
+ * @param[in]     argc 参数个数（未使用）/ Argument count (unused)
+ * @param[in,out] ud 方法选择码：0 beginPath，1 closePath，2 fill，3 stroke，4 save，5 restore，6 resetTransform / Method selector: 0 beginPath, 1 closePath, 2 fill, 3 stroke, 4 save, 5 restore, 6 resetTransform
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 未知选择码不做任何操作 / An unknown selector performs no action
+ */
 static JsValue ctx_noarg(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -91,6 +177,19 @@ static JsValue ctx_noarg(HpeJs *js, JsValue thisv, JsValue *args, int argc, void
     return js_undef();
 }
 
+/**
+ * @brief `moveTo` 与 `lineTo` 的统一实现 / Common implementation of `moveTo` and `lineTo`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 选择码：0 为 moveTo，其余为 lineTo / Selector: 0 for moveTo, otherwise lineTo
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 前两个实参按 `argf` 读取为 x、y，缺省 0 / The first two arguments are read as x and y via `argf`, defaulting to 0
+ */
 static JsValue ctx_move_line(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -103,6 +202,19 @@ static JsValue ctx_move_line(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
     return js_undef();
 }
 
+/**
+ * @brief `arc(x, y, r, start, end, ccw)` 实现 / Implementation of `arc(x, y, r, start, end, ccw)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 末角缺省为 `2π`；仅当实参超过 5 个且第 6 参为真值时按逆时针绘制 / The end angle defaults to `2π`; the counter-clockwise flag is honoured only when a 6th argument is present and truthy
+ */
 static JsValue ctx_arc(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -115,6 +227,19 @@ static JsValue ctx_arc(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *
     return js_undef();
 }
 
+/**
+ * @brief `translate(dx, dy)` 实现 / Implementation of `translate(dx, dy)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 两参按 `argf` 读取，缺省 0 / Both arguments are read via `argf`, defaulting to 0
+ */
 static JsValue ctx_translate(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -124,6 +249,19 @@ static JsValue ctx_translate(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
     return js_undef();
 }
 
+/**
+ * @brief `scale(sx, sy)` 实现 / Implementation of `scale(sx, sy)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 两参按 `argf` 读取，缺省均为 1 / Both arguments are read via `argf`, defaulting to 1
+ */
 static JsValue ctx_scale(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -133,6 +271,19 @@ static JsValue ctx_scale(HpeJs *js, JsValue thisv, JsValue *args, int argc, void
     return js_undef();
 }
 
+/**
+ * @brief `rotate(angle)` 实现 / Implementation of `rotate(angle)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 角度以弧度计，缺省 0 / The angle is in radians and defaults to 0
+ */
 static JsValue ctx_rotate(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -142,6 +293,19 @@ static JsValue ctx_rotate(HpeJs *js, JsValue thisv, JsValue *args, int argc, voi
     return js_undef();
 }
 
+/**
+ * @brief `setTransform(a, b, c, d, e, f)` 实现 / Implementation of `setTransform(a, b, c, d, e, f)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 六个分量按 `argf` 读取，缺省为单位矩阵 `1,0,0,1,0,0` / The six components are read via `argf`, defaulting to the identity `1,0,0,1,0,0`
+ */
 static JsValue ctx_set_transform(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -152,8 +316,22 @@ static JsValue ctx_set_transform(HpeJs *js, JsValue thisv, JsValue *args, int ar
                                  argf(js, args, argc, 4, 0), argf(js, args, argc, 5, 0));
     return js_undef();
 }
-
 /* ---- pixel methods ---- */
+
+
+/**
+ * @brief `getImageData(x, y, w, h)` 实现 / Implementation of `getImageData(x, y, w, h)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 形如 `{ width, height, data }` 的对象，`data` 为逐字节的类数组；无画布时返回 `null` / An object `{ width, height, data }` whose `data` is a byte-wise array-like, or `null` when there is no canvas
+ *
+ * @note 宽高为负时按 0 处理；字节缓冲用 `hpe_calloc` 分配后随即释放 / Negative width or height is clamped to 0; the byte buffer is allocated with `hpe_calloc` and freed before returning
+ */
 
 static JsValue ctx_get_image_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
@@ -188,6 +366,19 @@ static JsValue ctx_get_image_data(HpeJs *js, JsValue thisv, JsValue *args, int a
     return js_objval(arr);
 }
 
+/**
+ * @brief `putImageData(img, x, y)` 实现 / Implementation of `putImageData(img, x, y)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值 / The `this` value of the call
+ * @param[in,out] args 实参数组 / Actual argument array
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 宿主回调透传的用户数据（未使用）/ User data passed through to the host (unused)
+ *
+ * @return 始终返回 `undefined` / Always `undefined`
+ *
+ * @note 首参须为带 `data` 的对象，且其 `width`/`height` 为正，否则直接返回 / The first argument must be an object with a `data` member and a positive `width`/`height`, otherwise the call returns immediately
+ */
 static JsValue ctx_put_image_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
@@ -219,15 +410,38 @@ static JsValue ctx_put_image_data(HpeJs *js, JsValue thisv, JsValue *args, int a
     hpe_free(buf);
     return js_undef();
 }
-
 /* ---- style colour helpers ---- */
+
+
+/**
+ * @brief 把颜色格式化成 `#rrggbb` / Format a colour as `#rrggbb`
+ *
+ * @param[in]     c 待格式化的颜色 / Colour to format
+ * @param[out]    out 接收结果的缓冲区 / Buffer that receives the text
+ * @param[in]     n 输出缓冲容量（字节）/ Capacity of the output buffer in bytes
+ *
+ * @note 按 RGB 分量输出，忽略 alpha / Only the RGB components are written; alpha is ignored
+ */
 
 static void color_to_string(HpeColor c, char *out, size_t n)
 {
     snprintf(out, n, "#%02x%02x%02x", c.r, c.g, c.b);
 }
-
 /* ---- context host vtable (fillStyle / strokeStyle / lineWidth / globalAlpha) ---- */
+
+
+/**
+ * @brief 读取上下文宿主属性 / Read a property of the context host
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] target 画布上下文指针 / The canvas context pointer
+ * @param[in]     prop 属性名，仅支持 `fillStyle`、`strokeStyle`、`lineWidth`、`globalAlpha` / Property name; only `fillStyle`, `strokeStyle`, `lineWidth` and `globalAlpha` are supported
+ * @param[out]    out 命中时接收属性值 / Receives the property value on a hit
+ *
+ * @return 属性受支持返回 1，否则返回 0 / 1 when the property is supported, otherwise 0
+ *
+ * @note `target` 为空或属性名未知时返回 0，且不写 `out` / Returns 0 without touching `out` when `target` is NULL or the name is unknown
+ */
 
 static int ctx_get_prop(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
@@ -257,6 +471,18 @@ static int ctx_get_prop(HpeJs *js, void *target, const char *prop, JsValue *out)
     return 0;
 }
 
+/**
+ * @brief 写入上下文宿主属性 / Write a property of the context host
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] target 画布上下文指针 / The canvas context pointer
+ * @param[in]     prop 属性名，仅支持 `fillStyle`、`strokeStyle`、`lineWidth`、`globalAlpha` / Property name; only `fillStyle`, `strokeStyle`, `lineWidth` and `globalAlpha` are supported
+ * @param[in]     value 待写入的值 / Value to store
+ *
+ * @return 属性受支持返回 1，否则返回 0 / 1 when the property is supported, otherwise 0
+ *
+ * @note 颜色属性的字符串解析失败时保持原值；`globalAlpha` 被夹在 0..1 / A colour string that fails to parse leaves the old value; `globalAlpha` is clamped to 0..1
+ */
 static int ctx_set_prop(HpeJs *js, void *target, const char *prop, JsValue value)
 {
     HpeCanvas *c = (HpeCanvas *)target;
@@ -286,7 +512,6 @@ static int ctx_set_prop(HpeJs *js, void *target, const char *prop, JsValue value
 
 static const HpeJsHostVt g_ctx_vt = {ctx_get_prop, ctx_set_prop};
 
-/* ---- method table ---- */
 
 typedef struct {
     const char *name;
@@ -317,6 +542,18 @@ static const CtxMethod ctx_methods[] = {
     { NULL, NULL, 0 }
 };
 
+/**
+ * @brief 实现 `canvas.getContext(kind)` / Implementation of `canvas.getContext(kind)`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 接收者 DOM 节点 / The receiving DOM node
+ * @param[in,out] args 实参数组，`args[0]` 为上下文类型 / Argument array; `args[0]` is the context kind
+ * @param[in]     argc 参数个数 / Argument count
+ *
+ * @return 带 2D 方法表的宿主对象；节点非 `canvas`、类型不是 `2d`/`2d-context` 或无画布时返回 `null` / A host object carrying the 2D method table, or `null` when the node is not a `canvas`, the kind is not `2d`/`2d-context`, or there is no canvas
+ *
+ * @note 方法表 `ctx_methods` 中的每个条目都会以 `js_native_new` 装成函数挂到返回对象上 / Every entry of `ctx_methods` is wrapped with `js_native_new` and attached to the returned object
+ */
 JsValue hpe_js_canvas_get_context(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     HpeCanvas *c;
@@ -338,6 +575,13 @@ JsValue hpe_js_canvas_get_context(HpeJs *js, HpeDomNode *node, JsValue *args, in
     return obj;
 }
 
+/**
+ * @brief 画布模块的安装钩子（当前为空实现）/ Install hook for the canvas module (currently a no-op)
+ *
+ * @param[in,out] js JS 运行时上下文（未使用）/ JS runtime context (unused)
+ *
+ * @note `getContext` 由 DOM 元素方法表分派，无需全局安装；此钩子仅为对称与未来的 3D 上下文保留 / `getContext` is dispatched from the DOM element method table, so nothing needs a global install; the hook exists for symmetry and a future 3D context
+ */
 void hpe_js_canvas_install(HpeJs *js)
 {
     HPE_UNUSED(js);

@@ -9,7 +9,6 @@
 #include "platform/hpe_platform.h"
 #include "render/hpe_image.h"
 
-/* ---------------- layout context ---------------- */
 
 typedef struct {
     float vw, vh;         /* viewport size; used as the initial containing block */
@@ -325,8 +324,9 @@ static float measure_preferred_w(LayoutCtx *ctx, HpeBox *box);
 /* the grid pass sizes its `auto` columns from the items' max-content widths,
  * so it needs the table helper before the table section is defined */
 static float table_cell_pref_w(LayoutCtx *ctx, HpeBox *cell);
-
 /* ---------------- box tree ---------------- */
+
+
 
 static HpeBox *build_element(HpeDomNode *node, HpeStylesheet *sheet,
                              const HpeStyle *parent_style);
@@ -746,7 +746,6 @@ static HpeBox *build_element(HpeDomNode *node, HpeStylesheet *sheet, const HpeSt
     return box;
 }
 
-/* ---------------- inline content ---------------- */
 
 typedef struct {
     const char *text;
@@ -916,8 +915,9 @@ static void line_add_run(HpeBox *block, int idx, const char *text, int len, cons
     run->descent = descent;
     run->line_height = line_height;
 }
-
 /* ---------------- float bands ---------------- */
+
+
 
 /**
  * @brief 求区间内浮动态带留给行盒的水平范围 / Compute the horizontal span a float band leaves for line boxes in a y-range
@@ -1977,8 +1977,9 @@ static float layout_vertical_block(LayoutCtx *ctx, HpeBox *box, float x, float y
     block_position_abspos_children(ctx, box);
     return m[0] + box->border_box.h + m[2];
 }
-
 /* ---------------- block layout ---------------- */
+
+
 
 /**
  * @brief 求解替换元素的 used 内容尺寸并写回样式 / Solve a replaced element's used content size and write it back into the style
@@ -2074,6 +2075,16 @@ static void repl_solve_size(float iw, float ih, float bw, float bh, float *w, fl
     }
 }
 
+/**
+ * @brief 求解替换元素的 used 内容尺寸 / Solve a replaced element's used content size
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 替换盒 / Replaced box
+ * @param[in]     cb_w 包含块宽度，解析百分比 / Containing block width, used to resolve percentages
+ * @param[in]     cb_h 包含块高度，解析百分比 / Containing block height, used to resolve percentages
+ *
+ * @note 由固有尺寸与作者的 width/height 声明推出 used 尺寸，再受 min/max 夹紧；box-sizing 在此被归一化掉，结果以 px 写回 style 并存入 `repl_used_w`/`repl_used_h` / The used size comes from the intrinsic size and the author's width/height declaration, then clamped by min/max; box-sizing has been normalised away here, so the result is written back to the style in px and stored in `repl_used_w`/`repl_used_h`
+ */
 static void replaced_used_size(LayoutCtx *ctx, HpeBox *box, float cb_w, float cb_h)
 {
     HpeStyle *st = &box->style;
@@ -2716,7 +2727,16 @@ static FlexItem *flex_collect_items(LayoutCtx *ctx, HpeBox *box, float inner_w, 
     return items;
 }
 
-/* auto margins soak up the free space before justify-content runs */
+/**
+ * @brief 用正剩余空间填充 auto 外边距 / Soak up free space with a row's auto margins
+ *
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     free_space 剩余空间 / Free space
+ * @param[in]     autos auto 外边距个数 / Number of auto margins
+ *
+ * @note 解析后的值要写回 item 自身样式，因为它的排版趟会把 `auto` 外边距自行解析为 0 / The resolved value must reach the item's own layout pass, which resolves `auto` margins to zero on its own
+ */
 static void flex_row_absorb_automargins(FlexItem *items, int n, float free_space, int autos)
 {
     float share = free_space / (float)autos;
@@ -2735,7 +2755,16 @@ static void flex_row_absorb_automargins(FlexItem *items, int n, float free_space
     }
 }
 
-/* negative free space is taken back in proportion to shrink × basis */
+/**
+ * @brief 按 shrink×basis 比例回收负剩余空间 / Take back negative free space in proportion to shrink times basis
+ *
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     free_space 负剩余空间 / Negative free space
+ * @param[in]     shrink_sum flex-shrink×basis 之和 / Sum of flex-shrink times basis
+ *
+ * @note `shrink×basis` 为 0 的项不参与回收 / Items whose shrink times basis is 0 are left untouched
+ */
 static void flex_row_apply_shrink(FlexItem *items, int n, float free_space, float shrink_sum)
 {
     int i;
@@ -2921,8 +2950,15 @@ static float flex_line_baseline(const HpeStyle *st, const FlexItem *items, const
  *
  * @note 两趟：先测量各行交叉轴尺寸，再落位并对齐 / Two passes: measure each line's cross size, then place and align
  */
-/* With `align-items:stretch` an item without an explicit height fills the line
- * box, exactly like a block with `height:auto` filling its containing block. */
+/**
+ * @brief 把无显式高度的 stretch 项拉伸到行交叉尺寸 / Stretch auto-height stretch items to the line's cross size
+ *
+ * @param[in]     st 容器样式 / Container style
+ * @param[in,out] ln flex 行 / Flex line
+ * @param[in,out] items flex item 数组 / Flex item array
+ *
+ * @note 只有 `height:auto` 且交叉轴对齐为 `stretch` 的项被拉伸，相当于 `height:auto` 的块填满包含块 / Only items with `height:auto` and `stretch` cross-axis alignment grow, just as a `height:auto` block fills its containing block
+ */
 static void flex_row_stretch_line(HpeStyle *st, FlexLine *ln, FlexItem *items)
 {
     int k;
@@ -2941,9 +2977,20 @@ static void flex_row_stretch_line(HpeStyle *st, FlexLine *ln, FlexItem *items)
     }
 }
 
-/* Pass 1 for one row line: settle the line's main sizes and justify offsets,
- * lay its items out once to learn the line's cross extent, then apply
- * `align-items: stretch` for items without an explicit height. */
+/**
+ * @brief row 测量趟：确定主轴尺寸、justify 偏移与行交叉范围 / Row measure pass: settle the line's main sizes, justify offsets and cross extent
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box flex 容器盒 / Flex container box
+ * @param[in,out] ln flex 行 / Flex line
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h 内容区高度基准 / Inner height basis
+ * @param[in]     own_h 容器自身高度，未定为负 / Container's own height, negative when unset
+ * @param[in]     nl 容器的行数 / Number of lines in the container
+ *
+ * @note 先按 auto 外边距/grow/shrink/justify 定主轴位置，把每项排一遍以求得行交叉范围；显式容器高度且只有一行时，行交叉尺寸取该高度，使 stretch 生效 / Main-axis positions come from auto margins, grow, shrink and justify; each item is laid out once to learn the line's cross extent; a definite container height sets a single line's cross size so stretch can fill it
+ */
 static void flex_row_measure_line(LayoutCtx *ctx, HpeBox *box, FlexLine *ln, FlexItem *items,
                                   float inner_w, float inner_h, float own_h, int nl)
 {
@@ -2990,7 +3037,17 @@ static void flex_row_measure_line(LayoutCtx *ctx, HpeBox *box, FlexLine *ln, Fle
     flex_row_stretch_line(st, ln, items);
 }
 
-/* Pass 2: translate each line to its final cross offset and align its items. */
+/**
+ * @brief row 落位趟：把各行平移到最终交叉偏移并对其项 / Row placement pass: translate each line to its final cross offset and align its items
+ *
+ * @param[in,out] box flex 容器盒 / Flex container box
+ * @param[in]     lines flex 行数组 / Flex line array
+ * @param[in]     nl 行数 / Number of lines
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     wrap_reverse wrap-reverse 为 1（行序反转）/ 1 for wrap-reverse, reversing the line order
+ *
+ * @note 逐行按交叉尺寸与 gap 推进游标，再对每项做基线或交叉轴对齐 / The cursor advances by each line's cross size plus the gap, then every item is aligned by baseline or cross axis
+ */
 static void flex_row_place_lines(HpeBox *box, FlexLine *lines, int nl, FlexItem *items,
                                  int wrap_reverse)
 {
@@ -3012,6 +3069,21 @@ static void flex_row_place_lines(HpeBox *box, FlexLine *lines, int nl, FlexItem 
     }
 }
 
+/**
+ * @brief 排版一个横向 flex 容器 / Lay out a horizontal (row / row-reverse) flex container
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box flex 容器盒 / Flex container box
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h 内容区高度基准 / Inner height basis
+ * @param[in]     own_h 容器自身高度，未定为负 / Container's own height, negative when unset
+ *
+ * @return 交叉轴高度：各行交叉之和与自身高度取较大者 / Cross-axis height, the larger of the summed line cross sizes and the own height
+ *
+ * @note 先把 item 切成行，再逐行测量、累计交叉尺寸、最后落位 / Items are split into lines first, then measured line by line, summed and finally placed
+ */
 static float flex_layout_row(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n, float inner_w,
                              float inner_h, float own_h)
 {
@@ -3049,8 +3121,16 @@ static float flex_layout_row(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n
  *
  * @note 主轴为纵向，故先横向量出每个 item 的高度再按 `own_h` 分行 / The main axis is vertical, so each item is measured first and then split into lines against `own_h`
  */
-/* A column's cross axis is horizontal: a `stretch` item without an explicit
- * width fills the container, and any item wider than the container is capped. */
+/**
+ * @brief 求解 column 项的交叉轴宽度 / Resolve the cross-axis widths of a column's items
+ *
+ * @param[in]     st 容器样式 / Container style
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ *
+ * @note `stretch` 且宽度为 auto 的项填满容器，其余超过可用宽度时被截到可用宽度 / A `stretch` item with an auto width fills the container; any other item wider than the available width is capped
+ */
 static void flex_col_resolve_widths(HpeStyle *st, FlexItem *items, int n, float inner_w)
 {
     int i;
@@ -3067,7 +3147,17 @@ static void flex_col_resolve_widths(HpeStyle *st, FlexItem *items, int n, float 
     }
 }
 
-/* Measure each column item's main (height) size at its resolved width. */
+/**
+ * @brief 度量每个 column 项的主轴高度 / Measure each column item's main-axis height
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box flex 容器盒 / Flex container box
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     inner_h 内容区高度基准 / Inner height basis
+ *
+ * @note 按已定的宽度把每项排一遍，取其边框盒高加垂直外边距作为主轴尺寸 / Each item is laid out at its resolved width; the border-box height plus the vertical margins becomes the main size
+ */
 static void flex_col_measure_items(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n,
                                    float inner_h)
 {
@@ -3081,8 +3171,16 @@ static void flex_col_measure_items(LayoutCtx *ctx, HpeBox *box, FlexItem *items,
     }
 }
 
-/* On a column the main sizes can grow/shrink against a definite container
- * height. */
+/**
+ * @brief 在确定容器高度下伸缩 column 项的主轴尺寸 / Grow or shrink column items' main sizes against a definite container height
+ *
+ * @param[in]     st 容器样式 / Container style
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     own_h 容器自身高度；非正时不做处理 / Container's own height; nothing happens when it is not positive
+ *
+ * @note 按 grow/shrink×basis 分配正负剩余空间，并把增量写进三个盒矩形 / Positive and negative free space is shared by grow or shrink times basis, and the delta is applied to all three box rects
+ */
 static void flex_col_flex_main(HpeStyle *st, FlexItem *items, int n, float own_h)
 {
     float total = 0.0f, grow_sum = 0.0f, shrink_sum = 0.0f, free_space;
@@ -3114,8 +3212,16 @@ static void flex_col_flex_main(HpeStyle *st, FlexItem *items, int n, float own_h
     }
 }
 
-/* Size each line's cross extent: a definite container width sets a single line,
- * otherwise the widest item's outer width does. */
+/**
+ * @brief 确定各 column 行的交叉尺寸 / Settle each column line's cross size
+ *
+ * @param[in,out] lines flex 行数组 / Flex line array
+ * @param[in]     nl 行数 / Number of lines
+ * @param[in]     items flex item 数组 / Flex item array
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ *
+ * @note 确定容器宽度且只有一行时取该宽度，否则取行内最宽项的外宽 / A definite container width sets a single line, otherwise the widest item's outer width does
+ */
 static void flex_col_line_cross(FlexLine *lines, int nl, FlexItem *items, float inner_w)
 {
     int li;
@@ -3136,8 +3242,15 @@ static void flex_col_line_cross(FlexLine *lines, int nl, FlexItem *items, float 
     }
 }
 
-/* Stretch the auto-width, stretch-aligned items of a column line to the line's
- * cross size before they are placed. */
+/**
+ * @brief 把无显式宽度的 stretch 项拉伸到行交叉尺寸 / Stretch auto-width stretch items to the line's cross size
+ *
+ * @param[in]     st 容器样式 / Container style
+ * @param[in,out] ln flex 行 / Flex line
+ * @param[in,out] items flex item 数组 / Flex item array
+ *
+ * @note 仅当项的 align-self 或被继承的 align-items 为 `stretch` 且宽度 auto 时才拉伸 / Only items whose `align-self` or the inherited `align-items` is `stretch` and whose width is auto grow
+ */
 static void flex_col_stretch_line(HpeStyle *st, FlexLine *ln, FlexItem *items)
 {
     int k;
@@ -3155,6 +3268,21 @@ static void flex_col_stretch_line(HpeStyle *st, FlexLine *ln, FlexItem *items)
     }
 }
 
+/**
+ * @brief 排版一个纵向 flex 容器 / Lay out a vertical (column / column-reverse) flex container
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box flex 容器盒 / Flex container box
+ * @param[in,out] items flex item 数组 / Flex item array
+ * @param[in]     n item 个数 / Number of items
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h 内容区高度基准 / Inner height basis
+ * @param[in]     own_h 容器自身高度，未定为负 / Container's own height, negative when unset
+ *
+ * @return 交叉轴（宽度）总尺寸，不含末尾 gap / Total cross-axis (width) extent, without a trailing gap
+ *
+ * @note 主轴为纵向：先定各 item 宽度、度量高度、按 `own_h` 分行，再逐行沿横向推进游标落位 / The main axis is vertical: widths are settled, heights measured and lines split against `own_h`, then placement advances a horizontal cursor line by line
+ */
 static float flex_layout_column(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n, float inner_w,
                                 float inner_h, float own_h)
 {
@@ -3382,8 +3510,16 @@ typedef struct {
     float gap, x0, y0, inner_w, inner_h;
 } GridState;
 
-/* Collect the in-flow block-level children as grid items. Returns 0 when there
- * is nothing to lay out. */
+/**
+ * @brief 收集流内块级子盒为 grid item / Collect the in-flow block-level children as grid items
+ *
+ * @param[in]     box grid 容器盒 / Grid container box
+ * @param[out]    g grid 状态，接收 item 数组 / Grid state receiving the item array
+ *
+ * @return 有 item 返回 1，否则 0 / 1 when there is something to lay out, else 0
+ *
+ * @note 跳过流外（绝对/固定）子盒；行内/文本子盒不参与（标签间的空白不算 item）；跨度由 grid-column/row 的行号推出并夹紧到上限 / Out-of-flow boxes are skipped; inline and text children do not participate (whitespace between tags is not an item); spans come from the grid-column/row lines and are clamped to the maximum
+ */
 static int grid_collect_items(HpeBox *box, GridState *g)
 {
     HpeBox *child;
@@ -3412,7 +3548,14 @@ static int grid_collect_items(HpeBox *box, GridState *g)
     return g->n > 0;
 }
 
-/* Explicit column grid, or one column per item when no template is given. */
+/**
+ * @brief 确定网格列数 / Resolve the grid's column count
+ *
+ * @param[in]     st 计算样式 / Computed style
+ * @param[in,out] g grid 状态 / Grid state
+ *
+ * @note 有显式列模板时取其轨道数；否则取各 item 跨度之和，夹紧到 [1, `HPE_GRID_MAX_TRACKS`] / An explicit column template contributes its track count; otherwise the sum of the items' spans is clamped to `[1, HPE_GRID_MAX_TRACKS]`
+ */
 static void grid_resolve_ncols(HpeStyle *st, GridState *g)
 {
     int i;
@@ -3433,7 +3576,17 @@ static void grid_resolve_ncols(HpeStyle *st, GridState *g)
  * `taken[r][c]` records occupancy; the row dimension is bounded by
  * HPE_GRID_MAX_ROWS so an over-long column template cannot overflow. Returns 0
  * when placement hit a wall (the caller then just stops adding rows). */
-/* Mark the cells an item occupies in the occupancy grid. */
+
+/**
+ * @brief 在占位网格中标记 item 覆盖的单元 / Mark the cells an item occupies in the occupancy grid
+ *
+ * @param[in]     col 起始列 / Starting column
+ * @param[in]     row 起始行 / Starting row
+ * @param[in]     colspan 列跨度 / Column span
+ * @param[in]     rowspan 行跨度 / Row span
+ *
+ * @note 超出列/行上限的部分被忽略 / Cells beyond the column or row limit are ignored
+ */
 static void grid_mark_taken(unsigned char taken[][HPE_GRID_MAX_TRACKS], int col, int row,
                             int colspan, int rowspan)
 {
@@ -3446,8 +3599,21 @@ static void grid_mark_taken(unsigned char taken[][HPE_GRID_MAX_TRACKS], int col,
 /* One axis fixed, the other auto: scan that axis for a free run, advancing the
  * auto cursors, and report the chosen cell in *out_c / *out_r. On a no-room
  * break the item still lands on the last tried cell, as the reference does. */
-/* Advance the auto cursor one step along the free axis. Returns 1 when the
- * scan has exhausted every axis and the caller should stop probing. */
+
+/**
+ * @brief 沿空闲轴推进自动放置游标一步 / Advance the auto-placement cursor one step along the free axis
+ *
+ * @param[in]     g grid 状态 / Grid state
+ * @param[in]     it grid item / Grid item
+ * @param[in]     col_flow grid-auto-flow:column 为 1 / 1 for `grid-auto-flow:column`
+ * @param[in]     flow_rows 列流下的行数 / Row count under column flow
+ * @param[in]     cc 当前列 / Current column
+ * @param[in]     rr 当前行 / Current row
+ * @param[out]    cursor_c 游标列 / Cursor column
+ * @param[out]    cursor_r 游标行 / Cursor row
+ *
+ * @return 轴已穷尽返回 1（调用方应停止探测）/ 1 when the scan has exhausted every axis and the caller should stop probing
+ */
 static int grid_slide_cursor(const GridState *g, const GridItem *it, int col_flow, int flow_rows,
                              int cc, int rr, int *cursor_c, int *cursor_r)
 {
@@ -3485,6 +3651,20 @@ static int grid_slide_cursor(const GridState *g, const GridItem *it, int col_flo
     return 0;
 }
 
+/**
+ * @brief 为 item 找到第一个放得下的空闲槽位 / Find the first free slot that fits the item
+ *
+ * @param[in]     g grid 状态 / Grid state
+ * @param[in]     it grid item / Grid item
+ * @param[in]     col_flow grid-auto-flow:column 为 1 / 1 for `grid-auto-flow:column`
+ * @param[in]     flow_rows 列流下的行数 / Row count under column flow
+ * @param[in,out] cursor_c 游标列 / Cursor column
+ * @param[in,out] cursor_r 游标行 / Cursor row
+ * @param[out]    out_c 选中列 / Chosen column
+ * @param[out]    out_r 选中行 / Chosen row
+ *
+ * @note 某轴已显式定位时该轴固定只扫另一轴；无空位被迫停止时 item 仍落在最后尝试的单元 / An explicitly positioned axis is pinned while the other is scanned; when the scan runs out of room the item still lands on the last tried cell
+ */
 static void grid_find_slot(const GridState *g, const GridItem *it,
                            unsigned char taken[][HPE_GRID_MAX_TRACKS], int col_flow, int flow_rows,
                            int *cursor_c, int *cursor_r, int *out_c, int *out_r)
@@ -3517,7 +3697,20 @@ static void grid_find_slot(const GridState *g, const GridItem *it,
     *out_r = rr;
 }
 
-/* Advance the auto cursor past the item just placed. */
+/**
+ * @brief 越过刚放置的 item 推进自动游标 / Advance the auto cursor past the item just placed
+ *
+ * @param[in]     g grid 状态 / Grid state
+ * @param[in]     it grid item / Grid item
+ * @param[in]     col_flow grid-auto-flow:column 为 1 / 1 for `grid-auto-flow:column`
+ * @param[in]     flow_rows 列流下的行数 / Row count under column flow
+ * @param[in]     cc 刚放置的列 / Column just placed
+ * @param[in]     rr 刚放置的行 / Row just placed
+ * @param[out]    cursor_c 新游标列 / New cursor column
+ * @param[out]    cursor_r 新游标行 / New cursor row
+ *
+ * @note 行流越过末列则回绕到下一行，列流越过底行则回绕到右一列 / Row flow wraps to the next row past the last column, column flow wraps right past the bottom row
+ */
 static void grid_advance_cursor(const GridState *g, const GridItem *it, int col_flow, int flow_rows,
                                 int cc, int rr, int *cursor_c, int *cursor_r)
 {
@@ -3539,6 +3732,16 @@ static void grid_advance_cursor(const GridState *g, const GridItem *it, int col_
     }
 }
 
+/**
+ * @brief 自动放置所有 grid item / Auto-place every grid item
+ *
+ * @param[in,out] g grid 状态 / Grid state
+ * @param[in]     st 计算样式 / Computed style
+ *
+ * @return 成功返回 1 / 1 on success
+ *
+ * @note 显式给出两轴位置的 item 无需扫描直接占位，其余按 auto-flow 游标填空隙 / An item positioned on both axes occupies its cell directly; the rest fill gaps through the auto-flow cursor
+ */
 static int grid_autoplace(GridState *g, HpeStyle *st)
 {
     unsigned char taken[HPE_GRID_MAX_ROWS][HPE_GRID_MAX_TRACKS];
@@ -3578,8 +3781,14 @@ static int grid_autoplace(GridState *g, HpeStyle *st)
     return 1;
 }
 
-/* Row track sizes from the template; `auto` / `fr` rows start at 0 and grow to
- * fit their items later. nrows is settled from the placed items. */
+/**
+ * @brief 由行模板求行轨道尺寸并确定行数 / Resolve row track sizes from the row template and settle the row count
+ *
+ * @param[in]     st 计算样式 / Computed style
+ * @param[in,out] g grid 状态 / Grid state
+ *
+ * @note 行数由已放置 item 的行跨度推出；px 轨道取值、百分比轨道取内容高比例，`auto`/`fr` 轨道先置 0 稍后按其 item 撑高 / The row count comes from the placed items' row spans; px tracks take their value and percentage tracks a fraction of the inner height, while `auto`/`fr` tracks start at 0 and grow to fit their items later
+ */
 static void grid_row_tracks(HpeStyle *st, GridState *g)
 {
     int i, r;
@@ -3604,8 +3813,15 @@ static void grid_row_tracks(HpeStyle *st, GridState *g)
     }
 }
 
-/* Hint each auto column with its single-column items' preferred width, then
- * resolve the column tracks. */
+/**
+ * @brief 提示 auto 列宽并求解列轨道 / Hint the auto columns and resolve the column tracks
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in]     st 计算样式 / Computed style
+ * @param[in,out] g grid 状态 / Grid state
+ *
+ * @note 先用单跨 item 的优先宽度提示各 auto 列；有列模板时交 grid_resolve_tracks，否则列间均分宽度；超出模板的隐式列取剩余均分 / Single-column items hint the auto columns with their preferred width first; an explicit template goes through grid_resolve_tracks, otherwise the width is shared equally, with implicit columns past the template taking the leftover share
+ */
 static void grid_col_tracks(LayoutCtx *ctx, HpeStyle *st, GridState *g)
 {
     int i, c;
@@ -3636,8 +3852,14 @@ static void grid_col_tracks(LayoutCtx *ctx, HpeStyle *st, GridState *g)
     }
 }
 
-/* Row track sizes: every row gets the tallest single-row item in it, then a
- * spanning item pushes its rows when it needs more room. */
+/**
+ * @brief 求每行的行高 / Measure the height of every grid row
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] g grid 状态 / Grid state
+ *
+ * @note 单行 item 取该行最高的边框盒高；跨行 item 需要更多空间时把增量平均加到它覆盖的各行 / A single-row item sets the row to the tallest border-box height; a spanning item that needs more room has its extra shared equally across the rows it covers
+ */
 static void grid_measure_rows(LayoutCtx *ctx, GridState *g)
 {
     int i, r, k;
@@ -3676,8 +3898,14 @@ static void grid_measure_rows(LayoutCtx *ctx, GridState *g)
     }
 }
 
-/* align-content: compute the row offsets, then shift / spread the whole grid
- * inside the container. */
+/**
+ * @brief 按 align-content 在容器内平移/分布整个网格 / Shift or spread the whole grid inside the container per `align-content`
+ *
+ * @param[in]     st 计算样式 / Computed style
+ * @param[in,out] g grid 状态 / Grid state
+ *
+ * @note 先算出各行顶边，再用富余空间按 center/end/space-between/space-around 调整；无富余空间时直接返回 / Row top edges are computed first, then adjusted by the extra space per center/end/space-between/space-around; it returns immediately when there is no extra space
+ */
 static void grid_align_content(HpeStyle *st, GridState *g)
 {
     float total_h, extra;
@@ -3706,8 +3934,15 @@ static void grid_align_content(HpeStyle *st, GridState *g)
     }
 }
 
-/* Place pass: layout each item in its cell, then apply justify-items
- * (stretch by default). */
+/**
+ * @brief 把每个 item 排进其单元格并应用 justify-items / Lay out each item in its cell and apply `justify-items`
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in]     st 计算样式 / Computed style
+ * @param[in,out] g grid 状态 / Grid state
+ *
+ * @note 先由列宽与 gap 算出各列 x；`justify-items` 默认 stretch（拉宽 auto 宽度的 item），center 与 flex-end 平移盒 / Column x positions come from the track widths and gaps; `justify-items` defaults to stretch (widening an auto-width item), while center and flex-end translate the box
+ */
 static void grid_place_items(LayoutCtx *ctx, HpeStyle *st, GridState *g)
 {
     float col_x[HPE_GRID_MAX_TRACKS];
@@ -4070,8 +4305,15 @@ typedef struct {
     int ncols;
 } TableCtx;
 
-/* Pass 1: place every cell in a grid slot and derive the column count.
- * Returns 0 when the table has no rows or no cells. */
+/**
+ * @brief 把每个单元格放入网格槽位并求列数 / Place every table cell into a grid slot and derive the column count
+ *
+ * @param[in,out] t 表格上下文 / Table context
+ *
+ * @return 有行且有单元格返回 1，否则 0 / 1 when the table has rows and cells, else 0
+ *
+ * @note 早前行 rowspan 覆盖的列先被标记占用再放本行单元格；列数取所有槽位的最右边界并夹紧到 `HPE_TABLE_MAX_COLS` / Columns covered by rowspans from earlier rows are marked occupied before this row's cells are placed; the column count is the rightmost slot edge, clamped to `HPE_TABLE_MAX_COLS`
+ */
 static int table_place_slots(TableCtx *t)
 {
     int r, i;
@@ -4106,10 +4348,14 @@ static int table_place_slots(TableCtx *t)
     return 1;
 }
 
-/* Pass 2: per-column preferred width, splitting a spanning cell.
- * A cell that spans n columns contributes its preferred width divided by n
- * to each of those columns, which is what the automatic algorithm does
- * when distributing a spanning cell's minimum. */
+/**
+ * @brief 求每列的优先宽度（拆分跨列单元格）/ Per-column preferred width, splitting a spanning cell
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] t 表格上下文 / Table context
+ *
+ * @note 跨列单元格把其优先宽度按列数均分给各列；随后若该跨列合计仍超过各列之和，再把差额均摊回去 / A spanning cell contributes its preferred width divided by its span to each column; if its total still exceeds the columns' sum, the shortfall is redistributed back
+ */
 static void table_col_pref_widths(LayoutCtx *ctx, TableCtx *t)
 {
     int r, i, c;
@@ -4148,10 +4394,15 @@ static void table_col_pref_widths(LayoutCtx *ctx, TableCtx *t)
     table_resolve_cols(ctx, &t->cols, t->ncols, t->inner_w, t->spacing);
 }
 
-/* Row heights: measure each cell at its final column width; layout_block with a
- * provisional y = 0 gives the natural height without committing the geometry,
- * so the row height is known before final placement. A spanning cell then
- * expands the rows it covers when its own height exceeds their combined band. */
+/**
+ * @brief 求每行的行高 / Measure the height of every table row
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] t 表格上下文 / Table context
+ * @param[out]    row_h 接收每行高度 / Receives each row's height
+ *
+ * @note 在最终列宽下用 y=0 的临时排布取自然高，不提交几何；跨行单元格超过其覆盖行合计时把增量平均加到这些行 / Each cell is laid out at its final column width with a provisional y of 0 so the natural height is known before placement; a spanning cell taller than its rows' combined band has the extra shared evenly
+ */
 static void table_measure_rows(LayoutCtx *ctx, TableCtx *t, float *row_h)
 {
     int r, i;
@@ -4189,9 +4440,16 @@ static void table_measure_rows(LayoutCtx *ctx, TableCtx *t, float *row_h)
     }
 }
 
-/* Pass 3: final placement. A cell always fills the column band it occupies,
- * exactly as a browser does, and a vertically stretched cell fills its row band
- * so backgrounds and borders tile without gaps. */
+/**
+ * @brief 最终放置每个单元格 / Final placement of every table cell
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] t 表格上下文 / Table context
+ * @param[in]     row_h 每行高度 / Per-row heights
+ * @param[in]     row_top 每行顶边 / Per-row top edges
+ *
+ * @note 单元格始终填满其列带，`auto` 高度时还填满行带，使背景与边框无缝平铺 / A cell always fills its column band and, with an auto height, its row band, so backgrounds and borders tile without gaps
+ */
 static void table_place_cells(LayoutCtx *ctx, TableCtx *t, const float *row_h, const float *row_top)
 {
     int r, c, i;
@@ -4227,7 +4485,17 @@ static void table_place_cells(LayoutCtx *ctx, TableCtx *t, const float *row_h, c
     }
 }
 
-/* Lay the caption and every row out, returning the content bottom. */
+/**
+ * @brief 排版标题与所有行并返回内容底边 / Lay out the caption and every row, returning the content bottom
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] t 表格上下文 / Table context
+ * @param[in]     caption 标题盒，可为 `NULL` / Caption box, may be `NULL`
+ *
+ * @return 内容底边的文档 y / Content bottom in document coordinates
+ *
+ * @note 标题在内容顶部先排版并横跨整表，其后各行由 `border-spacing` 的垂直分量分隔 / The caption is laid out first at the content top and spans the table, after which rows are separated by the vertical `border-spacing`
+ */
 static float table_layout_rows(LayoutCtx *ctx, TableCtx *t, HpeBox *caption)
 {
     float y = t->box->content_box.y;
@@ -4251,6 +4519,18 @@ static float table_layout_rows(LayoutCtx *ctx, TableCtx *t, HpeBox *caption)
     return y;
 }
 
+/**
+ * @brief 排版一个表格容器 / Lay out a table container
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 表格盒 / Table box
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h 内容区高度基准 / Inner height basis
+ *
+ * @return 内容高度；无行或无法放槽位时返回 0 / The content height, or 0 when there are no rows or slots cannot be placed
+ *
+ * @note 顺序为收集行、放槽位、求列宽、排行高、落位单元格；标题在行之上且横跨整表 / The order is collect rows, place slots, resolve column widths, measure rows then place cells; the caption sits above the rows and spans the table
+ */
 static float layout_table(LayoutCtx *ctx, HpeBox *box, float inner_w, float inner_h)
 {
     TableCtx t;
@@ -4503,8 +4783,21 @@ static void block_flow_block_child(LayoutCtx *ctx, HpeBox *box, HpeBox *child, f
  *
  * @note flex 容器走 flex 分支；浮动子盒离开常规流 / A flex container takes the flex branch; floated children leave the flow
  */
-/* Non-block-flow containers (flex / table / grid) hand their inner layout to the
- * dedicated routine. Returns 1 when the display was handled here. */
+/**
+ * @brief 把 flex/table/grid 容器交给各自的内层排版 / Hand a flex/table/grid container to its dedicated inner layout
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 块盒 / Block box
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h_base 内容区高度基准 / Inner height basis
+ * @param[out]    out_had_block 置 0（该 display 由内层排版处理）/ Set to 0, since the inner layout handles the display
+ * @param[out]    out_prev_bottom 置 0 / Set to 0
+ * @param[out]    out_bottom 内容底边的文档 y / Content bottom in document coordinates
+ *
+ * @return 此处已处理返回 1，否则 0 / 1 when the display was handled here, else 0
+ *
+ * @note 只认 flex/table/grid；普通块流返回 0 由调用方继续 / Only flex, table and grid are claimed; an ordinary block flow returns 0 for the caller to continue
+ */
 static int block_flow_special_display(LayoutCtx *ctx, HpeBox *box, float inner_w,
                                       float inner_h_base, int *out_had_block,
                                       float *out_prev_bottom, float *out_bottom)
@@ -4525,8 +4818,22 @@ static int block_flow_special_display(LayoutCtx *ctx, HpeBox *box, float inner_w
     return 1;
 }
 
-/* One in-flow child: floats leave the flow, block children run their own flow,
- * everything else joins the inline paragraph being built. */
+/**
+ * @brief 处理一个流内子盒（浮动 / 块级 / 行内）/ Handle one in-flow child (float / block / inline)
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 父块盒 / Parent block box
+ * @param[in,out] child 子盒 / Child box
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h_base 内容区高度基准 / Inner height basis
+ * @param[in]     m 父的四边外边距 / Parent's four margin sides
+ * @param[in]     b 父的四边边框宽度 / Parent's four border widths
+ * @param[in]     no_top_sep 父上边缘无分隔为 1 / 1 when the parent's top edge has no separator
+ * @param[in,out] fl 块级流状态 / Block flow state
+ * @param[in,out] para 正在累积的段落 / Paragraph being accumulated
+ *
+ * @note 浮动离开常规流（流外定位的浮动不动），块级子盒跑自己的块流，其余加入行内段落 / Floats leave the flow (an out-of-flow float is left alone), block children run their own flow and the rest join the inline paragraph
+ */
 static void block_flow_child(LayoutCtx *ctx, HpeBox *box, HpeBox *child, float inner_w,
                              float inner_h_base, const float m[4], const float b[4], int no_top_sep,
                              BlockFlow *fl, HpeParagraph *para)
@@ -4853,7 +5160,17 @@ static float block_content_height(LayoutCtx *ctx, HpeBox *box, float content_h, 
  *
  * @note 负责解析尺寸、排版子项、求解内容高，并放置流外后代 / Resolves the sizes, lays out the children, solves the content height and positions out-of-flow descendants
  */
-/* Re-derive the border and padding boxes from the settled content box. */
+/**
+ * @brief 由内容盒反推边框盒与内边距盒 / Re-derive the border and padding boxes from the settled content box
+ *
+ * @param[in,out] box 块盒 / Block box
+ * @param[in]     inner_w 内容区宽度 / Inner width
+ * @param[in]     inner_h 内容区高度 / Inner height
+ * @param[in]     p 四边内边距 / Four padding sides
+ * @param[in]     b 四边边框宽度 / Four border widths
+ *
+ * @note 以外边距盒原点与内容盒位置重新拼出两个矩形 / Both rects are rebuilt from the settled content-box position and the outer sizes
+ */
 static void block_box_rects(HpeBox *box, float inner_w, float inner_h, const float p[4],
                             const float b[4])
 {
@@ -4865,11 +5182,25 @@ static void block_box_rects(HpeBox *box, float inner_w, float inner_h, const flo
                             inner_w + p[3] + p[1], inner_h + p[0] + p[2]);
 }
 
-/* Element-level scroll container. A classic (non-overlay) scrollbar takes inline
- * space out of the content box, and `overflow:auto` only pays that cost once the
- * content is known to overflow -- browsers respond by laying the subtree out a
- * second time, which is exactly what the narrowing re-run below models.
- * `overflow:scroll` reserves unconditionally. */
+/**
+ * @brief 元素级滚动容器：预留滚动条并从内容盒扣除其宽度 / Element-level scroll container: reserve the scrollbar and take its gutter out of the content box
+ *
+ * @param[in]     ctx 布局上下文 / Layout context
+ * @param[in,out] box 块盒 / Block box
+ * @param[in]     avail_width 可用宽度 / Available width
+ * @param[in]     avail_height 可用高度 / Available height
+ * @param[in]     m 本盒的四边外边距 / This box's four margin sides
+ * @param[in]     p 四边内边距 / Four padding sides
+ * @param[in]     b 四边边框宽度 / Four border widths
+ * @param[in]     no_top_sep 上边缘无分隔为 1 / 1 when the top edge has no separator
+ * @param[in]     no_bottom_sep 下边缘无分隔为 1 / 1 when the bottom edge has no separator
+ * @param[in,out] had_block 是否出现过块级子项 / Whether a block child was seen
+ * @param[in,out] prev_bottom 最后一个子项的下外边距 / The last child's bottom margin
+ * @param[in,out] inner_w 内容区宽度，扣除滚动条后被写回 / Inner width, narrowed by the gutter and written back
+ * @param[in,out] inner_h 内容区高度，重排后被写回 / Inner height, written back after the re-run
+ *
+ * @note overflow 非 scroll/auto 时直接返回；`scroll` 无条件预留，`auto` 仅在内容溢出时收窄内容盒并重跑一次子树排版 / Returns immediately unless overflow is scroll or auto; `scroll` reserves unconditionally while `auto` narrows the box and re-runs the subtree only once the content overflows
+ */
 static void block_scroll_container(LayoutCtx *ctx, HpeBox *box, float avail_width, float avail_height,
                                    const float m[4], const float p[4], const float b[4], int no_top_sep,
                                    int no_bottom_sep, int *had_block, float *prev_bottom,

@@ -1,0 +1,628 @@
+{
+ "b_arg": {
+  "brief": "安全读取第 i 个实参 / Safely read the i-th actual argument",
+  "params": {
+   "a": "in:实参数组，可为 NULL / The actual argument array, may be NULL",
+   "argc": "实参个数 / Argument count",
+   "i": "实参下标 / Argument index"
+  },
+  "return": "存在则返回该实参，否则返回 undefined / The argument when present, otherwise undefined",
+  "note": "越界或 a 为 NULL 时返回 undefined / Returns undefined when out of range or when a is NULL"
+ },
+ "b_throw": {
+  "brief": "抛出 TypeError / Throw a TypeError",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "msg": "错误消息 / Error message"
+  },
+  "note": "抛出后并不中断控制流，调用方需自行返回 / Throwing does not divert control flow, so the caller must return on its own"
+ },
+ "buf_data_new": {
+  "brief": "分配一块共享字节存储 / Allocate a shared byte store",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "n": "字节长度 / Byte length"
+  },
+  "return": "新的共享存储，detached 初值为 0 / The new shared store, with detached starting at 0",
+  "note": "即使 n 为 0 也分配 1 字节 / One byte is allocated even when n is 0"
+ },
+ "ta_read_float": {
+  "brief": "从字节读出浮点元素 / Read a floating-point element from bytes",
+  "params": {
+   "p": "in:源字节地址 / Source byte address",
+   "t": "元素种类，bytes 为 4 或 8 / Element kind, whose bytes is 4 or 8"
+  },
+  "return": "读出的浮点值 / The floating-point value read",
+  "note": "按宿主字节序用 memcpy 取位；4 字节走 float，其余走 double / Bits are copied by memcpy in host byte order; 4 bytes go through float, the rest through double"
+ },
+ "ta_write_float": {
+  "brief": "把浮点值写进字节 / Write a floating-point value into bytes",
+  "params": {
+   "p": "out:目标字节地址 / Target byte address",
+   "t": "元素种类，bytes 为 4 或 8 / Element kind, whose bytes is 4 or 8",
+   "v": "待写入的数值 / The value to write"
+  },
+  "note": "4 字节先收窄为 float，8 字节直接写 double / 4 bytes are narrowed to float first, 8 bytes store the double directly"
+ },
+ "ta_int_store": {
+  "brief": "把数值截断并归约到整数元素位宽 / Truncate a number and reduce it to the element's bit width",
+  "params": {
+   "t": "元素种类 / Element kind",
+   "v": "待转换的数值 / The number to convert"
+  },
+  "return": "`v mod 2^bits` 的无符号表示 / The unsigned residue of `v` modulo 2^bits",
+  "note": "NaN 与 ±Infinity 归零；负数按补码意义上的模归约，与规范的 ToUintN 一致 / NaN and ±Infinity become zero; a negative value reduces modulo 2^bits in the two's-complement sense, matching ToUintN"
+ },
+ "ta_hexval": {
+  "brief": "十六进制字符转数值 / Convert a hex digit character to its value",
+  "params": {
+   "c": "字符 / Character"
+  },
+  "return": "0..15，非十六进制返回 0 / 0..15, or 0 when not a hex digit",
+  "note": "只识别小写 a-f，其它字符一律返回 0 / Only lowercase a-f is recognised and anything else yields 0"
+ },
+ "ta_store_big": {
+  "brief": "把一个 BigInt 写进 64 位元素 / Store a BigInt into a 64-bit element",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "p": "out:目标字节地址（8 字节小端）/ Target bytes, 8 little-endian",
+   "v": "待写入的值 / The value to store",
+   "is_signed": "有符号元素为 1 / 1 for a signed element"
+  },
+  "note": "先经 `BigInt.asIntN/asUintN(64, …)` 回绕，再按十六进制串取低 64 位，绕过 `double` 的精度与符号问题 / Wraps through `BigInt.asIntN/asUintN(64, …)` then takes the low 64 bits from a hex string, sidestepping `double` precision and sign issues"
+ },
+ "ta_store": {
+  "brief": "把一个 JS 值写进 TypedArray 元素 / Store a JS value into one typed-array element",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "p": "out:目标字节地址 / Target byte address",
+   "kind": "元素种类 / Element kind",
+   "v": "待写入的 JS 值 / The value to store"
+  },
+  "note": "BigInt 元素要求值为 BigInt，否则抛 TypeError；Uint8Clamped 做就近取整并夹紧到 0..255 / BigInt elements require a BigInt value and otherwise throw TypeError; Uint8Clamped rounds to nearest and clamps to 0..255"
+ },
+ "ta_load_bigu": {
+  "brief": "无符号 64 位字节转 BigInt / Box unsigned 64-bit bytes as a BigInt",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "p": "in:源字节地址（8 字节小端）/ Source bytes, 8 little-endian"
+  },
+  "return": "无符号 BigInt / The unsigned BigInt",
+  "note": "走十六进制串而非 `js_bigint_from_i64`，后者把最高位置位解读为负数 / Uses a hex string because `js_bigint_from_i64` reads a set top bit as negative"
+ },
+ "ta_load": {
+  "brief": "从 TypedArray 元素读出一个 JS 值 / Load one typed-array element as a JS value",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "p": "in:源字节地址 / Source byte address",
+   "kind": "元素种类 / Element kind"
+  },
+  "return": "BigInt 元素返回 `JS_BIGINT`，其余返回 `JS_NUM` / `JS_BIGINT` for BigInt elements, `JS_NUM` otherwise",
+  "note": "小宽度有符号元素按最高位做符号扩展 / Narrow signed elements are sign-extended from their top bit"
+ },
+ "view_byte_len": {
+  "brief": "求视图的字节长度 / Byte length of a view",
+  "params": {
+   "w": "视图描述 / The view descriptor"
+  },
+  "return": "DataView 返回字节数，TypedArray 返回元素数乘元素字节 / Byte count for a DataView, element count times element size for a typed array",
+  "note": "kind 小于 0 表示 DataView / A kind below 0 marks a DataView"
+ },
+ "ta_view_of": {
+  "brief": "取 TypedArray 的视图描述 / Fetch a typed array's view descriptor",
+  "params": {
+   "thisv": "接收者 / The receiver"
+  },
+  "return": "宿主指针；接收者不是 TypedArray 时返回 NULL / The host pointer, or NULL when the receiver is not a typed array",
+  "note": "以虚表地址 g_ta_vt 判定类型，而不用 host_type / Identity is checked by the vtable address g_ta_vt rather than host_type"
+ },
+ "dv_view_of": {
+  "brief": "取 DataView 的视图描述 / Fetch a DataView's view descriptor",
+  "params": {
+   "thisv": "接收者 / The receiver"
+  },
+  "return": "宿主指针；接收者不是 DataView 时返回 NULL / The host pointer, or NULL when the receiver is not a DataView",
+  "note": "以虚表地址 g_dv_vt 判定类型 / Identity is checked by the vtable address g_dv_vt"
+ },
+ "abuf_box_of": {
+  "brief": "取 ArrayBuffer 的缓冲区盒子 / Fetch an ArrayBuffer's buffer box",
+  "params": {
+   "v": "候选 ArrayBuffer / The candidate ArrayBuffer"
+  },
+  "return": "宿主指针；不是 ArrayBuffer 时返回 NULL / The host pointer, or NULL when v is not an ArrayBuffer",
+  "note": "以虚表地址 g_abuf_vt 判定类型 / Identity is checked by the vtable address g_abuf_vt"
+ },
+ "index_of": {
+  "brief": "把属性名解析为非负数组下标 / Parse a property name into a non-negative array index",
+  "params": {
+   "prop": "属性名 / Property name",
+   "out": "out:接收下标 / Receives the index"
+  },
+  "return": "是合法下标返回 1 / 1 when the name is a valid index",
+  "note": "拒绝空串、前导零与超过 9 位的数字 / Rejects the empty string, leading zeros and names longer than 9 digits"
+ },
+ "ta_sync_indices": {
+  "brief": "重建 TypedArray 的下标影子属性 / Rebuild a typed array's indexed shadow properties",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "w": "视图描述 / The view descriptor"
+  },
+  "note": "属性表让 `Object.keys`、for-of 与基于属性的取值路径都能看到元素，而真正的字节仍只存在于缓冲区 / The property table lets `Object.keys`, for-of and property-based reads see elements while the real bytes stay in the buffer"
+ },
+ "ta_sync_meta": {
+  "brief": "刷新 TypedArray 的元数据影子属性 / Refresh a typed array's metadata shadow properties",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "w": "视图描述 / The view descriptor"
+  },
+  "note": "写入 length、byteLength、byteOffset、BYTES_PER_ELEMENT 与 buffer；DataView 的 BYTES_PER_ELEMENT 取 1 / Sets length, byteLength, byteOffset, BYTES_PER_ELEMENT and buffer; BYTES_PER_ELEMENT is 1 for a DataView"
+ },
+ "ta_set_index": {
+  "brief": "写入一个 TypedArray 元素并刷新其影子属性 / Store one typed-array element and refresh its shadow property",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "w": "视图描述 / The view descriptor",
+   "i": "元素下标 / Element index",
+   "v": "待写入的值 / The value to store"
+  },
+  "return": "总是返回 1 / Always 1"
+ },
+ "norm_range": {
+  "brief": "把起止参数归一化为 `[start, end)` / Normalise a start/end argument pair",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "in:实参数组 / Actual argument array",
+   "argc": "实参个数 / Argument count",
+   "len": "长度上界 / Length upper bound",
+   "s": "out:接收起点 / Receives the start",
+   "e": "out:接收终点 / Receives the end"
+  },
+  "note": "负值从尾部计数，越界夹紧到 `[0, len]`；`end` 缺省为 `len` / Negative values count from the end and out-of-range values clamp to `[0, len]`; a missing end means `len`"
+ },
+ "abuf_vt_get": {
+  "brief": "读取 ArrayBuffer 的元数据 / Read an ArrayBuffer's metadata",
+  "params": {
+   "js": "JS 运行时上下文（未使用）/ JS runtime context (unused)",
+   "target": "缓冲区盒子（即宿主指针）/ The buffer box, i.e. the host pointer",
+   "prop": "属性名 / Property name",
+   "out": "out:接收属性值 / Receives the value"
+  },
+  "return": "属性被处理返回 1 / 1 when the property was handled",
+  "note": "只提供 byteLength / Only byteLength is provided"
+ },
+ "ta_vt_get": {
+  "brief": "TypedArray 的索引取值钩子 / Indexed-read hook for a typed array",
+  "params": {
+   "js": "JS 运行时上下文（未使用）/ JS runtime context (unused)",
+   "target": "视图描述（即宿主指针）/ The view descriptor, i.e. the host pointer",
+   "prop": "属性名 / Property name",
+   "out": "out:接收属性值 / Receives the value"
+  },
+  "return": "属性被处理返回 1 / 1 when the property was handled",
+  "note": "元数据（`length`、`byteOffset` 等）由影子属性提供，此处只负责数字下标；越界或已分离时返回 0 / Metadata such as `length` and `byteOffset` comes from the shadow properties, so only numeric indices are served here; an out-of-range or detached read yields 0"
+ },
+ "ta_vt_set": {
+  "brief": "TypedArray 的索引写入钩子 / Indexed-write hook for a typed array",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "target": "视图描述（即宿主指针）/ The view descriptor, i.e. the host pointer",
+   "prop": "属性名 / Property name",
+   "v": "待写入的值 / The value to store"
+  },
+  "return": "属性名是数字下标返回 1 / 1 when the name was a numeric index",
+  "note": "越界写入被静默丢弃但仍返回 1 / An out-of-range write is silently dropped yet still reports 1"
+ },
+ "abuf_make": {
+  "brief": "新建一个 ArrayBuffer 对象 / Create a new ArrayBuffer object",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "n": "字节长度 / Byte length"
+  },
+  "return": "新的 ArrayBuffer 值，原型为 arraybuffer_proto / The new ArrayBuffer value, whose prototype is arraybuffer_proto"
+ },
+ "abuf_require": {
+  "brief": "校验并解出视图所引用的 ArrayBuffer / Validate and unwrap the ArrayBuffer a view refers to",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "v": "候选 ArrayBuffer / The candidate ArrayBuffer",
+   "len": "out:接收字节长度，可为 `NULL` / Receives the byte length, may be `NULL`"
+  },
+  "return": "缓冲区盒子；不是 ArrayBuffer 时抛 `TypeError` / The buffer box, throwing `TypeError` when `v` is not an ArrayBuffer"
+ },
+ "view_make": {
+  "brief": "创建视图对象 / Create a view object",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "box": "共享缓冲区 / The shared buffer",
+   "bufv": "ArrayBuffer 值 / The ArrayBuffer value",
+   "kind": "`TaKind`，DataView 传 -1 / `TaKind`, or -1 for a DataView",
+   "proto": "视图原型 / The view prototype",
+   "off": "字节偏移 / Byte offset",
+   "count": "元素个数（DataView 为字节数）/ Element count, or byte count for a DataView"
+  },
+  "return": "新的视图对象值 / The new view object",
+  "note": "TypedArray 会同步下标与元数据影子属性，DataView 只设置 byteLength、byteOffset 与 buffer / A typed array syncs its indexed and metadata shadow properties while a DataView only sets byteLength, byteOffset and buffer"
+ },
+ "ab_ctor": {
+  "brief": "ArrayBuffer 构造器 / The ArrayBuffer constructor",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "忽略 / Ignored",
+   "a": "in:[length] / [length]",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "新的 ArrayBuffer / The new ArrayBuffer",
+  "note": "首参为 NaN 或负数时抛 RangeError / Throws RangeError when the first argument is NaN or negative",
+  "see": "abuf_make"
+ },
+ "ab_is_view": {
+  "brief": "ArrayBuffer.isView 的实现 / Implementation of ArrayBuffer.isView",
+  "params": {
+   "js": "JS 运行时上下文（未使用）/ JS runtime context (unused)",
+   "thisv": "忽略 / Ignored",
+   "a": "in:[value] / [value]",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "是 TypedArray 或 DataView 返回 true / true when the value is a typed array or a DataView",
+  "note": "只看宿主虚表是否为 g_ta_vt 或 g_dv_vt / Only checks whether the host vtable is g_ta_vt or g_dv_vt"
+ },
+ "ab_slice": {
+  "brief": "复制 ArrayBuffer 的一段字节 / Copy a byte span of an ArrayBuffer",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:[start, end] / [start, end]",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "装载副本的新 ArrayBuffer / A new ArrayBuffer holding the copy",
+  "note": "起止由 norm_range 归一化，负值从尾部计数、越界夹紧 / The range is normalised by norm_range, negative values counting from the end and out-of-range values clamping",
+  "warning": "接收者不是 ArrayBuffer 时抛 TypeError 并返回 undefined / Throws TypeError and returns undefined when the receiver is not an ArrayBuffer"
+ },
+ "ta_resync": {
+  "brief": "刷新 TypedArray 的影子属性 / Refresh a typed array's shadow properties",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:实参数组（未使用）/ Argument array (unused)",
+   "argc": "实参个数（未使用）/ Argument count (unused)",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "`undefined` / `undefined`",
+  "note": "通过 `buffer` 或另一个视图写入的字节已经生效，本方法只把结果同步进属性表 / Bytes written through `buffer` or another view already took effect; this only mirrors them into the property table"
+ },
+ "ta_build": {
+  "brief": "解析 TypedArray 构造实参并创建视图 / Resolve typed-array constructor arguments and create the view",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "kind": "元素种类 / Element kind",
+   "a": "in:实参数组 / Argument array",
+   "argc": "实参个数 / Argument count",
+   "proto": "目标原型 / The target prototype"
+  },
+  "return": "新的 TypedArray / The new typed array",
+  "note": "首参为数字时按元素个数新建缓冲区；为 ArrayBuffer 时按偏移与长度建立共享视图；其余按可迭代对象或类数组填充 / A numeric first argument allocates a fresh buffer, an ArrayBuffer creates a shared view honouring offset and length, anything else is filled from an iterable or array-like"
+ },
+ "ta_ctor": {
+  "brief": "TypedArray 构造器 / A typed array constructor",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "忽略 / Ignored",
+   "a": "in:构造实参 / Constructor arguments",
+   "argc": "实参个数 / Argument count",
+   "ud": "携带元素种类与原型的 TaCtor / The TaCtor carrying the element kind and prototype"
+  },
+  "return": "新的 TypedArray / The new typed array",
+  "note": "转发到 ta_build，元素种类取自 ud / Forwards to ta_build with the element kind taken from ud"
+ },
+ "dv_ctor": {
+  "brief": "构造 DataView / Construct a DataView",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "忽略 / Ignored",
+   "a": "in:实参数组，`a[0]` 必须是 ArrayBuffer / Argument array; `a[0]` must be an ArrayBuffer",
+   "argc": "实参个数 / Argument count",
+   "ud": "原型对象 / The prototype object"
+  },
+  "return": "新的 DataView / The new DataView",
+  "warning": "首参不是 ArrayBuffer 时抛 TypeError；偏移或长度越界时抛 RangeError / Throws TypeError when the first argument is not an ArrayBuffer and RangeError when the offset or length is out of range"
+ },
+ "ta_slice_m": {
+  "brief": "复制一段元素到新的 TypedArray / Copy a span of elements into a new typed array",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:`[start, end]` / `[start, end]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "装载副本的新 TypedArray / A new typed array holding the copy",
+  "note": "与 `subarray` 不同，结果拥有自己的缓冲区，写入互不影响 / Unlike `subarray` the result owns its buffer, so the two never alias"
+ },
+ "ta_subarray": {
+  "brief": "在同一缓冲区上建立子视图 / Build a sub-view over the same buffer",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:`[start, end]` / `[start, end]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "共享同一字节存储的新视图 / A new view sharing the same byte store",
+  "note": "与 slice 不同，结果与源共享缓冲区，写入互相可见；接收者不是 TypedArray 时返回 undefined / Unlike slice the result aliases the source buffer so writes are mutually visible; returns undefined when the receiver is not a typed array",
+  "see": "ta_slice_m"
+ },
+ "ta_copy_within": {
+  "brief": "在 TypedArray 内部复制元素 / Copy elements within a typed array",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:`[target, start, end]` / `[target, start, end]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "`undefined` / `undefined`",
+  "note": "单向复制；重叠区间按规范允许「就地覆写」的结果 / Copies forward only; an overlapping range gives the spec's in-place-overwrite result"
+ },
+ "dv_size_of": {
+  "brief": "由访问器名求元素字节数 / Element size for a DataView accessor name",
+  "params": {
+   "name": "访问器类型名，不含 get/set 前缀 / The accessor type name, without the get/set prefix"
+  },
+  "return": "1、2、4 或 8；无法识别返回 0 / 1, 2, 4 or 8, and 0 when unrecognised",
+  "note": "只识别 Int8/Uint8/Int16/Uint16/Int32/Uint32/Float32/Float64 / Only Int8, Uint8, Int16, Uint16, Int32, Uint32, Float32 and Float64 are recognised"
+ },
+ "dv_load_big": {
+  "brief": "把字节串按 BigInt 解读 / Read bytes as a BigInt",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "p": "in:源字节 / Source bytes",
+   "n": "字节数 / Byte count",
+   "is_signed": "有符号为 1 / 1 for a signed read"
+  },
+  "return": "读出的 BigInt / The BigInt read",
+  "note": "先按无符号十六进制串构造，有符号时再经 `BigInt.asIntN(n*8, …)` 解读 / Builds an unsigned hex string first and, when signed, reinterprets it through `BigInt.asIntN(n*8, …)`"
+ },
+ "dv_store_big": {
+  "brief": "把 BigInt 写进字节串 / Write a BigInt into bytes",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "p": "out:目标字节 / Target bytes",
+   "n": "字节数 / Byte count",
+   "v": "待写入的 BigInt / The BigInt to store"
+  },
+  "note": "先 `asUintN(n*8, v)` 回绕，负数按补码逐字节借位写出 / Wraps through `asUintN(n*8, v)` first and emits a negative value byte-wise with two's-complement borrow"
+ },
+ "dv_at": {
+  "brief": "取得 DataView 上指定偏移的字节地址 / Resolve the byte address at an offset inside a DataView",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "idx": "数据视图内的字节偏移 / Byte offset inside the view",
+   "width": "访问宽度 / Access width"
+  },
+  "return": "字节地址；越界时抛 `RangeError` 并返回 `NULL` / The byte address, or `NULL` after throwing `RangeError` when out of range",
+  "warning": "接收者不兼容时抛 TypeError 并返回 NULL / Throws TypeError and returns NULL when the receiver is incompatible"
+ },
+ "dv_get": {
+  "brief": "DataView 的取值方法 / A DataView getter method",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:[byteOffset] / [byteOffset]",
+   "argc": "实参个数 / Argument count",
+   "ud": "访问器类型名，如 Int32 / The accessor type name, e.g. Int32"
+  },
+  "return": "读出的值；Big 类型返回 BigInt，其余返回 Number / The value read: a BigInt for Big names, a Number otherwise",
+  "warning": "接收者不兼容或偏移越界时抛错并返回 undefined / Throws and returns undefined when the receiver is incompatible or the offset is out of range"
+ },
+ "dv_set": {
+  "brief": "DataView 的存值方法 / A DataView setter method",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:[byteOffset, value] / [byteOffset, value]",
+   "argc": "实参个数 / Argument count",
+   "ud": "访问器类型名 / The accessor type name"
+  },
+  "return": "总是返回 undefined / Always undefined",
+  "warning": "Big 类型要求值为 BigInt，否则抛 TypeError；偏移越界时抛 RangeError / Big names require a BigInt and otherwise throw TypeError; an out-of-range offset throws RangeError"
+ },
+ "ta_set_m": {
+  "brief": "把源数据写进 TypedArray / Copy source data into a typed array",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:`[source, offset]` / `[source, offset]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "`undefined` / `undefined`",
+  "note": "源可以是另一个 TypedArray（逐元素）或普通类数组（逐下标）；越界抛 `RangeError` / The source may be another typed array (element-wise) or a plain array-like (by index); overrunning the end throws `RangeError`"
+ },
+ "ta_fill_m": {
+  "brief": "用一个值填满 TypedArray 的一段 / Fill a span of a typed array with one value",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "接收者 / The receiver",
+   "a": "in:`[value, start, end]` / `[value, start, end]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "接收者本身 / The receiver itself",
+  "note": "起止缺省为整段，负值从尾部计数 / The range defaults to the whole array and negative bounds count from the end"
+ },
+ "b_def": {
+  "brief": "在对象上定义一个原生方法 / Define a native method on an object",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "target": "目标对象 / Target object",
+   "name": "方法名 / Method name",
+   "fn": "原生实现 / Native implementation",
+   "ud": "透传的用户数据 / Opaque user data",
+   "len": "形参个数 / Declared argument count"
+  },
+  "note": "同时设置函数的 name 与 length 属性 / Also sets the function's name and length properties"
+ },
+ "ta_borrow_array_methods": {
+  "brief": "让 TypedArray 继承数组的通用方法 / Give typed arrays the generic array methods",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "proto": "目标原型 / The target prototype"
+  },
+  "note": "`join` 只能借用（需要固定的 `this` 语义），`forEach`/`map` 等按属性读取同样有效，因为元素已同步为影子属性 / `join` is the only one that must be borrowed (its `this` semantics are fixed); `forEach`/`map` and friends work as-is because the elements are synced into shadow properties"
+ },
+ "ta_install_protos": {
+  "brief": "安装 ArrayBuffer、DataView 与 TypedArray 的原型方法 / Install the prototype methods of ArrayBuffer, DataView and typed arrays",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context"
+  },
+  "note": "定义 slice、全部 get/set 对、subarray、copyWithin、set、fill 与 resync，并借用数组的通用方法 / Defines slice, every get/set pair, subarray, copyWithin, set, fill and resync, and borrows the generic array methods",
+  "see": "ta_install_ctors"
+ },
+ "ta_install_ctors": {
+  "brief": "安装 ArrayBuffer、DataView 与各 TypedArray 构造器 / Install the ArrayBuffer, DataView and typed-array constructors",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context"
+  },
+  "note": "把构造器、原型与 BYTES_PER_ELEMENT 挂到全局对象，isView 挂在 ArrayBuffer 上 / Hangs the constructors, prototypes and BYTES_PER_ELEMENT off the global object, with isView on ArrayBuffer",
+  "see": "ta_install_protos"
+ },
+ "sab_ctor": {
+  "brief": "`SharedArrayBuffer` 构造器（单线程视图）/ SharedArrayBuffer constructor (single-thread view)",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "thisv": "忽略 / Ignored",
+   "a": "in:实参，a[0] 为字节长度 / Arguments; a[0] is the byte length",
+   "argc": "实参个数 / Argument count",
+   "ud": "未使用 / Unused"
+  },
+  "return": "新 SharedArrayBuffer 实例 / A new SharedArrayBuffer instance",
+  "note": "复用 ArrayBuffer 的布局，仅改类名 / Reuses the ArrayBuffer layout and only changes the class name"
+ },
+ "hpe_js_buffer_install": {
+  "brief": "初始化 ArrayBuffer、TypedArray、DataView 与 Atomics / Initialise ArrayBuffer, typed arrays, DataView and Atomics",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context"
+  },
+  "note": "建立三个原型对象并安装原型与构造器，最后安装 SharedArrayBuffer 与 Atomics 命名空间 / Creates the three prototype objects, installs the prototypes and constructors, then installs SharedArrayBuffer and the Atomics namespace",
+  "see": "hpe_js_is_typed_array"
+ },
+ "hpe_js_is_typed_array": {
+  "brief": "判断值是否为 TypedArray / Test whether a value is a typed array",
+  "params": {
+   "v": "候选值 / The candidate value"
+  },
+  "return": "是 TypedArray 返回 1，否则 0 / 1 when the value is a typed array, otherwise 0",
+  "note": "以虚表地址 g_ta_vt 判定，DataView 不计入 / Identity is the vtable g_ta_vt; a DataView does not count"
+ },
+ "atomics_target": {
+  "brief": "校验 Atomics 的第一个实参为 Int32Array 并返回元素指针 / Validate the Atomics target and return its element pointer",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "v": "目标 typed array / Target typed array",
+   "p": "out:接收 int32 元素指针 / Receives the int32 element pointer",
+   "n": "out:接收元素个数 / Receives the element count"
+  },
+  "return": "合法返回 1，否则抛错返回 0 / 1 when valid, otherwise throws and returns 0",
+  "note": "只接受非空的 Int32Array（kind 为 5）/ Only a non-empty Int32Array (kind 5) is accepted"
+ },
+ "atomics_index": {
+  "brief": "取 Atomics 操作的整数下标并校验越界 / Read and bounds-check an Atomics index",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "idx": "下标值 / The index value",
+   "n": "元素个数 / Element count"
+  },
+  "return": "合法下标；越界时抛错返回 -1 / The valid index, or -1 after throwing on out-of-range"
+ },
+ "at_load": {
+  "brief": "Atomics.load / Atomics.load",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "tv": "目标 typed array / Target typed array",
+   "a": "in:`[array, index]` / `[array, index]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "该位置的 int32 值；目标或下标非法时返回 undefined / The int32 at that slot, or undefined when the target or index is invalid"
+ },
+ "at_store": {
+  "brief": "Atomics.store / Atomics.store",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "tv": "目标 typed array / Target typed array",
+   "a": "in:`[array, index, value]` / `[array, index, value]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "写入后的 int32 值 / The int32 value after the store"
+ },
+ "at_rmw": {
+  "brief": "Atomics 读改写操作 / Atomics read-modify-write operations",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "tv": "目标 typed array / Target typed array",
+   "a": "in:操作数 / Operands",
+   "argc": "实参个数 / Argument count",
+   "ud": "操作码：0 add,1 sub,2 and,3 or,4 xor,5 exchange / Operation code"
+  },
+  "return": "操作前的旧值 / The previous value"
+ },
+ "at_compare_exchange": {
+  "brief": "Atomics.compareExchange / Atomics.compareExchange",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "tv": "目标 typed array / Target typed array",
+   "a": "in:`[array, index, expected, replacement]` / `[array, index, expected, replacement]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "交换前的旧值 / The old value before the exchange",
+  "note": "仅当旧值与 expected 相等时才写入 replacement / replacement is stored only when the old value equals expected"
+ },
+ "at_is_lock_free": {
+  "brief": "Atomics.isLockFree / Atomics.isLockFree",
+  "params": {
+   "js": "JS 运行时上下文（未使用）/ JS runtime context (unused)",
+   "tv": "未使用 / Unused",
+   "a": "in:`[size]` / `[size]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "size 为 1、2、4 或 8 返回 true / true when size is 1, 2, 4 or 8",
+  "note": "单线程下所有受支持的宽度都无需锁 / In a single-thread engine every supported width is trivially lock-free"
+ },
+ "at_wait": {
+  "brief": "Atomics.wait：单线程下立即返回 \"ok\" / Immediately returns \"ok\" in a single-thread engine",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "tv": "目标 typed array / Target typed array",
+   "a": "in:`[array, index, …]` / `[array, index, …]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "字符串 \"ok\" / The string \"ok\"",
+  "note": "无等待者，不做真实阻塞 / There are no waiters, so it never actually blocks"
+ },
+ "at_notify": {
+  "brief": "Atomics.notify：单线程下无等待者，返回 0 / No waiters in a single-thread engine, returns 0",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "tv": "目标 typed array / Target typed array",
+   "a": "in:`[array, index, …]` / `[array, index, …]`",
+   "argc": "实参个数 / Argument count",
+   "ud": "用户数据（未使用）/ User data (unused)"
+  },
+  "return": "被唤醒的等待者个数，恒为 0 / The number of waiters woken, always 0"
+ },
+ "atomics_install": {
+  "brief": "安装 Atomics 命名空间 / Install the Atomics namespace",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context"
+  },
+  "note": "单线程子集：支持 Int32Array 上的 load/store/算术/比较交换与 no-op wait/notify / Single-thread subset: Int32Array load/store/arithmetic/CAS plus no-op wait/notify"
+ }
+}

@@ -73,7 +73,6 @@ void js_node_add(HpeJs *js, JsNode *parent, JsNode *child)
     parent->kids[parent->kid_count++] = child;
 }
 
-/* ---------------- flow control ---------------- */
 
 enum { FLOW_NONE = 0, FLOW_RETURN, FLOW_BREAK, FLOW_CONTINUE };
 
@@ -96,8 +95,9 @@ static Flow flow_none(void)
     f.label = NULL;
     return f;
 }
-
 /* ---------------- forward declarations ---------------- */
+
+
 
 static JsValue eval_expr(HpeJs *js, JsEnv *env, JsNode *n);
 static Flow exec_stmt(HpeJs *js, JsEnv *env, JsNode *n);
@@ -147,6 +147,8 @@ static char *key_of_value(HpeJs *js, JsValue keyv)
 {
     return js_is_symbol(keyv) ? js_symbol_key(js, keyv) : js_to_string(js, keyv);
 }
+/* ---------------- Proxy / Reflect ---------------- */
+
 /* Proxy trap helpers: the call/construct paths need these before their own
  * definitions further down, so they are forward declared here. */
 static JsValue proxy_trap(HpeJs *js, JsObj *proxy, const char *name);
@@ -155,6 +157,8 @@ static int proxy_is(JsObj *o);
 static int proxy_get(HpeJs *js, JsObj *proxy, JsValue receiver, const char *prop, JsValue *out);
 static int proxy_set(HpeJs *js, JsObj *proxy, JsValue receiver, const char *prop, JsValue value);
 static int proxy_bool_trap(HpeJs *js, JsObj *proxy, const char *name, const char *prop, int *out);
+/* ---------------- fundamental operations (traps and Reflect share these) ------ */
+
 static JsValue fund_get(HpeJs *js, JsValue target, const char *key, JsValue receiver);
 static int fund_set(HpeJs *js, JsValue target, const char *key, JsValue value, JsValue receiver);
 static int fund_has(HpeJs *js, JsValue target, const char *key);
@@ -2728,8 +2732,9 @@ static JsValue class_eval(HpeJs *js, JsEnv *env, JsNode *n)
         js_env_declare(js, env, n->str, js_objval(ctor));
     return js_objval(ctor);
 }
-
 /* ---------------- expressions ---------------- */
+
+
 
 /**
  * @brief 求值对象字面量 / Evaluate an object literal
@@ -3840,6 +3845,7 @@ static JsValue eval_expr(HpeJs *js, JsEnv *env, JsNode *n)
     return js_undef();
 }
 /* ---------------- statements ---------------- */
+
 
 /**
  * @brief 提升函数声明与 `var` 绑定到函数/程序作用域 / Hoist function declarations and `var` bindings into the function/program scope
@@ -5087,7 +5093,6 @@ static Flow exec_stmt(HpeJs *js, JsEnv *env, JsNode *n)
     }
     return flow_none();
 }
-/* ---------------- es modules ---------------- */
 
 /* module states stored in JsModule.evaluated */
 enum { MOD_PENDING = 0, MOD_RUNNING = 1, MOD_DONE = 2 };
@@ -5686,7 +5691,6 @@ static JsValue native_alert(HpeJs *js, JsValue thisv, JsValue *args, int argc, v
     return native_console(js, thisv, args, argc, NULL);
 }
 
-/* ---------------- Math ---------------- */
 
 #define MATH1(name, expr)                                                                      \
     static JsValue name(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)           \
@@ -6131,7 +6135,6 @@ static JsValue native_is_finite(HpeJs *js, JsValue thisv, JsValue *args, int arg
     return js_bool(d == d && !isinf(d));
 }
 
-/* ---------------- URI helpers ---------------- */
 
 static const char *uri_unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()";
 
@@ -6231,7 +6234,6 @@ static JsValue native_decode_uri_component(HpeJs *js, JsValue thisv, JsValue *ar
     return js_string_len(js, out, o);
 }
 
-/* ---------------- legacy escape / unescape ---------------- */
 
 /**
  * @brief `escape` 的免转义字符集 / The unescaped character set used by `escape`
@@ -9274,7 +9276,6 @@ static JsValue bool_this_toString(HpeJs *js, JsValue thisv, JsValue *a, int argc
     return js_string(js, js_truthy(thisv) ? "true" : "false");
 }
 
-/* ---------------- JSON ---------------- */
 
 typedef struct {
     char *s;
@@ -9907,9 +9908,18 @@ static JsValue regex_obj_new(HpeJs *js, const char *pattern, const char *flags)
     return js_objval(o);
 }
 
-/* capture buffer shared by RegExp#exec/test and String#match/replace/split */
+/**
+ * @brief 判断正则对象是否带 `g` 标志 / Test whether a regex object carries the `g` flag
+ *
+ * @param[in]     thisv 正则对象 / The regex object
+ *
+ * @return `flags` 属性含 `g` 返回 1，否则返回 0 / 1 when the `flags` property contains `g`, otherwise 0
+ *
+ * @note 接收者非对象或 `flags` 不是字符串时直接返回 0 / Returns 0 immediately when the receiver is not an object or `flags` is not a string
+ */
 
-static int regex_is_global(JsValue thisv){
+static int regex_is_global(JsValue thisv)
+{
     JsValue fl;
     const char *s;
     if (thisv.t != JS_OBJ || !thisv.obj)
@@ -11010,7 +11020,6 @@ static JsValue error_this_toString(HpeJs *js, JsValue thisv, JsValue *a, int arg
     return js_string(js, js_to_string(js, thisv));
 }
 
-/* ---------------- Promise ---------------- */
 
 typedef struct {
     JsObj *promise;
@@ -13593,7 +13602,6 @@ static void install_console(HpeJs *js)
     install_performance(js);
 }
 
-/* ---------------- Proxy / Reflect ---------------- */
 
 /**
  * @brief 读取代理处理器的某个捕获器 / Read one trap from a proxy's handler
@@ -13777,7 +13785,6 @@ static JsValue proxy_new_call(HpeJs *js, JsObj *proxy, JsValue *args, int argc, 
     return call_value(js, NULL, t, js_objval(proxy->proxy_handler), fwd, 2, line);
 }
 
-/* ---------------- fundamental operations (traps and Reflect share these) ------ */
 
 /**
  * @brief [[Get]]：读取目标对象的属性 / [[Get]]: read a property from a target
@@ -14270,8 +14277,9 @@ static void install_proxy_reflect(HpeJs *js)
     js_obj_set(js, js->global_obj, "Reflect", js_objval(r));
     make_ctor(js, "Proxy", native_proxy_ctor, NULL, js->object_proto);
 }
-
 /* ---------------- WeakMap / WeakSet / WeakRef / FinalizationRegistry ---------------- */
+
+
 
 /**
  * @brief WeakMap / WeakSet 的内部存储：一张以对象身份为键的旁表 / Backing store for WeakMap / WeakSet: a side table keyed by object identity
@@ -14935,6 +14943,17 @@ static int eval_source_has_strict(const char *src)
            strstr(src, "use strict") < src + 256;
 }
 
+/**
+ * @brief 在指定词法环境中解析并执行一段源码 / Parse and execute a piece of source in a given lexical environment
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     source 源文本 / Source text
+ * @param[in,out] env 执行所用的词法环境 / The lexical environment used for execution
+ *
+ * @return 最后一条语句的返回值；语句被 `return`/`break` 等中断时为该控制流的返回值 / The value of the last statement, or that of the control flow when a `return`/`break` interrupts it
+ *
+ * @note `env->strict` 且源码未含严格指令时，先给源码包上 `"use strict";` 前缀再解析；随后提升声明并逐条执行语句 / When `env->strict` is set and the source lacks the directive, the source is prefixed with `"use strict";` before parsing; declarations are hoisted and the statements run one by one
+ */
 static JsValue js_eval_in_env(HpeJs *js, const char *source, JsEnv *env)
 {
     JsNode *prog;

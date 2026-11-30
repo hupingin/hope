@@ -75,8 +75,9 @@ static void hope_viewport_hook(void *ud, float *w, float *h, float *sx, float *s
 static void key_names_of(int vk, int printable, char *key, char *code, size_t n);
 static HpeDomNode *node_from_hit(HpeEngine *engine, int x, int y);
 static void nav_push(HpeEngine *engine, const char *path);
-
 /* ---------------- stylesheets ---------------- */
+
+
 
 /**
  * @brief 查找文档的 `<base href>` / Find the document's `<base href>`
@@ -458,7 +459,6 @@ static void style_sink(void *ud, int kind, HpeDomNode *target, const char *name,
     HpeEngine *engine = (HpeEngine *)ud;
     int need = HPE_REFLOW_NONE;
 
-    /* ---- author-sheet tracking ---- */
     if (is_style_host(target) || is_style_host(added) || is_style_host(removed)) {
         g_style_dirty = 1;
         if (is_style_host(added))
@@ -471,7 +471,6 @@ static void style_sink(void *ud, int kind, HpeDomNode *target, const char *name,
         need = HPE_REFLOW_LAYOUT;
     }
 
-    /* ---- reflow classification + scope ---- */
     if (kind == HPE_MUT_CHILD_LIST) {
         /* a node entering or leaving the tree moves boxes around its parent;
          * `target` is that parent (the child-list owner) */
@@ -1299,8 +1298,9 @@ static void hope_dialog_hook(void *ud, HpeDomNode *dialog, int kind)
     }
     engine->dirty = HPE_DIRTY_FULL;
 }
-
 /* ---------------- scroll API (v0.28) ---------------- */
+
+
 
 /**
  * @brief 在盒树中查找 DOM 节点对应的盒 / Find the box generated for a DOM node
@@ -1930,6 +1930,17 @@ static int nav_replay(HpeEngine *engine, int pos)
     return ok;
 }
 
+/**
+ * @brief 回退到上一历史项 / Go back to the previous history entry
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @return 发生了导航返回 1，否则 0 / 1 when a navigation happened, otherwise 0
+ *
+ * @note 历史位置已在首项时什么都不做 / Does nothing when the history position is already at the first entry
+ *
+ * @see hpe_engine_forward
+ */
 int hpe_engine_back(HpeEngine *engine)
 {
     if (!engine || engine->nav_pos <= 0)
@@ -1937,14 +1948,26 @@ int hpe_engine_back(HpeEngine *engine)
     return nav_replay(engine, engine->nav_pos - 1);
 }
 
+/**
+ * @brief 前进到下一历史项 / Go forward to the next history entry
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @return 发生了导航返回 1，否则 0 / 1 when a navigation happened, otherwise 0
+ *
+ * @note 历史位置已在末项时什么都不做 / Does nothing when the history position is already at the last entry
+ *
+ * @see hpe_engine_back
+ */
 int hpe_engine_forward(HpeEngine *engine)
 {
     if (!engine || engine->nav_pos + 1 >= engine->nav_count)
         return 0;
     return nav_replay(engine, engine->nav_pos + 1);
 }
-
 /* ---------------- tabs ---------------- */
+
+
 
 /**
  * @brief 取当前打开的标签数 / Get the number of open tabs
@@ -2017,6 +2040,15 @@ static int tab_restore(HpeEngine *engine, const HpeTab *t)
     return ok;
 }
 
+/**
+ * @brief 新建一个空白标签并切换过去 / Open a new blank tab and switch to it
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @return 成功返回 1，已达上限返回 0 / 1 on success, 0 when the tab limit is reached
+ *
+ * @note 先保存当前标签状态，再以空白页初始化新标签的导航环 / Saves the current tab's state first, then initialises the new tab's navigation ring with a blank page
+ */
 int hpe_engine_tab_new(HpeEngine *engine)
 {
     HpeTab *t;
@@ -2034,6 +2066,18 @@ int hpe_engine_tab_new(HpeEngine *engine)
     return 1;
 }
 
+/**
+ * @brief 关闭指定下标的标签 / Close the tab at the given index
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     index 待关闭标签的下标 / Index of the tab to close
+ *
+ * @return 成功返回 1，下标非法返回 0 / 1 on success, 0 for an invalid index
+ *
+ * @note 关闭最后一个标签会重置为空白页而不是关闭 / Closing the last tab resets it to the blank page instead
+ *
+ * @see hpe_engine_tab_new hpe_engine_tab_switch
+ */
 int hpe_engine_tab_close(HpeEngine *engine, int index)
 {
     HpeTab *t;
@@ -2061,6 +2105,18 @@ int hpe_engine_tab_close(HpeEngine *engine, int index)
     return 1;
 }
 
+/**
+ * @brief 切换到指定下标的标签 / Switch to the tab at the given index
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     index 目标标签下标 / Index of the target tab
+ *
+ * @return 成功返回 1；下标非法或已是当前标签返回 0 / 1 on success, 0 for an invalid index or the already-active tab
+ *
+ * @note 切换会保存当前标签的路径/历史/滚动，重载目标标签的文档并恢复其滚动 / Switching saves the current tab's path/history/scroll, reloads the target document and restores its scroll
+ *
+ * @see hpe_engine_tab_close
+ */
 int hpe_engine_tab_switch(HpeEngine *engine, int index)
 {
     if (!engine || index < 0 || index >= engine->tab_count || index == engine->tab_active)
@@ -2281,6 +2337,22 @@ int hpe_engine_wheel_event_ex(HpeEngine *engine, int x, int y, int delta_x, int 
     return hpe_js_dom_dispatch_ex(engine->js, node, "wheel", &init);
 }
 
+/**
+ * @brief 向页面派发滚轮事件 / Dispatch a wheel event into the page
+ *
+ * @param[in,out] engine 引擎实例，无 JS 上下文时返回 0 / Engine instance; 0 without a JS context
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     delta_x 水平滚动量（像素）/ Horizontal scroll amount in pixels
+ * @param[in]     lines 垂直滚动行数，正为下滚（按 `HPE_SCROLL_LINE_PX` 换算成 `deltaY`）/ Vertical scroll in lines, positive scrolls down (converted to `deltaY` via `HPE_SCROLL_LINE_PX`)
+ * @param[in]     mods `HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 打到指针下的元素上并向上冒泡；等价于 `hpe_engine_wheel_event_ex` 且只带垂直行数 / Targets the element under the pointer and bubbles; equivalent to `hpe_engine_wheel_event_ex` with only the vertical line count
+ *
+ * @see hpe_engine_wheel_event_ex
+ */
 int hpe_engine_wheel_event(HpeEngine *engine, int x, int y, int delta_x, float lines, int mods)
 {
     return hpe_engine_wheel_event_ex(engine, x, y, delta_x,
@@ -2330,6 +2402,23 @@ static int pointer_dispatch(HpeEngine *engine, const char *type, int x, int y,
     return hpe_js_dom_dispatch_ex(engine->js, node, type, &init);
 }
 
+/**
+ * @brief 派发 Pointer Events 子集事件 / Dispatch a Pointer Events subset event
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     kind 0 = pointerdown、1 = pointerup、2 = pointermove、3 = pointerenter、4 = pointerleave、5 = pointercancel / The event kind
+ * @param[in]     button 变化的按键（0 左、1 中、2 右）/ Button that changed (0 left, 1 middle, 2 right)
+ * @param[in]     buttons 当前按下的按键位掩码 / Bit mask of the buttons currently down
+ * @param[in]     pointer_id 指针标识 / Pointer identity
+ * @param[in]     pointer_type 指针种类（如 `"mouse"`）/ Pointer type such as `"mouse"`
+ * @param[in]     mods `HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 若脚本调用了 `setPointerCapture`，事件会改派到捕获元素；enter/leave 不冒泡 / A `setPointerCapture` redirects the event to the capturing element; enter/leave do not bubble
+ */
 int hpe_engine_pointer_event(HpeEngine *engine, int x, int y, int kind, int button,
                              int buttons, int pointer_id, const char *pointer_type, int mods)
 {
@@ -2343,6 +2432,18 @@ int hpe_engine_pointer_event(HpeEngine *engine, int x, int y, int kind, int butt
                             pointer_type, mods, 0, NULL);
 }
 
+/**
+ * @brief 在指针处派发可取消的 `contextmenu` / Dispatch a cancelable `contextmenu` at the pointer
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     button 触发按键（通常为 2）/ Triggering button, usually 2
+ * @param[in]     mods `HPE_MOD_*` 修饰键掩码 / The `HPE_MOD_*` modifier mask
+ * @param[out]    prevented 处理器调用 `preventDefault` 时置 1，可为 `NULL` / Set to 1 on `preventDefault`, may be `NULL`
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ */
 int hpe_engine_contextmenu(HpeEngine *engine, int x, int y, int button, int mods,
                            int *prevented)
 {
@@ -2353,6 +2454,18 @@ int hpe_engine_contextmenu(HpeEngine *engine, int x, int y, int button, int mods
                             1, "mouse", mods, 1, prevented ? prevented : &dummy);
 }
 
+/**
+ * @brief 派发拖放事件 / Dispatch a drag-and-drop event
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     kind 0 = dragstart、1 = dragover、2 = drop、3 = dragend / The event kind
+ *
+ * @return 有监听器触发返回 1，否则 0 / 1 when any listener ran, otherwise 0
+ *
+ * @note 事件对象带共享的 `dataTransfer`；`dragover` 的 `preventDefault` 记入引擎，决定随后的 `drop` 是否派发；`dragend` 派发到记录的拖拽源 / The event carries the shared `dataTransfer`; `preventDefault` on `dragover` is remembered and decides whether `drop` fires; `dragend` targets the recorded drag source
+ */
 int hpe_engine_drag_event(HpeEngine *engine, int x, int y, int kind)
 {
     static const char *names[] = { "dragstart", "dragover", "drop", "dragend", NULL };
@@ -2432,6 +2545,19 @@ static int drop_open_local_file(HpeEngine *engine, const char **paths, int count
     return opened;
 }
 
+/**
+ * @brief 把外部拖入的文件交给页面 / Deliver externally dropped files to the page
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     paths UTF-8 文件路径数组 / Array of UTF-8 file paths
+ * @param[in]     count 路径个数 / Number of paths
+ *
+ * @return 有监听器触发或页面未消费时自动打开了本地 HTML 返回 1，否则 0 / 1 when a listener ran or an unconsumed local HTML was auto-opened, otherwise 0
+ *
+ * @note 先清空并填充共享 `dataTransfer.files`，再依次派发 `dragover`/`drop`/`dragend`；页面未消费时本地 `.html`/`.htm` 按浏览器默认行为导航打开 / Clears and fills the shared `dataTransfer.files`, then dispatches `dragover`/`drop`/`dragend`; when the page did not consume the drop a local `.html`/`.htm` navigates as the browser default action
+ */
 int hpe_engine_drop_files(HpeEngine *engine, int x, int y, const char **paths, int count)
 {
     int i, fired = 0;
@@ -3048,6 +3174,16 @@ static void focus_fire_events(HpeEngine *engine, HpeDomNode *old, HpeDomNode *no
         hpe_js_dom_dispatch(engine->js, node, "focus", 0, 0);
 }
 
+/**
+ * @brief 设置焦点元素并同步 `:focus` 状态 / Set the focus element and sync the `:focus` state
+ *
+ * @param[in,out] engine 引擎实例，NULL 时直接返回 / Engine instance, returns immediately when NULL
+ * @param[in,out] node 新的焦点元素，`NULL` 表示清除焦点 / The new focus element, `NULL` clears the focus
+ *
+ * @note 清除旧焦点元素的 `:focus` 标记并置位新元素，派发 `blur`/`focus` 事件，随后重排并刷新状态行；`node` 与当前焦点相同时不做任何事 / Clears the previous focus element's `:focus` flag, sets the new one, dispatches `blur`/`focus`, then relayouts and refreshes the status line; nothing happens when `node` already owns the focus
+ *
+ * @see hpe_engine_focused_node
+ */
 void hpe_engine_set_focus(HpeEngine *engine, HpeDomNode *node)
 {
     HpeDomNode *old;
@@ -3186,8 +3322,9 @@ int hpe_engine_link_at(HpeEngine *engine, int index, const char **rel, const cha
         *href = engine->links[index].href;
     return 1;
 }
-
 /* ---------------- hit testing & events ---------------- */
+
+
 
 /**
  * @brief 在盒树中做命中测试，返回最深命中的盒 / Hit-test the box tree, returning the deepest matching box
@@ -3553,8 +3690,17 @@ int hpe_engine_mouse_event(HpeEngine *engine, int x, int y, int button, int down
  *
  * @see hpe_engine_mouse_event
  */
-/* `:active` tracks the element under the pointer while a button is held.
- * Returns 1 when the active element changed (so the caller recascades). */
+/**
+ * @brief 跟踪 `:active` 指针下的元素 / Track the `:active` element under the pointer
+ *
+ * @param[in,out] engine 引擎实例，提供活动元素槽 / Engine instance, supplies the active-element slot
+ * @param[in,out] node 指针当前所在的节点 / The node currently under the pointer
+ * @param[in]     down 按下为 1、抬起为 0 / 1 when pressed, 0 when released
+ *
+ * @return 活动元素发生变化返回 1（调用方据此重级联），否则 0 / 1 when the active element changed (so the caller recascades), otherwise 0
+ *
+ * @note 按下时把 `active` 标记从旧元素移到 `node`，抬起时清除该标记 / A press moves the `active` flag from the old element to `node`, a release clears it
+ */
 static int mouse_track_active(HpeEngine *engine, HpeDomNode *node, int down)
 {
     if (down) {
@@ -3647,6 +3793,21 @@ static void drag_move(HpeEngine *engine, int x, int y)
         hpe_engine_drag_event(engine, x, y, 1);
 }
 
+/**
+ * @brief 派发一次鼠标按下/抬起的全部事件 / Dispatch the full sequence of events for one mouse press or release
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in,out] node 鼠标下的命中节点 / The hit node under the pointer
+ * @param[in]     x X 坐标（窗口坐标）/ X coordinate in window space
+ * @param[in]     y Y 坐标（窗口坐标）/ Y coordinate in window space
+ * @param[in]     button 鼠标按键（0 左、2 右）/ Mouse button (0 left, 2 right)
+ * @param[in]     down 按下为 1、抬起为 0 / 1 when pressed, 0 when released
+ * @param[in]     mods 修饰键掩码 / Modifier mask
+ *
+ * @return 有事件监听器或默认行为发生返回 1，否则 0 / 1 when any listener or default action ran, otherwise 0
+ *
+ * @note 按下派发 `pointerdown`/`mousedown` 并记录拖拽起点；右键改走 `contextmenu`；抬起依次派发 `pointerup`/`mouseup`/`click` 及表单、`<summary>` 默认行为，拖拽进行中则派发 `drop`/`dragend` / A press dispatches `pointerdown`/`mousedown` and records a drag origin; the right button goes to `contextmenu`; a release dispatches `pointerup`/`mouseup`/`click` plus the form and `<summary>` default behaviours, or `drop`/`dragend` while a drag is in progress
+ */
 static int mouse_dispatch_events(HpeEngine *engine, HpeDomNode *node, int x, int y,
                                  int button, int down, int mods)
 {

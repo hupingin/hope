@@ -23,8 +23,9 @@ struct HpeBigInt {
 };
 
 static const char k_digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
-
 /* ---------------- allocation & helpers ---------------- */
+
+
 
 /**
  * @brief 数字字符转数值 / Convert a digit character to its value
@@ -124,8 +125,9 @@ static void bi_apply_sign(HpeBigInt *a, int sign)
     else
         a->sign = sign < 0 ? -1 : 1;
 }
-
 /* ---------------- magnitude arithmetic ---------------- */
+
+
 
 /**
  * @brief 比较两个大整数的绝对值 / Compare the magnitudes of two BigInts
@@ -251,8 +253,9 @@ static HpeBigInt *bi_mul_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
     bi_norm(r);
     return r;
 }
-
 /* ---------------- bit-level access ---------------- */
+
+
 
 /**
  * @brief 读取一个二进制位 / Read one bit
@@ -302,8 +305,9 @@ static void bi_shl1(HpeBigInt *a)
         a->n++;
     }
 }
-
 /* ---------------- division ---------------- */
+
+
 
 /**
  * @brief 用一个小整数除并就地取余 / Divide by a small integer in place
@@ -362,8 +366,9 @@ static void bi_divmod_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b, Hpe
     *qo = q;
     *ro = r;
 }
-
 /* ---------------- two's complement ---------------- */
+
+
 
 /**
  * @brief 把大整数写成定宽二进制补码 / Render a BigInt as fixed-width two's complement
@@ -451,8 +456,9 @@ static HpeBigInt *bi_from_twos(HpeJs *js, const uint32_t *t, int nl, int nbits, 
     r->sign = 1;
     return r;
 }
-
 /* ---------------- string conversion ---------------- */
+
+
 
 /**
  * @brief 按进制把大整数转成字符串 / Render a BigInt in the given radix
@@ -522,8 +528,16 @@ static HpeBigInt *bi_from_radix(HpeJs *js, const char *s, int radix)
     bi_norm(a);
     return a;
 }
-
 /* ---------------- primitive bridge ---------------- */
+
+
+/**
+ * @brief 判断值是否为 BigInt 原始值 / Test whether a value is a BigInt primitive
+ *
+ * @param[in]     v 候选值 / The candidate value
+ *
+ * @return 类型为 JS_BIGINT 且大整数指针非空返回 1 / 1 when the type is JS_BIGINT and the integer pointer is non-NULL
+ */
 
 int js_is_bigint(JsValue v)
 {
@@ -548,6 +562,16 @@ static JsValue bi_value(HpeBigInt *a)
     return v;
 }
 
+/**
+ * @brief 由 64 位有符号整数构造 BigInt / Build a BigInt from a signed 64-bit integer
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     v 源整数 / The source integer
+ *
+ * @return 新的 BigInt 值 / The new BigInt value
+ *
+ * @note 按幅值拆成 32 位 limb；先取幅值再定符号，避免 `INT64_MIN` 取负溢出 / The magnitude is split into 32-bit limbs before the sign is applied, avoiding an overflow when negating `INT64_MIN`
+ */
 JsValue js_bigint_from_i64(HpeJs *js, long long v)
 {
     HpeBigInt *a = bi_new(js, 3);
@@ -564,11 +588,33 @@ JsValue js_bigint_from_i64(HpeJs *js, long long v)
     return bi_value(a);
 }
 
+/**
+ * @brief 由指定进制的数字串构造 BigInt / Build a BigInt from a digit string in a given radix
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     digits 数字串，不含符号与进制前缀 / Digit string, without sign or radix prefix
+ * @param[in]     radix 进制（2..36）/ The radix (2..36)
+ *
+ * @return 解析出的 BigInt 值 / The parsed BigInt value
+ *
+ * @note digits 为 NULL 时按字符串 0 处理 / A NULL digits is treated as the string 0
+ */
 JsValue js_bigint_from_str(HpeJs *js, const char *digits, int radix)
 {
     return bi_value(bi_from_radix(js, digits ? digits : "0", radix));
 }
 
+/**
+ * @brief 把 BigInt 转成指定进制的字符串 / Render a BigInt as a string in a given radix
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     v 大整数 / The BigInt
+ * @param[in]     radix 进制（2..36）/ The radix (2..36)
+ *
+ * @return arena 中的字符串；v 不是 BigInt 时返回字符串 0 / A string in the arena, or the string 0 when v is not a BigInt
+ *
+ * @warning radix 不在 2..36 时置 RangeError，但仍继续返回一个结果 / radix outside 2..36 sets a RangeError but the function still returns a result
+ */
 char *js_bigint_to_radix(HpeJs *js, JsValue v, int radix)
 {
     if (radix < 2 || radix > 36)
@@ -578,16 +624,39 @@ char *js_bigint_to_radix(HpeJs *js, JsValue v, int radix)
     return bi_to_radix(js, (const HpeBigInt *)v.big, radix);
 }
 
+/**
+ * @brief 判断 BigInt 是否为零 / Test whether a BigInt is zero
+ *
+ * @param[in]     v 候选值 / The candidate value
+ *
+ * @return 是符号为 0 的 BigInt 返回 1 / 1 when v is a BigInt whose sign is 0
+ */
 int js_bigint_is_zero(JsValue v)
 {
     return js_is_bigint(v) && bi_is_zero((const HpeBigInt *)v.big);
 }
 
+/**
+ * @brief 取 BigInt 的符号 / Sign of a BigInt
+ *
+ * @param[in]     v 大整数 / The BigInt
+ *
+ * @return -1、0 或 1；v 不是 BigInt 时返回 0 / -1, 0 or 1, and 0 when v is not a BigInt
+ */
 int js_bigint_sign(JsValue v)
 {
     return js_is_bigint(v) ? ((const HpeBigInt *)v.big)->sign : 0;
 }
 
+/**
+ * @brief 把 BigInt 近似转换为 double / Convert a BigInt to a double approximation
+ *
+ * @param[in]     v 大整数 / The BigInt
+ *
+ * @return 数值近似；v 不是 BigInt 时返回 0.0 / The numeric approximation, or 0.0 when v is not a BigInt
+ *
+ * @note 从高位 limb 起按 base 2^32 累加，超出 double 精度的低位会丢失 / Accumulates from the top limb in base 2^32, losing low-order precision beyond what a double can hold
+ */
 double js_bigint_to_number(JsValue v)
 {
     const HpeBigInt *a;
@@ -600,8 +669,9 @@ double js_bigint_to_number(JsValue v)
         d = d * 4294967296.0 + (double)a->limb[i];
     return a->sign < 0 ? -d : d;
 }
-
 /* ---------------- operators ---------------- */
+
+
 
 /**
  * @brief 两个大整数的有符号加减 / Signed addition and subtraction of two BigInts
@@ -639,11 +709,32 @@ static HpeBigInt *bi_add_signed(HpeJs *js, const HpeBigInt *a, const HpeBigInt *
     return r;
 }
 
+/**
+ * @brief BigInt 的有符号加或减 / Signed addition or subtraction of two BigInts
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     l 左操作数 / Left operand
+ * @param[in]     r 右操作数 / Right operand
+ * @param[in]     sub 非零表示做减法 / Non-zero to subtract
+ *
+ * @return 结果 BigInt / The resulting BigInt
+ *
+ * @note 按符号分派到绝对值加减，不会就地修改操作数 / Dispatches to magnitude add or subtract by sign and never mutates the operands in place
+ */
 JsValue js_bigint_add(HpeJs *js, JsValue l, JsValue r, int sub)
 {
     return bi_value(bi_add_signed(js, (const HpeBigInt *)l.big, (const HpeBigInt *)r.big, sub));
 }
 
+/**
+ * @brief BigInt 相乘 / Multiply two BigInts
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     l 左操作数 / Left operand
+ * @param[in]     r 右操作数 / Right operand
+ *
+ * @return 积，符号为两操作数符号之积 / The product, whose sign is the product of the operand signs
+ */
 JsValue js_bigint_mul(HpeJs *js, JsValue l, JsValue r)
 {
     HpeBigInt *a = bi_mul_abs(js, (const HpeBigInt *)l.big, (const HpeBigInt *)r.big);
@@ -651,6 +742,18 @@ JsValue js_bigint_mul(HpeJs *js, JsValue l, JsValue r)
     return bi_value(a);
 }
 
+/**
+ * @brief BigInt 相除取商或余数 / Divide two BigInts for the quotient or the remainder
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     l 被除数 / Dividend
+ * @param[in]     r 除数 / Divisor
+ * @param[in]     want_rem 非零返回余数，否则返回商 / Non-zero to return the remainder, otherwise the quotient
+ *
+ * @return 商或余数；余数取被除数的符号，商取两符号之积 / The quotient or remainder, the remainder taking the dividend's sign and the quotient the product of both signs
+ *
+ * @warning 除数为零时抛 RangeError / Throws RangeError when the divisor is zero
+ */
 JsValue js_bigint_divmod(HpeJs *js, JsValue l, JsValue r, int want_rem)
 {
     HpeBigInt *q, *rem;
@@ -665,6 +768,14 @@ JsValue js_bigint_divmod(HpeJs *js, JsValue l, JsValue r, int want_rem)
     return bi_value(q);
 }
 
+/**
+ * @brief BigInt 取负 / Negate a BigInt
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     v 操作数 / The operand
+ *
+ * @return 取负后的新 BigInt / The negated BigInt
+ */
 JsValue js_bigint_neg(HpeJs *js, JsValue v)
 {
     HpeBigInt *a = bi_copy(js, (const HpeBigInt *)v.big);
@@ -672,6 +783,16 @@ JsValue js_bigint_neg(HpeJs *js, JsValue v)
     return bi_value(a);
 }
 
+/**
+ * @brief 比较两个 BigInt / Compare two BigInts
+ *
+ * @param[in]     l 左操作数 / Left operand
+ * @param[in]     r 右操作数 / Right operand
+ *
+ * @return 小于返回 -1，相等返回 0，大于返回 1 / -1 when less, 0 when equal, otherwise 1
+ *
+ * @note 先比符号；同号时正数直接比幅值、负数把幅值比较取反 / Compares signs first, then compares magnitudes directly for positive operands and negated for negative ones
+ */
 int js_bigint_cmp(JsValue l, JsValue r)
 {
     const HpeBigInt *a = (const HpeBigInt *)l.big;
@@ -703,6 +824,19 @@ static int bi_bitlen(const HpeBigInt *a)
     return 0;
 }
 
+/**
+ * @brief BigInt 幂运算 / BigInt exponentiation
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     l 底数 / Base
+ * @param[in]     r 指数 / Exponent
+ *
+ * @return l 的 r 次幂 / l raised to the power r
+ *
+ * @note 平方求幂，只遍历到指数的最高有效位；符号由底数符号与指数奇偶决定 / Exponentiation by squaring, iterating only to the exponent's top set bit; the sign follows the base's sign and the exponent's parity
+ *
+ * @warning 指数为负时抛 RangeError / Throws RangeError when the exponent is negative
+ */
 JsValue js_bigint_pow(HpeJs *js, JsValue l, JsValue r)
 {
     const HpeBigInt *base = (const HpeBigInt *)l.big;
@@ -754,6 +888,18 @@ static JsValue bi_bitwise(HpeJs *js, int op, const HpeBigInt *l, const HpeBigInt
     return bi_value(bi_from_twos(js, lt, nl, nl * 32, 1));
 }
 
+/**
+ * @brief BigInt 按位与、或、异或 / BigInt bitwise AND, OR or XOR
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     op 操作码 JS_OP_BAND、JS_OP_BOR 或 JS_OP_BXOR / The opcode JS_OP_BAND, JS_OP_BOR or JS_OP_BXOR
+ * @param[in]     l 左操作数 / Left operand
+ * @param[in]     r 右操作数 / Right operand
+ *
+ * @return 按位运算结果 / The bitwise result
+ *
+ * @note 把两个操作数展宽为等宽二进制补码后逐 limb 运算 / Both operands are widened to equal-width two's complement and combined limb by limb
+ */
 JsValue js_bigint_bitop(HpeJs *js, int op, JsValue l, JsValue r)
 {
     return bi_bitwise(js, op, (const HpeBigInt *)l.big, (const HpeBigInt *)r.big);
@@ -843,6 +989,20 @@ static HpeBigInt *bi_shr_n(HpeJs *js, const HpeBigInt *a, long long n)
     return b;
 }
 
+/**
+ * @brief BigInt 左移或算术右移 / BigInt left shift or arithmetic right shift
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     l 被移位数 / The value to shift
+ * @param[in]     r 移位数 / The shift count
+ * @param[in]     left 非零表示左移 / Non-zero for a left shift
+ *
+ * @return 移位后的 BigInt / The shifted BigInt
+ *
+ * @note 右移为算术语义（向下取整除以 2^n），负数丢弃低位后向零外舍入；移位数上限为 1e9 / The right shift is arithmetic (floor division by 2^n) and a negative result rounds away from zero when low bits are lost; the count is capped at 1e9
+ *
+ * @warning 移位数为负时抛 RangeError / Throws RangeError when the shift count is negative
+ */
 JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
 {
     const HpeBigInt *src = (const HpeBigInt *)l.big;
@@ -875,6 +1035,20 @@ JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
     return bi_value(a);
 }
 
+/**
+ * @brief BigInt.asIntN 与 asUintN 的实现 / Implementation of BigInt.asIntN and asUintN
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     bits 目标位宽 / The target bit width
+ * @param[in]     v 待回绕的值 / The value to wrap
+ * @param[in]     signedp 非零按有符号解读结果 / Non-zero to read the result as signed
+ *
+ * @return 回绕到 bits 位宽的结果 / The value wrapped to the bits bit width
+ *
+ * @note bits 为 0 或 v 不是 BigInt 时返回 0 / Returns 0 when bits is 0 or v is not a BigInt
+ *
+ * @warning bits 为 NaN、负数或大于 1e15 时抛 RangeError / Throws RangeError when bits is NaN, negative or above 1e15
+ */
 JsValue js_bigint_asn(HpeJs *js, double bits, JsValue v, int signedp)
 {
     int nb, nl;

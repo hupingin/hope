@@ -1,0 +1,19 @@
+{
+  "regex_is_global": {
+    "brief": "判断正则对象是否带 `g` 标志 / Test whether a regex object carries the `g` flag",
+    "params": {
+      "thisv": "正则对象 / The regex object"
+    },
+    "return": "`flags` 属性含 `g` 返回 1，否则返回 0 / 1 when the `flags` property contains `g`, otherwise 0",
+    "note": "接收者非对象或 `flags` 不是字符串时直接返回 0 / Returns 0 immediately when the receiver is not an object or `flags` is not a string"
+  },
+  "js_eval_in_env": {
+    "brief": "在指定词法环境中解析并执行一段源码 / Parse and execute a piece of source in a given lexical environment",
+    "params": {
+      "source": "源文本 / Source text",
+      "env": "inout:执行所用的词法环境 / The lexical environment used for execution"
+    },
+    "return": "最后一条语句的返回值；语句被 `return`/`break` 等中断时为该控制流的返回值 / The value of the last statement, or that of the control flow when a `return`/`break` interrupts it",
+    "note": "`env->strict` 且源码未含严格指令时，先给源码包上 `\"use strict\";` 前缀再解析；随后提升声明并逐条执行语句 / When `env->strict` is set and the source lacks the directive, the source is prefixed with `\"use strict\";` before parsing; declarations are hoisted and the statements run one by one"
+  }
+}

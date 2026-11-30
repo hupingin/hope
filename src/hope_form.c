@@ -13,8 +13,9 @@
 #define DEFVAL_ATTR "data-defval"
 #define DEFCHK_ATTR "data-defchk"
 #define DEFSEL_ATTR "data-defsel"
-
 /* ---------------- classification ---------------- */
+
+
 
 /**
  * @brief 读 input 的 type 属性并归类 / Read an input's `type` attribute and classify it
@@ -41,6 +42,15 @@ static HpeFormKind input_kind(const HpeDomNode *node)
     return HPE_FK_BUTTON; /* button / submit / reset / image */
 }
 
+/**
+ * @brief 按标签与 `type` 属性归类控件 / Classify a control by tag and `type` attribute
+ *
+ * @param[in]     node 目标元素 / Target element
+ *
+ * @return 控件类别；非控件元素返回 `HPE_FK_OTHER` / The control kind; `HPE_FK_OTHER` when the node is not a control
+ *
+ * @note `input` 再按 `type` 细分，`textarea`/`select`/`button`/`progress`/`meter`/`output` 各成一类 / An `input` is refined by `type`, while `textarea`/`select`/`button`/`progress`/`meter`/`output` each map to their own kind
+ */
 HpeFormKind hpe_form_kind(const HpeDomNode *node)
 {
     const char *tag;
@@ -100,8 +110,20 @@ static void append_child_text(HpeDomNode *node, char *out, int cap, int *len)
             break;
     }
 }
-
 /* ---------------- value model ---------------- */
+
+
+/**
+ * @brief 读控件当前值 / Read a control's current value
+ *
+ * @param[in]     node 目标控件 / Target control
+ * @param[out]    out 接收以 NUL 结尾结果的缓冲 / Buffer receiving the NUL-terminated result
+ * @param[in]     cap 缓冲容量（字节）/ Buffer capacity in bytes
+ *
+ * @note 字段/滑杆/颜色/文件/按钮取 `value` 属性，select 取选中 option 的 `value` 或文本，textarea/output/progress/meter 拼接子文本 / Fields take the `value` attribute, a select takes the selected option's `value` or text, and textarea/output/progress/meter concatenate child text
+ *
+ * @warning `cap` 不大于 0 时直接返回且不写入缓冲 / Returns without writing when `cap` is not positive
+ */
 
 void hpe_form_value_get(const HpeDomNode *node, char *out, int cap)
 {
@@ -175,6 +197,14 @@ static void select_pick(HpeDomNode *select, HpeDomNode *opt)
     }
 }
 
+/**
+ * @brief 写控件当前值（不派发事件）/ Write a control's current value (no events fired)
+ *
+ * @param[in,out] node 目标控件 / Target control
+ * @param[in]     v 新值 / The new value
+ *
+ * @note 字段/按钮置 `value` 属性，select 先按 `value` 再按文本匹配 option 并移动 `selected` 标记，其余清空子节点后追加文本 / Fields set the `value` attribute, a select matches an option by `value` then by text and moves the `selected` mark, the rest drop their children and append a text node
+ */
 void hpe_form_value_set(HpeDomNode *node, const char *v)
 {
     HpeDomNode *c;
@@ -209,11 +239,26 @@ void hpe_form_value_set(HpeDomNode *node, const char *v)
     }
 }
 
+/**
+ * @brief 读控件的勾选状态 / Read a control's checked state
+ *
+ * @param[in]     node 目标控件 / Target control
+ *
+ * @return `checked` 属性存在返回 1，否则 0 / 1 when the `checked` attribute is present, otherwise 0
+ */
 int hpe_form_checked_get(const HpeDomNode *node)
 {
     return node && hpe_dom_attr(node, "checked") != NULL;
 }
 
+/**
+ * @brief 写控件的勾选状态 / Write a control's checked state
+ *
+ * @param[in,out] node 目标控件 / Target control
+ * @param[in]     on 1 勾选、0 取消 / 1 to check, 0 to uncheck
+ *
+ * @note 勾选写入空的 `checked` 属性，取消则移除该属性 / Checking sets an empty `checked` attribute and unchecking removes it
+ */
 void hpe_form_checked_set(HpeDomNode *node, int on)
 {
     if (!node)
@@ -224,6 +269,13 @@ void hpe_form_checked_set(HpeDomNode *node, int on)
         hpe_dom_remove_attr(node, "checked");
 }
 
+/**
+ * @brief 找控件所属的 `<form>` / Find a control's owning `<form>`
+ *
+ * @param[in]     node 目标控件 / Target control
+ *
+ * @return 最近的 `<form>` 祖先，无则 `NULL` / The nearest `<form>` ancestor, or `NULL`
+ */
 HpeDomNode *hpe_form_owner(const HpeDomNode *node)
 {
     const HpeDomNode *n;
@@ -233,8 +285,9 @@ HpeDomNode *hpe_form_owner(const HpeDomNode *node)
     }
     return NULL;
 }
-
 /* ---------------- default snapshots & reset ---------------- */
+
+
 
 /**
  * @brief 为单个控件记录默认值快照 / Record the default snapshot of one control
@@ -275,6 +328,13 @@ static void record_walk(HpeDomNode *n)
     }
 }
 
+/**
+ * @brief 为全部控件记录默认值快照 / Record default-value snapshots for every control
+ *
+ * @param[in,out] doc 文档节点 / Document node
+ *
+ * @note 快照存于保留属性 `data-defval`/`data-defchk`/`data-defsel`，供 `reset` 恢复；已记录过的控件不重复写入 / Snapshots live in the reserved attributes `data-defval`/`data-defchk`/`data-defsel` for `reset` to restore; a control that already has a snapshot is left untouched
+ */
 void hpe_form_record_defaults(HpeDomNode *doc)
 {
     if (doc)
@@ -326,13 +386,22 @@ static void reset_walk(HpeDomNode *n, HpeDomNode *form)
     }
 }
 
+/**
+ * @brief 重置一个 form 的控件或整份文档的控件 / Reset one form's controls or every control in the document
+ *
+ * @param[in,out] doc 文档节点，按全树查找控件 / Document node, controls are found tree-wide
+ * @param[in,out] form 目标 form，`NULL` 表示整份文档 / The target form, `NULL` for the whole document
+ *
+ * @note 每个控件恢复 `data-defval`/`data-defchk`，select 的每个 option 恢复 `data-defsel` / Every control is restored from `data-defval`/`data-defchk`, and each select option from `data-defsel`
+ */
 void hpe_form_reset(HpeDomNode *doc, HpeDomNode *form)
 {
     if (doc)
         reset_walk(doc->first_child ? doc : doc->first_child, form);
 }
-
 /* ---------------- event plumbing ---------------- */
+
+
 
 /**
  * @brief 派发一个事件并回报是否未被取消 / Dispatch an event and report whether it stayed uncancelled
@@ -366,8 +435,9 @@ static float attr_float(const HpeDomNode *n, const char *name, float dflt)
         return dflt;
     return f;
 }
-
 /* ---------------- focus / blur ---------------- */
+
+
 
 /**
  * @brief 失焦当前编辑控件（值有变则派发 `change`）/ Blur the currently edited control (`change` when the value changed)
@@ -407,8 +477,9 @@ static void focus_text_control(HpeEngine *engine, HpeDomNode *node)
     engine->form_value0 = hpe_strdup(buf);
     hpe_engine_set_focus(engine, node);
 }
-
 /* ---------------- radio groups ---------------- */
+
+
 
 /**
  * @brief 遍历兄弟链取消同组其它 radio 的勾选 / Walk a sibling chain unchecking other radios of the group
@@ -447,8 +518,9 @@ static void radio_exclusive(HpeDomNode *radio)
         scope = scope->parent;
     radio_walk_exclusive(scope, radio, name);
 }
-
 /* ---------------- select cycling ---------------- */
+
+
 
 /**
  * @brief 求 select 的第一个 option 子节点 / Find a select's first option child
@@ -489,8 +561,9 @@ static void select_cycle(HpeEngine *engine, HpeDomNode *sel)
     select_pick(sel, target);
     fire_input_change(engine, sel);
 }
-
 /* ---------------- button submit / reset ---------------- */
+
+
 
 /**
  * @brief 找一个元素（按 id）/ Find an element by its `id` attribute
@@ -574,8 +647,9 @@ static int button_activate(HpeEngine *engine, HpeDomNode *btn)
     }
     return 0;
 }
-
 /* ---------------- range ---------------- */
+
+
 
 /**
  * @brief 在盒树中找节点对应的盒 / Find the box generated for a DOM node
@@ -623,8 +697,9 @@ static int range_from_x(HpeEngine *engine, HpeDomNode *node, int x)
     hpe_dom_set_attr(node, "value", buf);
     return 1;
 }
-
 /* ---------------- click ---------------- */
+
+
 
 /**
  * @brief 执行可交互控件的类型相关默认行为 / Run an interactive control's kind-specific activation
@@ -663,6 +738,18 @@ static int activate_kind(HpeEngine *engine, HpeDomNode *node, int x)
     }
 }
 
+/**
+ * @brief 处理一次页面点击的控件默认行为 / Apply a page click's control default behaviour
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in,out] node 点击命中的元素 / The element under the click
+ * @param[in]     x 窗口 X 坐标 / Window X coordinate
+ * @param[in]     y 窗口 Y 坐标 / Window Y coordinate
+ *
+ * @return 控件状态被改变返回 1（调用方须 flush），否则 0 / 1 when the control state changed (the caller must flush), otherwise 0
+ *
+ * @note 复选框翻转、单选钮组互斥、submit/reset、select 换选项、label 转发、range 落点取值、文本控件聚焦；点击非可编辑控件使文本控件失焦；`disabled` 控件不参与交互 / Toggles a checkbox, applies radio-group exclusivity, runs submit/reset, cycles the select, forwards label clicks, hits the range thumb and focuses text controls; clicking anything non-editable blurs the edited control; a `disabled` control takes no part
+ */
 int hpe_form_click(HpeEngine *engine, HpeDomNode *node, int x, int y)
 {
     HpeDomNode *target;
@@ -688,8 +775,9 @@ int hpe_form_click(HpeEngine *engine, HpeDomNode *node, int x, int y)
     HPE_UNUSED(y);
     return activate_kind(engine, node, x);
 }
-
 /* ---------------- keyboard editing ---------------- */
+
+
 
 /**
  * @brief 求上一个 UTF-8 字符的起始偏移 / Find the start offset of the previous UTF-8 char
@@ -730,6 +818,18 @@ static void edit_insert(HpeEngine *engine, char *buf, int cap, const char *ins)
     engine->form_caret += ilen;
 }
 
+/**
+ * @brief 处理一次键盘事件的控件默认行为 / Apply a keyboard event's control default behaviour
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     vk 虚拟键码 / Virtual key code
+ * @param[in]     printable 可打印码点，0 表示非打印键 / Printable code point, 0 when not printable
+ * @param[in]     mods 修饰键掩码 / Modifier mask
+ *
+ * @return 控件状态被改变返回 1（调用方须 flush），否则 0 / 1 when the control state changed (the caller must flush), otherwise 0
+ *
+ * @note 仅作用于获得焦点的可编辑控件：打印字符插入、退格/删除按 UTF-8 边界擦除、方向/Home/End 移动插入符；每次编辑派发 `input`；含 Ctrl 修饰时不处理 / Only the focused editable control is affected: printable characters insert, Backspace/Delete erase on UTF-8 boundaries, arrows/Home/End move the caret; every edit dispatches `input`; a Ctrl modifier is ignored
+ */
 int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
 {
     HpeDomNode *node;
@@ -778,6 +878,19 @@ int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
     return changed;
 }
 
+/**
+ * @brief 替换焦点控件值中的一段文本（IME 预编辑用）/ Replace a text range in the focused control (for IME preedit)
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     start 起始字节偏移 / Start byte offset
+ * @param[in]     len 要替换的字节数 / Number of bytes to replace
+ * @param[in]     ins 替换文本（UTF-8）/ Replacement text in UTF-8
+ * @param[in]     fire_input 非 0 时派发 `input` 事件 / Dispatches an `input` event when non-zero
+ *
+ * @return 成功返回 1；无焦点控件或越界返回 0 / 1 on success, 0 without a focused control or on bad bounds
+ *
+ * @note 替换后插入符落在插入文本末尾；预编辑阶段传 `fire_input = 0`，提交时传 1 / The caret lands after the inserted text; pass `fire_input = 0` while preediting and 1 on commit
+ */
 int hpe_form_replace_text(HpeEngine *engine, int start, int len, const char *ins,
                           int fire_input)
 {
@@ -818,8 +931,9 @@ void hpe_form_focus_notify(HpeEngine *engine, HpeDomNode *node)
     else
         hpe_form_blur(engine);
 }
-
 /* ---------------- document load fixup ---------------- */
+
+
 
 /**
  * @brief 给无子内容、有 value 的按钮注入标签文本 / Inject label text into value-only buttons
@@ -878,6 +992,13 @@ static void install_walk(HpeDomNode *n)
     }
 }
 
+/**
+ * @brief 文档加载后安装表单控件 / Install form controls after a document load
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @note 递归记录全部控件的默认值快照，并给仅以 `value` 声明标签的按钮注入文本子节点 / Recursively records every control's default snapshot and injects label text into value-only buttons
+ */
 void hpe_form_install(HpeEngine *engine)
 {
     if (!engine || !engine->doc)

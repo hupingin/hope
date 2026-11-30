@@ -21,6 +21,14 @@ static int g_focus_caret = 0;
 #define FORM_TICK hpe_rgb(0, 100, 200)
 #define FORM_FILL hpe_rgb(0, 128, 0)
 
+/**
+ * @brief 记录本帧获得焦点的可编辑控件与插入符位置 / Remember this frame's focused editable control and its caret position
+ *
+ * @param[in]     node 获得焦点的控件 DOM 节点 / The focused control's DOM node
+ * @param[in]     caret 插入符在值中的位置 / Caret position within the value
+ *
+ * @note 保存到帧作用域的静态变量，绘制时用于决定哪个控件画插入符 / Stored in frame-scoped statics; painting uses them to decide which control draws a caret
+ */
 void hpe_paint_form_set_focus(const HpeDomNode *node, int caret)
 {
     g_focus_node = node;
@@ -313,6 +321,15 @@ static void paint_bar_fill(HpePixmap *pm, const HpeBox *box, HpeRect bb)
                       FORM_FILL);
 }
 
+/**
+ * @brief 绘制表单控件的外观 / Paint a form control's chrome
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 控件盒 / Control box
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ *
+ * @note 按标签与 `type` 分派：input 各类型（文本族画值/占位/密码圆点/插入符，checkbox 画勾、radio 画圆点、range 画滑杆、color 画色块、file 画内按钮与文件名），select 画当前项文本与下拉箭头，progress/meter 画轨道与填充 / Dispatches on the tag and `type`: the input kinds (text family paints value/placeholder/password dots/caret, checkbox a tick, radio a dot, range a slider, color a swatch, file an inner button and filename), select paints the selected text and a dropdown arrow, and progress/meter paint a track and fill
+ */
 void hpe_paint_form_control(HpePixmap *pm, const HpeBox *box, HpeRect bb)
 {
     const char *tag = box->node->tag ? box->node->tag : "";

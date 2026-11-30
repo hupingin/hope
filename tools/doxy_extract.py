@@ -218,12 +218,37 @@ def line_depths(mlines):
     return depths
 
 
+def extern_c_offset(mlines):
+    """Per-line brace-depth offset cancelling the `extern "C" {` wrapper.
+
+    Header prototypes sit at preprocessor scope yet inside an `extern "C" {`
+    block, which makes `line_depths` report depth 1. Returning 1 for every line
+    between that opener and its matching lone `}` (struct members never close a
+    line with a bare brace) lets those prototypes be seen at depth 0 again.
+    """
+    offsets = []
+    extra = 0
+    for line in mlines:
+        offsets.append(extra)
+        s = line.strip()
+        # `extern "C" {` — the string literal is blanked by mask(), so match
+        # the remaining tokens generically.
+        if re.match(r'^extern\s*\{\s*$', s):
+            extra = 1
+            continue
+        if extra and s == '}':
+            extra = 0
+    return offsets
+
+
 def find_prototypes(path):
     raw = open(path, encoding='utf-8', errors='replace').read()
     masked = mask(raw)
     mlines = masked.split('\n')
     rlines = raw.split('\n')
     depths = line_depths(mlines)
+    offsets = extern_c_offset(mlines)
+    depths = [d - o for d, o in zip(depths, offsets)]
     out = []
     i = 0
     while i < len(mlines):

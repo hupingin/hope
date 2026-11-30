@@ -1,0 +1,211 @@
+{
+ "hpe_canvas_get": {
+  "brief": "取得（或按需创建）`<canvas>` 节点的绘制表面 / Get (or lazily create) the drawing surface of a `<canvas>` node",
+  "params": {
+   "node": "in,out:`<canvas>` DOM 节点 / A `<canvas>` DOM node"
+  },
+  "return": "绘制表面指针；非 canvas 节点或 `node` 为 `NULL` 时返回 `NULL` / The surface, or `NULL` when `node` is `NULL` or not a `<canvas>`",
+  "note": "尺寸取自 width/height 属性（默认 300x150），上限 4096 防滥用 / Size comes from the width/height attributes (default 300x150), clamped to 4096",
+  "see": "hpe_canvas_find"
+ },
+ "hpe_canvas_find": {
+  "brief": "查询节点是否已注册绘制表面（不创建）/ Query whether a node already has a registered surface without creating one",
+  "params": {
+   "node": "in:要查询的 DOM 节点 / DOM node to look up"
+  },
+  "return": "对应绘制表面；`node` 为 `NULL` 或未注册时返回 `NULL` / The matching surface, or `NULL` when `node` is `NULL` or unregistered",
+  "see": "hpe_canvas_get"
+ },
+ "hpe_canvas_clear": {
+  "brief": "把画布像素清为完全透明 / Clear the canvas pixels to fully transparent",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "`c` 为 `NULL` 时无操作 / No-op when `c` is `NULL`"
+ },
+ "hpe_canvas_notify": {
+  "brief": "通知画布内容已变更 / Notify that canvas content changed",
+  "note": "触发 hpe_canvas_set_invalidate 注册的重绘回调 / Fires the repaint callback registered by hpe_canvas_set_invalidate",
+  "see": "hpe_canvas_set_invalidate"
+ },
+ "hpe_canvas_shutdown": {
+  "brief": "释放全部画布表面并清空注册表 / Free every canvas surface and clear the registry",
+  "note": "引擎销毁或加载新文档时调用 / Called when the engine is destroyed or a new document loads"
+ },
+ "hpe_canvas_fill_rect": {
+  "brief": "以 fill_style 填充一个矩形 / Fill a rectangle using fill_style",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "矩形左边界（用户空间）/ Rectangle left edge in user space",
+   "y": "矩形上边界（用户空间）/ Rectangle top edge in user space",
+   "w": "矩形宽度 / Rectangle width",
+   "h": "矩形高度 / Rectangle height"
+  },
+  "note": "四角经当前变换后做凸四边形扫描填充 / The corners are transformed and scan-filled as a convex quad"
+ },
+ "hpe_canvas_clear_rect": {
+  "brief": "清除（置透明）一个矩形区域 / Clear a rectangle to transparent",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "矩形左边界（用户空间）/ Rectangle left edge in user space",
+   "y": "矩形上边界（用户空间）/ Rectangle top edge in user space",
+   "w": "矩形宽度 / Rectangle width",
+   "h": "矩形高度 / Rectangle height"
+  },
+  "note": "直接写透明黑，绕过混合 / Writes transparent black directly, bypassing blending"
+ },
+ "hpe_canvas_stroke_rect": {
+  "brief": "以 stroke_style 描边一个矩形 / Stroke a rectangle using stroke_style",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "矩形左边界（用户空间）/ Rectangle left edge in user space",
+   "y": "矩形上边界（用户空间）/ Rectangle top edge in user space",
+   "w": "矩形宽度 / Rectangle width",
+   "h": "矩形高度 / Rectangle height"
+  },
+  "note": "用 `line_width` 宽的圆盘笔刷画四条边 / Draws the four edges with a disc brush `line_width` wide"
+ },
+ "hpe_canvas_begin_path": {
+  "brief": "开始一条新路径 / Begin a new path",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "清空路径点并把 `closed` 置 0 / Clears the path points and resets `closed` to 0"
+ },
+ "hpe_canvas_close_path": {
+  "brief": "把当前子路径标记为闭合 / Mark the current subpath as closed",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "路径为空时无操作 / No-op when the path is empty"
+ },
+ "hpe_canvas_move_to": {
+  "brief": "追加一个带 `move` 标记的路径起点 / Append a path point flagged as a new subpath start",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "起点 X（用户空间）/ Start X in user space",
+   "y": "起点 Y（用户空间）/ Start Y in user space"
+  },
+  "note": "路径点达到 HPE_CANVAS_PATH_MAX 时丢弃 / Dropped once the point count reaches HPE_CANVAS_PATH_MAX"
+ },
+ "hpe_canvas_line_to": {
+  "brief": "追加一个路径点作为连线终点 / Append a path point as a line end",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "终点 X（用户空间）/ End X in user space",
+   "y": "终点 Y（用户空间）/ End Y in user space"
+  },
+  "note": "路径为空时退化为 move_to / Falls back to move_to when the path is empty"
+ },
+ "hpe_canvas_arc": {
+  "brief": "把一段圆弧细分为路径点追加到当前路径 / Tessellate an arc into path points on the current path",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "圆心 X（用户空间）/ Arc centre X in user space",
+   "y": "圆心 Y（用户空间）/ Arc centre Y in user space",
+   "r": "圆弧半径 / Arc radius",
+   "a0": "起始角（弧度）/ Start angle in radians",
+   "a1": "终止角（弧度）/ End angle in radians",
+   "ccw": "逆时针为 1、顺时针为 0 / 1 for counter-clockwise, 0 for clockwise"
+  },
+  "note": "步数按弧长夹取到 3..128 / The step count is derived from arc length and clamped to 3..128"
+ },
+ "hpe_canvas_fill_path": {
+  "brief": "用 fill_style 填充当前路径的全部子路径 / Fill all subpaths of the current path using fill_style",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "按 `move` 标记切分子路径，even-odd 填充 / Subpaths are split at `move` flags and filled even-odd"
+ },
+ "hpe_canvas_stroke_path": {
+  "brief": "用 stroke_style 描边当前路径 / Stroke the current path using stroke_style",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "闭合路径额外补一条末点到首点的线 / A closed path also gets a segment from the last point back to the first"
+ },
+ "hpe_canvas_save": {
+  "brief": "把当前绘制状态压入状态栈 / Push the current drawing state onto the state stack",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "保存样式、线宽、global_alpha 与仿射矩阵 / Saves the styles, line width, global_alpha and the affine matrix"
+ },
+ "hpe_canvas_restore": {
+  "brief": "从状态栈弹出并恢复绘制状态 / Pop and restore the drawing state from the state stack",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "栈空时无操作 / No-op when the stack is empty"
+ },
+ "hpe_canvas_translate": {
+  "brief": "在当前变换上叠加平移 / Concatenate a translation onto the current transform",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "X 方向平移量 / Translation along X",
+   "y": "Y 方向平移量 / Translation along Y"
+  },
+  "note": "以平移矩阵右乘当前变换 / Right-multiplies the current transform by a translation matrix"
+ },
+ "hpe_canvas_rotate": {
+  "brief": "在当前变换上叠加旋转 / Concatenate a rotation onto the current transform",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "rad": "旋转角（弧度）/ Rotation angle in radians"
+  },
+  "note": "以旋转矩阵右乘当前变换 / Right-multiplies the current transform by a rotation matrix"
+ },
+ "hpe_canvas_scale": {
+  "brief": "在当前变换上叠加缩放 / Concatenate a scale onto the current transform",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "X 方向缩放系数 / Scale factor on X",
+   "y": "Y 方向缩放系数 / Scale factor on Y"
+  },
+  "note": "以对角矩阵右乘当前变换 / Right-multiplies the current transform by a diagonal matrix"
+ },
+ "hpe_canvas_set_transform": {
+  "brief": "直接设置仿射变换矩阵 / Replace the affine transform matrix",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "a": "矩阵分量 a（X 轴缩放/旋转）/ Matrix component a (X scale/rotation)",
+   "b": "矩阵分量 b / Matrix component b",
+   "cc": "矩阵分量 c / Matrix component c",
+   "d": "矩阵分量 d（Y 轴缩放/旋转）/ Matrix component d (Y scale/rotation)",
+   "e": "矩阵分量 e（X 平移）/ Matrix component e (X translation)",
+   "f": "矩阵分量 f（Y 平移）/ Matrix component f (Y translation)"
+  },
+  "note": "不叠加，直接覆盖六个分量 / Overwrites the six components rather than concatenating"
+ },
+ "hpe_canvas_reset_transform": {
+  "brief": "把仿射矩阵重置为单位矩阵 / Reset the affine matrix to identity",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface"
+  },
+  "note": "置 `a=1`、`d=1`，其余分量归零 / Sets `a=1` and `d=1`, with the other components zeroed"
+ },
+ "hpe_canvas_get_image_data": {
+  "brief": "读取一块矩形像素为 RGBA 字节序列 / Read a rectangle of pixels into an RGBA byte sequence",
+  "params": {
+   "c": "in:绘制表面 / The drawing surface",
+   "x": "起始 X 像素坐标 / Starting X in pixels",
+   "y": "起始 Y 像素坐标 / Starting Y in pixels",
+   "w": "矩形宽度（像素）/ Width in pixels",
+   "h": "矩形高度（像素）/ Height in pixels",
+   "out": "out:接收 RGBA 字节的缓冲区，至少 `w*h*4` 字节 / Buffer receiving RGBA bytes, at least `w*h*4` bytes"
+  },
+  "note": "越界像素记为透明黑 / Out-of-bounds pixels are written as transparent black"
+ },
+ "hpe_canvas_put_image_data": {
+  "brief": "把 RGBA 字节序列写入一块矩形像素 / Write an RGBA byte sequence into a rectangle of pixels",
+  "params": {
+   "c": "in,out:绘制表面 / The drawing surface",
+   "x": "起始 X 像素坐标 / Starting X in pixels",
+   "y": "起始 Y 像素坐标 / Starting Y in pixels",
+   "w": "矩形宽度（像素）/ Width in pixels",
+   "h": "矩形高度（像素）/ Height in pixels",
+   "in": "in:输入 RGBA 字节缓冲区，至少 `w*h*4` 字节 / Input RGBA byte buffer, at least `w*h*4` bytes"
+  },
+  "note": "越界目标像素被跳过 / Out-of-bounds destination pixels are skipped"
+ }
+}

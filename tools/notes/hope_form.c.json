@@ -1,0 +1,106 @@
+{
+  "hpe_form_kind": {
+    "brief": "按标签与 `type` 属性归类控件 / Classify a control by tag and `type` attribute",
+    "params": {
+      "node": "目标元素 / Target element"
+    },
+    "return": "控件类别；非控件元素返回 `HPE_FK_OTHER` / The control kind; `HPE_FK_OTHER` when the node is not a control",
+    "note": "`input` 再按 `type` 细分，`textarea`/`select`/`button`/`progress`/`meter`/`output` 各成一类 / An `input` is refined by `type`, while `textarea`/`select`/`button`/`progress`/`meter`/`output` each map to their own kind"
+  },
+  "hpe_form_value_get": {
+    "brief": "读控件当前值 / Read a control's current value",
+    "params": {
+      "node": "目标控件 / Target control",
+      "out": "out:接收以 NUL 结尾结果的缓冲 / Buffer receiving the NUL-terminated result",
+      "cap": "缓冲容量（字节）/ Buffer capacity in bytes"
+    },
+    "note": "字段/滑杆/颜色/文件/按钮取 `value` 属性，select 取选中 option 的 `value` 或文本，textarea/output/progress/meter 拼接子文本 / Fields take the `value` attribute, a select takes the selected option's `value` or text, and textarea/output/progress/meter concatenate child text",
+    "warning": "`cap` 不大于 0 时直接返回且不写入缓冲 / Returns without writing when `cap` is not positive"
+  },
+  "hpe_form_value_set": {
+    "brief": "写控件当前值（不派发事件）/ Write a control's current value (no events fired)",
+    "params": {
+      "node": "目标控件 / Target control",
+      "v": "in:新值 / The new value"
+    },
+    "note": "字段/按钮置 `value` 属性，select 先按 `value` 再按文本匹配 option 并移动 `selected` 标记，其余清空子节点后追加文本 / Fields set the `value` attribute, a select matches an option by `value` then by text and moves the `selected` mark, the rest drop their children and append a text node"
+  },
+  "hpe_form_checked_get": {
+    "brief": "读控件的勾选状态 / Read a control's checked state",
+    "params": {
+      "node": "目标控件 / Target control"
+    },
+    "return": "`checked` 属性存在返回 1，否则 0 / 1 when the `checked` attribute is present, otherwise 0"
+  },
+  "hpe_form_checked_set": {
+    "brief": "写控件的勾选状态 / Write a control's checked state",
+    "params": {
+      "node": "目标控件 / Target control",
+      "on": "1 勾选、0 取消 / 1 to check, 0 to uncheck"
+    },
+    "note": "勾选写入空的 `checked` 属性，取消则移除该属性 / Checking sets an empty `checked` attribute and unchecking removes it"
+  },
+  "hpe_form_owner": {
+    "brief": "找控件所属的 `<form>` / Find a control's owning `<form>`",
+    "params": {
+      "node": "目标控件 / Target control"
+    },
+    "return": "最近的 `<form>` 祖先，无则 `NULL` / The nearest `<form>` ancestor, or `NULL`"
+  },
+  "hpe_form_record_defaults": {
+    "brief": "为全部控件记录默认值快照 / Record default-value snapshots for every control",
+    "params": {
+      "doc": "inout:文档节点 / Document node"
+    },
+    "note": "快照存于保留属性 `data-defval`/`data-defchk`/`data-defsel`，供 `reset` 恢复；已记录过的控件不重复写入 / Snapshots live in the reserved attributes `data-defval`/`data-defchk`/`data-defsel` for `reset` to restore; a control that already has a snapshot is left untouched"
+  },
+  "hpe_form_reset": {
+    "brief": "重置一个 form 的控件或整份文档的控件 / Reset one form's controls or every control in the document",
+    "params": {
+      "doc": "inout:文档节点，按全树查找控件 / Document node, controls are found tree-wide",
+      "form": "inout:目标 form，`NULL` 表示整份文档 / The target form, `NULL` for the whole document"
+    },
+    "note": "每个控件恢复 `data-defval`/`data-defchk`，select 的每个 option 恢复 `data-defsel` / Every control is restored from `data-defval`/`data-defchk`, and each select option from `data-defsel`"
+  },
+  "hpe_form_click": {
+    "brief": "处理一次页面点击的控件默认行为 / Apply a page click's control default behaviour",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "node": "inout:点击命中的元素 / The element under the click",
+      "x": "窗口 X 坐标 / Window X coordinate",
+      "y": "窗口 Y 坐标 / Window Y coordinate"
+    },
+    "return": "控件状态被改变返回 1（调用方须 flush），否则 0 / 1 when the control state changed (the caller must flush), otherwise 0",
+    "note": "复选框翻转、单选钮组互斥、submit/reset、select 换选项、label 转发、range 落点取值、文本控件聚焦；点击非可编辑控件使文本控件失焦；`disabled` 控件不参与交互 / Toggles a checkbox, applies radio-group exclusivity, runs submit/reset, cycles the select, forwards label clicks, hits the range thumb and focuses text controls; clicking anything non-editable blurs the edited control; a `disabled` control takes no part"
+  },
+  "hpe_form_key": {
+    "brief": "处理一次键盘事件的控件默认行为 / Apply a keyboard event's control default behaviour",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "vk": "虚拟键码 / Virtual key code",
+      "printable": "可打印码点，0 表示非打印键 / Printable code point, 0 when not printable",
+      "mods": "修饰键掩码 / Modifier mask"
+    },
+    "return": "控件状态被改变返回 1（调用方须 flush），否则 0 / 1 when the control state changed (the caller must flush), otherwise 0",
+    "note": "仅作用于获得焦点的可编辑控件：打印字符插入、退格/删除按 UTF-8 边界擦除、方向/Home/End 移动插入符；每次编辑派发 `input`；含 Ctrl 修饰时不处理 / Only the focused editable control is affected: printable characters insert, Backspace/Delete erase on UTF-8 boundaries, arrows/Home/End move the caret; every edit dispatches `input`; a Ctrl modifier is ignored"
+  },
+  "hpe_form_replace_text": {
+    "brief": "替换焦点控件值中的一段文本（IME 预编辑用）/ Replace a text range in the focused control (for IME preedit)",
+    "params": {
+      "engine": "引擎实例 / Engine instance",
+      "start": "起始字节偏移 / Start byte offset",
+      "len": "要替换的字节数 / Number of bytes to replace",
+      "ins": "in:替换文本（UTF-8）/ Replacement text in UTF-8",
+      "fire_input": "非 0 时派发 `input` 事件 / Dispatches an `input` event when non-zero"
+    },
+    "return": "成功返回 1；无焦点控件或越界返回 0 / 1 on success, 0 without a focused control or on bad bounds",
+    "note": "替换后插入符落在插入文本末尾；预编辑阶段传 `fire_input = 0`，提交时传 1 / The caret lands after the inserted text; pass `fire_input = 0` while preediting and 1 on commit"
+  },
+  "hpe_form_install": {
+    "brief": "文档加载后安装表单控件 / Install form controls after a document load",
+    "params": {
+      "engine": "引擎实例 / Engine instance"
+    },
+    "note": "递归记录全部控件的默认值快照，并给仅以 `value` 声明标签的按钮注入文本子节点 / Recursively records every control's default snapshot and injects label text into value-only buttons"
+  }
+}

@@ -736,6 +736,22 @@ static const HpeTextMask *mask_build_uncached(HpeFont *font, const char *text, i
     return hpe_plat_font_mask(font->plat, text, len, (float)phase / 3.0f, out) ? out : NULL;
 }
 
+/**
+ * @brief 取指定子像素相位的字形掩码（带缓存）/ Fetch the glyph mask for a given sub-pixel phase, with caching
+ *
+ * @param[in,out] font 字体对象 / Font object
+ * @param[in]     text UTF-8 文本 / UTF-8 text
+ * @param[in]     len 文本字节数 / Text length in bytes
+ * @param[in]     frac_x 笔位的小数部分（0..1）/ Fractional part of the pen x (0..1)
+ *
+ * @return 缓存持有的掩码指针（借出，勿释放）；失败返回 `NULL` / A cache-owned mask pointer that must not be freed, or `NULL` on failure
+ *
+ * @note 把 `frac_x` 量化成 3 档相位作为缓存键的一部分；命中直接返回，未命中则构建并存入，装填率超过 3/4 时整表清空 / `frac_x` is quantised into one of 3 phase steps as part of the cache key; a hit returns directly, a miss builds and stores, and the whole table is flushed once the load factor exceeds 3/4
+ *
+ * @warning 返回的掩码归缓存所有，不可释放；禁用缓存的调试旁路使用一份静态槽 / The returned mask is owned by the cache and must not be freed; the debug bypass path uses a single static slot
+ *
+ * @see hpe_font_advance
+ */
 const HpeTextMask *hpe_font_mask_phase(HpeFont *font, const char *text, int len, float frac_x)
 {
     HpeMaskEntry *empty, *hit;

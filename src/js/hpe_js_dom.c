@@ -15,7 +15,6 @@
 #include "js/hpe_js_selection.h"
 #include "layout/hpe_layout.h"
 
-/* ---------------- small malloc string builder ---------------- */
 
 typedef struct {
     char *s;
@@ -74,7 +73,6 @@ static void sb_free(SB *sb)
     sb->s = NULL;
 }
 
-/* ---------------- helpers ---------------- */
 
 static const HpeJsHostVt g_element_vt;
 static const HpeJsHostVt g_style_vt;
@@ -300,6 +298,15 @@ static JsObj *transfer_create(HpeJs *js)
     return o;
 }
 
+/**
+ * @brief 取本次拖放操作共享的 `DataTransfer` 对象 / Get the `DataTransfer` shared by the current drag
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @return 挂在全局对象上的 `DataTransfer` 宿主对象；`js` 为 `NULL` 时返回 `NULL` / The `DataTransfer` host object anchored on the global object, or `NULL` when `js` is `NULL`
+ *
+ * @note 对象首次访问时创建并挂到全局隐藏属性上 / Created on first access and anchored to a hidden global property
+ */
 JsObj *hpe_js_dom_drag_data(HpeJs *js)
 {
     JsValue v;
@@ -311,6 +318,13 @@ JsObj *hpe_js_dom_drag_data(HpeJs *js)
     return transfer_create(js);
 }
 
+/**
+ * @brief 清空当前 `DataTransfer` 的文件与格式数据 / Clear the current `DataTransfer`'s files and format data
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 同时把 `dropEffect` 复位为 `none` / `dropEffect` is also reset to `none`
+ */
 void hpe_js_dom_drag_data_clear(HpeJs *js)
 {
     JsObj *dt = hpe_js_dom_drag_data(js);
@@ -323,6 +337,14 @@ void hpe_js_dom_drag_data_clear(HpeJs *js)
     js_obj_set(js, dt, "dropEffect", js_string(js, "none"));
 }
 
+/**
+ * @brief 向当前 `DataTransfer.files` 追加一个路径 / Append a path to the current `DataTransfer.files`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     path 本地文件路径（UTF-8）/ A local file path in UTF-8
+ *
+ * @note 同时写入 `text/uri-list` 格式，使 `getData('text/uri-list')` 可用；`js` 或 `path` 为 `NULL` 时直接返回 / Also fills the `text/uri-list` format so `getData('text/uri-list')` works; returns early when `js` or `path` is `NULL`
+ */
 void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path)
 {
     JsObj *dt;
@@ -337,6 +359,16 @@ void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path)
     transfer_type_add(js, dt, "text/uri-list");
 }
 
+/**
+ * @brief 查询指定指针当前被哪个元素捕获 / Query which element currently captures a pointer
+ *
+ * @param[in,out] js JS 运行时上下文（未使用）/ JS runtime context (unused)
+ * @param[in]     pointer_id 指针标识 / Pointer identity
+ *
+ * @return 捕获元素；未捕获返回 `NULL` / The capturing element, or `NULL` when none
+ *
+ * @note 引擎派发 pointermove/up 时先查此表，把事件重定向到捕获元素 / The engine consults this table when dispatching pointermove/up and redirects to the capture target
+ */
 HpeDomNode *hpe_js_dom_capture_target(HpeJs *js, int pointer_id)
 {
     HPE_UNUSED(js);
@@ -724,8 +756,9 @@ static void node_set_inner_html(HpeDomNode *node, const char *html)
     }
     hpe_dom_free(frag);
 }
-
 /* ---------------- querySelector ---------------- */
+
+
 
 /**
  * @brief 按文档顺序收集子树中的元素 / Collect the elements of a subtree in document order
@@ -809,7 +842,6 @@ static JsValue query_selector_impl(HpeJs *js, HpeDomNode *node, JsValue *args, i
     return result;
 }
 
-/* ---------------- bound methods ---------------- */
 
 typedef struct {
     HpeDomNode *node;
@@ -1617,6 +1649,21 @@ static void event_init_from_obj(HpeJs *js, JsObj *src, const char *type,
         init->data_transfer = v.obj;
 }
 
+/**
+ * @brief `dispatchEvent` 原生实现 / Native body of `dispatchEvent`
+ *
+ * @details 从实参对象取出 `type` 并按名复制事件字段，随后调用 hpe_js_dom_dispatch_ex 冒泡派发。
+ *          It reads `type` from the argument object, copies the event fields by name, and dispatches through hpe_js_dom_dispatch_ex.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 事件目标节点 / The event target node
+ * @param[in,out] args 实参数组，`args[0]` 为事件对象 / Argument array whose `args[0]` is the event object
+ * @param[in]     argc 参数个数 / Argument count
+ *
+ * @return 始终返回 `true` / Always returns `true`
+ *
+ * @note 此路径派发的事件不可取消，故无论处理函数做什么都返回 `true`（与规范默认一致）；`node` 为空或首个实参不是对象时也返回 `true` / An event dispatched this way is not cancelable, so the result is `true` regardless of the handlers (matching the spec's default); `true` is also returned when `node` is empty or the first argument is not an object
+ */
 static JsValue dm_dispatch_event(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     JsObj *src;
@@ -1681,6 +1728,24 @@ static void event_ctor_fields(HpeJs *js, JsObj *o, JsObj *init)
     js_obj_set(js, o, "dataTransfer", obj_field(js, init, "dataTransfer", js_null()));
 }
 
+/**
+ * @brief 事件族构造器的原生实现 / Native body shared by the event-family constructors
+ *
+ * @details 新建一个对象，写入 `type`/`target`/`currentTarget`，按 init 字典读取 `bubbles` 与 `cancelable`，复制其余字段并挂上 `preventDefault` 与两个停止传播方法。
+ *          A fresh object is created with `type`/`target`/`currentTarget`, `bubbles` and `cancelable` are read from the init dictionary, the remaining fields are copied, and `preventDefault` plus the two stop-propagation methods are attached.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     thisv 调用时的 this 值（未使用）/ The `this` value (unused)
+ * @param[in,out] args 实参数组：`[type, init]` / Argument array: `[type, init]`
+ * @param[in]     argc 参数个数 / Argument count
+ * @param[in,out] ud 类名（字符串指针），为 `NULL` 时用 `Event` / The class name as a string pointer, defaulting to `Event` when `NULL`
+ *
+ * @return 新建的事件对象 / The newly built event object
+ *
+ * @note 只复制 `dispatchEvent` 会读的那些字段，其余按 `null`/`false` 补齐 / Copies only the fields `dispatchEvent` reads; the rest default to `null`/`false`
+ *
+ * @see dm_dispatch_event event_object_init
+ */
 static JsValue native_event_ctor(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     JsObj *o = js_object_new(js);
@@ -1771,7 +1836,6 @@ static JsValue dm_blur(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
     return js_undef();
 }
 
-/* ---------------- form controls (v0.23) ---------------- */
 
 /* the engine-side hook running form.submit() / form.reset() semantics */
 static void (*g_form_hook)(void *ud, HpeDomNode *form, int kind);
@@ -1868,7 +1932,6 @@ static JsValue dm_check_validity(HpeJs *js, HpeDomNode *node, JsValue *args, int
     return js_bool(1);
 }
 
-/* ---------------- <dialog> (v0.26) ---------------- */
 
 /* the engine-side hook keeps the modal top-layer node in sync */
 static void (*g_dialog_hook)(void *ud, HpeDomNode *dialog, int kind);
@@ -2072,8 +2135,9 @@ static int method_is(const char *prop)
            !strcmp(prop, "setPointerCapture") || !strcmp(prop, "releasePointerCapture") ||
            !strcmp(prop, "hasPointerCapture");
 }
-
 /* ---------------- events ---------------- */
+
+
 
 /**
  * @brief 把 `on*` 属性名映射成事件类型名 / Map an `on*` property name to its event type name
@@ -2214,8 +2278,9 @@ static JsValue native_noop(HpeJs *js, JsValue thisv, JsValue *args, int argc, vo
     HPE_UNUSED(ud);
     return js_undef();
 }
-
 /* ---- scroll API (v0.28) ---- */
+
+
 
 /**
  * @brief `scrollTo` / `scrollBy` 的实现（kind 由 ud 传入）/ Implementation of scrollTo/scrollBy
@@ -2394,6 +2459,21 @@ static void event_init_extra_fields(HpeJs *js, JsObj *o, const char *type,
                    init->data_transfer ? js_objval(init->data_transfer) : js_null());
 }
 
+/**
+ * @brief 把事件初始化结构写入事件对象 / Write an event-init structure onto an event object
+ *
+ * @details 写入冒泡标志、坐标、修饰键与 `relatedTarget`，按事件类型加写指针字段、wheel/composition/drag 字段、按键字段以及 toggle 的 `newState`。
+ *          It writes the bubble flag, coordinates, modifiers and `relatedTarget`, then adds pointer, wheel/composition/drag, keyboard and toggle-`newState` fields according to the event type.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] o 目标事件对象 / Target event object
+ * @param[in]     type 事件类型 / Event type
+ * @param[in]     init 事件初始化数据；为 `NULL` 时直接返回 / Event-init data; returns immediately when `NULL`
+ *
+ * @note `bubbles` 由 `init->no_bubble` 取反得到 / `bubbles` is the negation of `init->no_bubble`
+ *
+ * @see event_init_pointer_fields event_init_extra_fields hpe_js_dom_dispatch_ex
+ */
 static void event_object_init(HpeJs *js, JsObj *o, const char *type, const HpeJsEventInit *init)
 {
     int is_key = !strncmp(type, "key", 3);
@@ -2564,6 +2644,21 @@ int hpe_js_dom_dispatch_ex(HpeJs *js, HpeDomNode *target, const char *type,
     return fired;
 }
 
+/**
+ * @brief 派发一个可取消事件并回报默认行为是否被阻止 / Dispatch a cancelable event and report whether the default was prevented
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] target 事件目标节点 / The event target node
+ * @param[in]     type 事件类型名（如 `submit` / `reset`）/ The event type name
+ * @param[in]     init 附加数据；传 `NULL` 表示全默认 / Extra data, or `NULL` for all defaults
+ * @param[out]    prevented 处理函数调用 `preventDefault` 时置 1，可为 `NULL` / Set to 1 when a handler called `preventDefault`, may be `NULL`
+ *
+ * @return 有处理函数被调用返回 1，`js` 或 `target` 为 `NULL` 时返回 0 / 1 when any handler was invoked, 0 when `js` or `target` is `NULL`
+ *
+ * @note 事件对象带真正生效的 `preventDefault()`；嵌套的取消派发共享同一回报槽 / The event object carries a working `preventDefault()`; nested cancelable dispatches share one reporting slot
+ *
+ * @see hpe_js_dom_dispatch_ex native_prevent_default
+ */
 int hpe_js_dom_dispatch_cancelable(HpeJs *js, HpeDomNode *target, const char *type,
                                    const HpeJsEventInit *init, int *prevented)
 {
@@ -2863,8 +2958,9 @@ static JsValue eg_client_size(HpeJs *js, HpeDomNode *node, const char *prop)
 {
     return element_client_size(js, node, prop);
 }
-
 /* ---------------- geometry ---------------- */
+
+
 
 /**
  * @brief `offsetWidth`/`offsetHeight` 读取器 / `offsetWidth`/`offsetHeight` getter
@@ -2926,8 +3022,9 @@ static JsValue eg_inner_text(HpeJs *js, HpeDomNode *node, const char *prop)
     HPE_UNUSED(prop);
     return element_get_text(js, node);
 }
-
 /* ---------------- traversal ---------------- */
+
+
 
 /**
  * @brief 构造一个子节点快照数组 / Build a snapshot array of a node's children
@@ -3110,8 +3207,9 @@ static JsValue eg_parent_element(HpeJs *js, HpeDomNode *node, const char *prop)
     HPE_UNUSED(prop);
     return (p && p->type == HPE_NODE_ELEMENT) ? node_value(js, p) : js_null();
 }
-
 /* ---------------- classList / dataset ---------------- */
+
+
 
 /**
  * @brief 判断空白分隔的记号列表中是否含某记号 / Test whether a whitespace-separated token list contains a token
@@ -3428,8 +3526,9 @@ static JsValue eg_dataset(HpeJs *js, HpeDomNode *node, const char *prop)
     HPE_UNUSED(prop);
     return js_make_host(js, node, HPE_HOST_DATASET, &g_dataset_vt);
 }
-
 /* ---------------- form control properties (v0.23) ---------------- */
+
+
 
 /**
  * @brief 读 input 的 type 属性（缺省 text）/ Read an input's `type` (defaulting to `text`)
@@ -4190,7 +4289,6 @@ static JsValue loc_toString(HpeJs *js, JsValue thisv, JsValue *args, int argc, v
     return js_string(js, js_to_string(js, js_obj_get(js, thisv.obj, "href")));
 }
 
-/* ---------------- history + storage ---------------- */
 
 /* The engine is a local single-document viewer: there is no navigation stack
  * and no origin to scope storage to. `history` therefore records no entries and
@@ -4713,8 +4811,18 @@ static void len_to_css(HpeLength l, char *out, size_t n)
 
 /* Colour / length / keyword computed-style readers, keyed by CSS property name.
  * The style comes from the box the layout pass resolved for the element. */
-/* Indexed by HpeDisplay, so the order here must track src/css/hpe_css.h.
- * HPE_DISPLAY_BLOCK is 1, not 0 -- keep this table in enum order. */
+
+/**
+ * @brief 把 `HpeDisplay` 枚举还原成 `display` 关键字 / Map an `HpeDisplay` enum back to its `display` keyword
+ *
+ * @param[in]     d `HpeDisplay` 枚举值 / The `HpeDisplay` enum value
+ *
+ * @return 对应的 CSS 关键字；越界时返回 `block` / The matching CSS keyword, or `block` when out of range
+ *
+ * @note 按枚举序号索引，顺序须与 `src/css/hpe_css.h` 保持一致（`HPE_DISPLAY_BLOCK` 为 1 而非 0）/ Indexed by enum order, which must track `src/css/hpe_css.h` (`HPE_DISPLAY_BLOCK` is 1, not 0)
+ *
+ * @see position_css contain_css will_change_css
+ */
 static const char *display_css(int d)
 {
     static const char *names[] = {"inline",       "block",        "none",
@@ -4724,8 +4832,17 @@ static const char *display_css(int d)
     return (d >= 0 && d < (int)(sizeof(names) / sizeof(names[0]))) ? names[d] : "block";
 }
 
-/* The reverse of apply_position, for `getComputedStyle(el).position`. Unlike the
- * display table this is a keyword set, so the mapping cannot be an array index. */
+/**
+ * @brief 把 `HpePosition` 枚举还原成 `position` 关键字 / Map an `HpePosition` enum back to its `position` keyword
+ *
+ * @param[in]     p `HpePosition` 枚举值 / The `HpePosition` enum value
+ *
+ * @return 对应的 CSS 关键字；未列举时返回 `static` / The matching CSS keyword, or `static` for anything else
+ *
+ * @note 关键字集合无法按数组下标映射，故用分支给出 / A keyword set cannot be indexed by array slot, so branches are used
+ *
+ * @see display_css
+ */
 static const char *position_css(HpePosition p)
 {
     switch (p) {
@@ -4742,9 +4859,15 @@ static const char *position_css(HpePosition p)
     }
 }
 
-/* `contain` is a bitmask rather than a keyword set, so it is spelled out here.
- * The order mirrors src/css/hpe_css.h; the first bit present wins for the
- * shorthand forms, which is enough for the computed value a page can read. */
+/**
+ * @brief 把 `contain` 位掩码还原成关键字 / Map a `contain` bit mask back to a keyword
+ *
+ * @param[in]     mask `contain` 位掩码 / The `contain` bit mask
+ *
+ * @return 首个命中的关键字；`mask` 为 0 时返回 `none` / The first keyword that hits, or `none` when `mask` is 0
+ *
+ * @note 顺序镜像 `src/css/hpe_css.h`；简写形式取首个命中的位即可满足页面读取的计算值 / The order mirrors `src/css/hpe_css.h`; taking the first bit present is enough for the computed value a page can read
+ */
 static const char *contain_css(int mask)
 {
     if (mask == 0)
@@ -4760,8 +4883,15 @@ static const char *contain_css(int mask)
     return "none";
 }
 
-/* The `will-change` hint list, joined the way it was declared. An empty mask
- * computes to the initial `auto`. */
+/**
+ * @brief 把 `will-change` 位掩码还原成关键字 / Map a `will-change` bit mask back to a keyword
+ *
+ * @param[in]     mask `will-change` 位掩码 / The `will-change` bit mask
+ *
+ * @return 首个命中的关键字；`mask` 为 0 时返回初始值 `auto` / The first keyword that hits, or the initial `auto` when `mask` is 0
+ *
+ * @see contain_css
+ */
 static const char *will_change_css(int mask)
 {
     if (mask & HPE_WILL_TRANSFORM)
@@ -5241,18 +5371,38 @@ void hpe_js_dom_set_focus_hook(HpeJs *js, void (*fn)(void *ud, HpeDomNode *node)
     g_focus_hook_ud = ud;
 }
 
+/**
+ * @brief 注册表单语义回调（`form.submit()` / `form.reset()` 的引擎侧行为）/ Register the form-semantics callback (the engine side of `form.submit()` / `form.reset()`)
+ *
+ * @param[in,out] fn 回调；`kind` 为 0（`submit` 绕过事件直接跳转 `action`）或 1（`reset` 恢复默认值）/ The callback; `kind` is 0 (`submit`: navigate to `action` bypassing events) or 1 (`reset`: restore the defaults)
+ * @param[in,out] ud 用户数据 / User data
+ */
 void hpe_js_dom_set_form_hook(void (*fn)(void *ud, HpeDomNode *form, int kind), void *ud)
 {
     g_form_hook = fn;
     g_form_hook_ud = ud;
 }
 
+/**
+ * @brief 注册 `<dialog>` 语义回调（show/showModal/close 的引擎侧行为）/ Register the `<dialog>` semantics callback
+ *
+ * @param[in,out] fn 回调；`kind` 为 0（show）、1（showModal）或 2（close）/ The callback; `kind` is 0 (show), 1 (showModal) or 2 (close)
+ * @param[in,out] ud 用户数据 / User data
+ */
 void hpe_js_dom_set_dialog_hook(void (*fn)(void *ud, HpeDomNode *dialog, int kind), void *ud)
 {
     g_dialog_hook = fn;
     g_dialog_hook_ud = ud;
 }
 
+/**
+ * @brief 注册滚动操作回调 / Register the scroll-operation callback
+ *
+ * @param[in,out] fn 回调；node 为 `NULL` 表示文档，否则为目标元素 / Callback; a `NULL` node means the document, otherwise the target element
+ * @param[in,out] ud 用户数据 / User data
+ *
+ * @note kind: 0 = scrollTo(x,y)，1 = scrollBy(x,y)，2 = scrollIntoView(element)，3 = element.scrollTop=y，4 = element.scrollLeft=x / See the listed kinds
+ */
 void hpe_js_dom_set_scroll_hook(void (*fn)(void *ud, HpeDomNode *node, int kind, float x, float y),
                                 void *ud)
 {
@@ -5260,12 +5410,24 @@ void hpe_js_dom_set_scroll_hook(void (*fn)(void *ud, HpeDomNode *node, int kind,
     g_scroll_hook_ud = ud;
 }
 
+/**
+ * @brief 注册滚动偏移读取回调 / Register the scroll-offset getter
+ *
+ * @param[in,out] fn 回调；axis 0 = 横向、1 = 纵向，node 为 `NULL` 表示文档 / Callback; axis 0 = x, 1 = y, and a `NULL` node means the document
+ * @param[in,out] ud 用户数据 / User data
+ */
 void hpe_js_dom_set_scroll_getter(float (*fn)(void *ud, HpeDomNode *node, int axis), void *ud)
 {
     g_scroll_getter = fn;
     g_scroll_getter_ud = ud;
 }
 
+/**
+ * @brief 注册 `document.write` 回调 / Register the `document.write` callback
+ *
+ * @param[in,out] fn 回调，接收待写入的 HTML 文本 / Callback receiving the HTML text to write
+ * @param[in,out] ud 用户数据 / User data
+ */
 void hpe_js_dom_set_write_hook(void (*fn)(void *ud, const char *text), void *ud)
 {
     g_write_hook = fn;

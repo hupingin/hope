@@ -1,0 +1,400 @@
+{
+ "bi_digit": {
+  "brief": "数字字符转数值 / Convert a digit character to its value",
+  "params": {
+   "c": "字符 / Character"
+  },
+  "return": "0..35，非数字返回 -1 / 0..35, or -1 when not a digit"
+ },
+ "bi_new": {
+  "brief": "在 arena 中分配一个大整数 / Allocate a BigInt in the arena",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "cap": "预留 limb 数（至少 1）/ Limb capacity, at least 1"
+  },
+  "return": "值为 0 的新大整数 / The new integer, holding zero"
+ },
+ "bi_is_zero": {
+  "brief": "判断大整数是否为零 / Test whether a BigInt is zero",
+  "params": {
+   "a": "大整数 / The integer"
+  },
+  "return": "为零返回 1 / 1 when zero"
+ },
+ "bi_norm": {
+  "brief": "去掉高位零 limb 并修正符号 / Strip high zero limbs and fix the sign",
+  "params": {
+   "a": "大整数 / The integer"
+  },
+  "note": "规范化为零时符号为 0，否则非零符号为 1 / Normalises to sign 0 when zero and to sign 1 otherwise"
+ },
+ "bi_copy": {
+  "brief": "复制一个大整数 / Copy a BigInt",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "源大整数 / Source integer"
+  },
+  "return": "独立的新副本 / An independent copy"
+ },
+ "bi_apply_sign": {
+  "brief": "按符号改写结果 / Apply a sign to a result",
+  "params": {
+   "a": "大整数 / The integer",
+   "sign": "目标符号 / The desired sign"
+  },
+  "note": "零值始终规范化为符号 0 / Zero is always normalised to sign 0"
+ },
+ "bi_cmp_abs": {
+  "brief": "比较两个大整数的绝对值 / Compare the magnitudes of two BigInts",
+  "params": {
+   "a": "左操作数 / Left operand",
+   "b": "右操作数 / Right operand"
+  },
+  "return": "|a| < |b| 返回 -1，相等返回 0，否则返回 1 / -1 when |a| < |b|, 0 when equal, otherwise 1"
+ },
+ "bi_add_abs": {
+  "brief": "绝对值相加 / Add two magnitudes",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "左操作数 / Left operand",
+   "b": "右操作数 / Right operand"
+  },
+  "return": "和（符号为正）/ The sum, with a positive sign"
+ },
+ "bi_sub_abs_inplace": {
+  "brief": "就地做绝对值减法（要求 |a| >= |b|）/ Subtract magnitudes in place, requiring |a| >= |b|",
+  "params": {
+   "a": "inout:被减数，就地改写为差 / Minuend, rewritten with the difference",
+   "b": "减数 / Subtrahend"
+  },
+  "note": "调用方负责随后设定符号；`|a| == |b|` 时得到零 / The caller sets the sign afterwards; `|a| == |b|` yields zero"
+ },
+ "bi_sub_abs": {
+  "brief": "绝对值相减 / Subtract two magnitudes",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "被减数（绝对值较大者）/ Minuend, the larger magnitude",
+   "b": "减数 / Subtrahend"
+  },
+  "return": "差（符号为正）/ The difference, with a positive sign"
+ },
+ "bi_mul_abs": {
+  "brief": "绝对值相乘 / Multiply two magnitudes",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "左操作数 / Left operand",
+   "b": "右操作数 / Right operand"
+  },
+  "return": "积（符号为正）/ The product, with a positive sign",
+  "note": "教科书式 `O(n*m)` 累加；内层进位落在 `i + b->n`，正是下一轮内层要读的首槽 / Textbook `O(n*m)` accumulation; the inner carry lands on `i + b->n`, the first slot the next round reads"
+ },
+ "bi_get_bit": {
+  "brief": "读取一个二进制位 / Read one bit",
+  "params": {
+   "a": "大整数（按绝对值解读）/ The integer, read as a magnitude",
+   "i": "位下标（0 为最低位）/ Bit index, 0 being the least significant"
+  },
+  "return": "该位为 1 返回 1 / 1 when the bit is set",
+  "note": "超出 limb 范围的位读作 0 / Bits beyond the limb count read as 0"
+ },
+ "bi_set_bit": {
+  "brief": "置一个二进制位 / Set one bit",
+  "params": {
+   "a": "大整数 / The integer",
+   "i": "位下标 / Bit index"
+  },
+  "note": "仅在容量范围内有效，超出容量则忽略 / Only has an effect within the allocated capacity and is ignored beyond it"
+ },
+ "bi_shl1": {
+  "brief": "就地左移一位 / Shift left by one bit in place",
+  "params": {
+   "a": "大整数 / The integer"
+  },
+  "note": "仅当容量允许时才写入新的最高 limb / A new top limb is written only when the capacity allows it"
+ },
+ "bi_divmod_small_inplace": {
+  "brief": "用一个小整数除并就地取余 / Divide by a small integer in place",
+  "params": {
+   "a": "inout:被除数，就地改写为商 / Dividend, rewritten with the quotient",
+   "d": "除数（非零）/ The divisor, non-zero"
+  },
+  "return": "余数（非负）/ The non-negative remainder"
+ },
+ "bi_divmod_abs": {
+  "brief": "绝对值相除并取余 / Divide two magnitudes and take the remainder",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "被除数 / Dividend",
+   "b": "除数（非零）/ Divisor, non-zero",
+   "qo": "out:接收商的绝对值 / Receives the quotient magnitude",
+   "ro": "out:接收余数的绝对值 / Receives the remainder magnitude"
+  },
+  "note": "二进制长除法（逐位试减），复杂度 `O(bits * limbs)`；够用且完全不引入浮点 / Binary long division, `O(bits * limbs)`; adequate and entirely free of floating point"
+ },
+ "bi_to_twos": {
+  "brief": "把大整数写成定宽二进制补码 / Render a BigInt as fixed-width two's complement",
+  "params": {
+   "a": "大整数 / The integer",
+   "out": "out:接收 `nl` 个 limb / Receives `nl` limbs",
+   "nl": "目标宽度（limb 数）/ Target width in limbs"
+  },
+  "note": "负数按 2^(32*nl) - |a| 展开；超出宽度的位被截断。`a` 之外的高位 limb 必须补 `0xFFFFFFFF` 再进位，否则 `asIntN(64, -1n)` 会错算成 `2^32 - 1` / A negative value expands as 2^(32*nl) - |a|; bits beyond the width are truncated. Limbs above `a` must be filled with `0xFFFFFFFF` before the carry, or `asIntN(64, -1n)` yields `2^32 - 1`"
+ },
+ "bi_mask_bits": {
+  "brief": "截断到指定位宽 / Truncate to a bit width",
+  "params": {
+   "a": "大整数 / The integer",
+   "nbits": "保留的低位数量 / Number of low bits to keep"
+  },
+  "note": "仅供补码解包使用，因此只改幅值、不动符号 / Used only when unpacking two's complement, so it touches the magnitude only"
+ },
+ "bi_from_twos": {
+  "brief": "从定宽二进制补码还原大整数 / Rebuild a BigInt from fixed-width two's complement",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "t": "补码 limb 数组 / The two's-complement limbs",
+   "nl": "limb 数 / Limb count",
+   "nbits": "有效位宽 / The significant bit width",
+   "signedp": "非零表示按有符号解读 / Non-zero to read the value as signed"
+  },
+  "return": "还原后的大整数 / The reconstructed integer",
+  "note": "符号位是第 `nbits - 1` 位，且补码展宽只覆盖 `nbits` 位；`asIntN(8, 255n)` 的位宽为 8，故 `0xFF` 解读为 -1 / The sign bit is bit `nbits - 1` and the complement spans just `nbits`; `asIntN(8, 255n)` is 8 bits wide, so `0xFF` reads as -1"
+ },
+ "bi_to_radix": {
+  "brief": "按进制把大整数转成字符串 / Render a BigInt in the given radix",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "大整数 / The integer",
+   "radix": "进制（2..36）/ The radix (2..36)"
+  },
+  "return": "arena 中的字符串 / A string in the arena",
+  "note": "零直接返回字符串 0；负数在大写数字后追加前导负号 / Zero returns the string 0 directly and a negative value gets a leading minus sign before the digits"
+ },
+ "bi_from_radix": {
+  "brief": "按进制把数字串解析成大整数 / Parse a digit string in the given radix into a BigInt",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "s": "数字串（不含符号与进制前缀）/ Digit string, without sign or radix prefix",
+   "radix": "进制（2..36）/ The radix (2..36)"
+  },
+  "return": "解析出的大整数；无有效数字时为 0 / The parsed integer, or zero when no digit is present",
+  "note": "预分配足够容量，累乘期间无需重新分配；非法数字位被跳过 / Capacity is pre-sized so the accumulation never needs to grow, and illegal digit characters are skipped"
+ },
+ "js_is_bigint": {
+  "brief": "判断值是否为 BigInt 原始值 / Test whether a value is a BigInt primitive",
+  "params": {
+   "v": "候选值 / The candidate value"
+  },
+  "return": "类型为 JS_BIGINT 且大整数指针非空返回 1 / 1 when the type is JS_BIGINT and the integer pointer is non-NULL"
+ },
+ "bi_value": {
+  "brief": "把大整数指针包装成 JS 值 / Wrap a BigInt pointer into a JS value",
+  "params": {
+   "a": "大整数 / The integer"
+  },
+  "return": "类型为 `JS_BIGINT` 的值 / A value of type `JS_BIGINT`"
+ },
+ "js_bigint_from_i64": {
+  "brief": "由 64 位有符号整数构造 BigInt / Build a BigInt from a signed 64-bit integer",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "v": "源整数 / The source integer"
+  },
+  "return": "新的 BigInt 值 / The new BigInt value",
+  "note": "按幅值拆成 32 位 limb；先取幅值再定符号，避免 `INT64_MIN` 取负溢出 / The magnitude is split into 32-bit limbs before the sign is applied, avoiding an overflow when negating `INT64_MIN`"
+ },
+ "js_bigint_from_str": {
+  "brief": "由指定进制的数字串构造 BigInt / Build a BigInt from a digit string in a given radix",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "digits": "数字串，不含符号与进制前缀 / Digit string, without sign or radix prefix",
+   "radix": "进制（2..36）/ The radix (2..36)"
+  },
+  "return": "解析出的 BigInt 值 / The parsed BigInt value",
+  "note": "digits 为 NULL 时按字符串 0 处理 / A NULL digits is treated as the string 0"
+ },
+ "js_bigint_to_radix": {
+  "brief": "把 BigInt 转成指定进制的字符串 / Render a BigInt as a string in a given radix",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "v": "大整数 / The BigInt",
+   "radix": "进制（2..36）/ The radix (2..36)"
+  },
+  "return": "arena 中的字符串；v 不是 BigInt 时返回字符串 0 / A string in the arena, or the string 0 when v is not a BigInt",
+  "warning": "radix 不在 2..36 时置 RangeError，但仍继续返回一个结果 / radix outside 2..36 sets a RangeError but the function still returns a result"
+ },
+ "js_bigint_is_zero": {
+  "brief": "判断 BigInt 是否为零 / Test whether a BigInt is zero",
+  "params": {
+   "v": "候选值 / The candidate value"
+  },
+  "return": "是符号为 0 的 BigInt 返回 1 / 1 when v is a BigInt whose sign is 0"
+ },
+ "js_bigint_sign": {
+  "brief": "取 BigInt 的符号 / Sign of a BigInt",
+  "params": {
+   "v": "大整数 / The BigInt"
+  },
+  "return": "-1、0 或 1；v 不是 BigInt 时返回 0 / -1, 0 or 1, and 0 when v is not a BigInt"
+ },
+ "js_bigint_to_number": {
+  "brief": "把 BigInt 近似转换为 double / Convert a BigInt to a double approximation",
+  "params": {
+   "v": "大整数 / The BigInt"
+  },
+  "return": "数值近似；v 不是 BigInt 时返回 0.0 / The numeric approximation, or 0.0 when v is not a BigInt",
+  "note": "从高位 limb 起按 base 2^32 累加，超出 double 精度的低位会丢失 / Accumulates from the top limb in base 2^32, losing low-order precision beyond what a double can hold"
+ },
+ "bi_add_signed": {
+  "brief": "两个大整数的有符号加减 / Signed addition and subtraction of two BigInts",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "左操作数 / Left operand",
+   "b": "右操作数 / Right operand",
+   "sub": "非零表示做减法 / Non-zero to subtract"
+  },
+  "return": "结果 / The result",
+  "note": "按符号决定调用绝对值加法还是减法，不修改传入的操作数 / The signs decide whether magnitudes are added or subtracted, and the operands are never modified"
+ },
+ "js_bigint_add": {
+  "brief": "BigInt 的有符号加或减 / Signed addition or subtraction of two BigInts",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "l": "左操作数 / Left operand",
+   "r": "右操作数 / Right operand",
+   "sub": "非零表示做减法 / Non-zero to subtract"
+  },
+  "return": "结果 BigInt / The resulting BigInt",
+  "note": "按符号分派到绝对值加减，不会就地修改操作数 / Dispatches to magnitude add or subtract by sign and never mutates the operands in place"
+ },
+ "js_bigint_mul": {
+  "brief": "BigInt 相乘 / Multiply two BigInts",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "l": "左操作数 / Left operand",
+   "r": "右操作数 / Right operand"
+  },
+  "return": "积，符号为两操作数符号之积 / The product, whose sign is the product of the operand signs"
+ },
+ "js_bigint_divmod": {
+  "brief": "BigInt 相除取商或余数 / Divide two BigInts for the quotient or the remainder",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "l": "被除数 / Dividend",
+   "r": "除数 / Divisor",
+   "want_rem": "非零返回余数，否则返回商 / Non-zero to return the remainder, otherwise the quotient"
+  },
+  "return": "商或余数；余数取被除数的符号，商取两符号之积 / The quotient or remainder, the remainder taking the dividend's sign and the quotient the product of both signs",
+  "warning": "除数为零时抛 RangeError / Throws RangeError when the divisor is zero"
+ },
+ "js_bigint_neg": {
+  "brief": "BigInt 取负 / Negate a BigInt",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "v": "操作数 / The operand"
+  },
+  "return": "取负后的新 BigInt / The negated BigInt"
+ },
+ "js_bigint_cmp": {
+  "brief": "比较两个 BigInt / Compare two BigInts",
+  "params": {
+   "l": "左操作数 / Left operand",
+   "r": "右操作数 / Right operand"
+  },
+  "return": "小于返回 -1，相等返回 0，大于返回 1 / -1 when less, 0 when equal, otherwise 1",
+  "note": "先比符号；同号时正数直接比幅值、负数把幅值比较取反 / Compares signs first, then compares magnitudes directly for positive operands and negated for negative ones"
+ },
+ "bi_bitlen": {
+  "brief": "求最高有效位的下标加一 / The bit length of a magnitude",
+  "params": {
+   "a": "大整数 / The integer"
+  },
+  "return": "位长；零返回 0 / The bit length, or 0 for zero",
+  "note": "平方求幂只需遍历到最高有效位，否则 `2n ** 64n` 会一路平方到 `2^(2^31)` / Exponentiation by squaring must stop at the top set bit, or `2n ** 64n` squares all the way to `2^(2^31)`"
+ },
+ "js_bigint_pow": {
+  "brief": "BigInt 幂运算 / BigInt exponentiation",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "l": "底数 / Base",
+   "r": "指数 / Exponent"
+  },
+  "return": "l 的 r 次幂 / l raised to the power r",
+  "warning": "指数为负时抛 RangeError / Throws RangeError when the exponent is negative",
+  "note": "平方求幂，只遍历到指数的最高有效位；符号由底数符号与指数奇偶决定 / Exponentiation by squaring, iterating only to the exponent's top set bit; the sign follows the base's sign and the exponent's parity"
+ },
+ "bi_bitwise": {
+  "brief": "按位运算的实施 / Carry out a bitwise operation",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "op": "`JS_OP_BAND` / `JS_OP_BOR` / `JS_OP_BXOR` / Operator",
+   "l": "左操作数 / Left operand",
+   "r": "右操作数 / Right operand"
+  },
+  "return": "结果 / The result",
+  "note": "把两个操作数展宽到 max(limbs)+1 的二进制补码后逐 limb 运算，再按有符号解读回来 / Both operands are widened to max(limbs)+1 limbs of two's complement, combined limb by limb and read back as signed"
+ },
+ "js_bigint_bitop": {
+  "brief": "BigInt 按位与、或、异或 / BigInt bitwise AND, OR or XOR",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "op": "操作码 JS_OP_BAND、JS_OP_BOR 或 JS_OP_BXOR / The opcode JS_OP_BAND, JS_OP_BOR or JS_OP_BXOR",
+   "l": "左操作数 / Left operand",
+   "r": "右操作数 / Right operand"
+  },
+  "return": "按位运算结果 / The bitwise result",
+  "note": "把两个操作数展宽为等宽二进制补码后逐 limb 运算 / Both operands are widened to equal-width two's complement and combined limb by limb"
+ },
+ "js_bigint_not": {
+  "brief": "大整数的按位取反 / Bitwise complement of a BigInt",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "v": "操作数 / The operand"
+  },
+  "return": "`~v`，等价于 `-(v + 1)` / `~v`, which equals `-(v + 1)`",
+  "note": "直接借用「加一后取负」这一恒等式，省去补码展宽 / Uses the identity `-(v+1)` directly, avoiding a complement widening"
+ },
+ "bi_shl_n": {
+  "brief": "绝对值左移若干位 / Shift a magnitude left by a bit count",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "源大整数（按绝对值使用）/ Source integer, used as a magnitude",
+   "n": "左移位数 / Left-shift amount"
+  },
+  "return": "移位后的新大整数（符号为正）/ The shifted integer, with a positive sign"
+ },
+ "bi_shr_n": {
+  "brief": "绝对值右移若干位 / Shift a magnitude right by a bit count",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "a": "源大整数（按绝对值使用）/ Source integer, used as a magnitude",
+   "n": "右移位数 / Right-shift amount"
+  },
+  "return": "移位后的新大整数（符号为正）/ The shifted integer, with a positive sign",
+  "note": "移位数达到或超过总位数时结果归零 / The result is zero when the shift count reaches or exceeds the total bit count"
+ },
+ "js_bigint_shift": {
+  "brief": "BigInt 左移或算术右移 / BigInt left shift or arithmetic right shift",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "l": "被移位数 / The value to shift",
+   "r": "移位数 / The shift count",
+   "left": "非零表示左移 / Non-zero for a left shift"
+  },
+  "return": "移位后的 BigInt / The shifted BigInt",
+  "warning": "移位数为负时抛 RangeError / Throws RangeError when the shift count is negative",
+  "note": "右移为算术语义（向下取整除以 2^n），负数丢弃低位后向零外舍入；移位数上限为 1e9 / The right shift is arithmetic (floor division by 2^n) and a negative result rounds away from zero when low bits are lost; the count is capped at 1e9"
+ },
+ "js_bigint_asn": {
+  "brief": "BigInt.asIntN 与 asUintN 的实现 / Implementation of BigInt.asIntN and asUintN",
+  "params": {
+   "js": "JS 运行时上下文 / JS runtime context",
+   "bits": "目标位宽 / The target bit width",
+   "v": "待回绕的值 / The value to wrap",
+   "signedp": "非零按有符号解读结果 / Non-zero to read the result as signed"
+  },
+  "return": "回绕到 bits 位宽的结果 / The value wrapped to the bits bit width",
+  "warning": "bits 为 NaN、负数或大于 1e15 时抛 RangeError / Throws RangeError when bits is NaN, negative or above 1e15",
+  "note": "bits 为 0 或 v 不是 BigInt 时返回 0 / Returns 0 when bits is 0 or v is not a BigInt"
+ }
+}

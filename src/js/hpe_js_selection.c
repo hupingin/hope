@@ -15,6 +15,15 @@
 
 static HpeJsSelApi g_sel_api;
 
+/**
+ * @brief 注册引擎侧的选区读写接口 / Register the engine-side selection access interface
+ *
+ * @param[in]     api 指向接口虚表的指针；传 `NULL` 表示清空注册 / Pointer to the interface vtable; `NULL` clears the registration
+ *
+ * @note 接口被拷贝到文件级静态变量 `g_sel_api`，调用方无需保留生命周期 / The interface is copied into the file-static `g_sel_api`, so the caller need not keep it alive
+ *
+ * @see hpe_js_sel_install
+ */
 void hpe_js_sel_set_api(const HpeJsSelApi *api)
 {
     if (api)
@@ -97,7 +106,6 @@ static int endpoint_order(HpeJs *js, HpeDomNode *an, int ao, HpeDomNode *bn, int
     return ai - bi;
 }
 
-/* ---------------- range text extraction ---------------- */
 
 typedef struct {
     HpeDomNode *start;
@@ -178,8 +186,9 @@ static void range_text(HpeJs *js, HpeDomNode *an, int ao, HpeDomNode *bn, int bo
     w.cap = cap;
     walk_text(&w, js->dom_document);
 }
-
 /* ---------------- Range methods ---------------- */
+
+
 
 /**
  * @brief 更新 Range 的 collapsed 标志 / Refresh a Range's collapsed flag
@@ -443,8 +452,9 @@ static JsValue sel_create_range(HpeJs *js, JsValue thisv, JsValue *args, int arg
     range_install_methods(js, obj);
     return obj;
 }
-
 /* ---------------- Selection object ---------------- */
+
+
 
 /**
  * @brief 读取引擎当前的页面选区 / Read the engine's current page selection
@@ -660,6 +670,13 @@ static JsValue sel_get_selection(HpeJs *js, JsValue thisv, JsValue *args, int ar
     return sel_make_selection(js);
 }
 
+/**
+ * @brief 安装 `document.createRange()` 与 `window.getSelection()` / Install `document.createRange()` and `window.getSelection()`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 仅当全局 `document` 存在时才挂 `createRange`；`getSelection` 总是挂到全局对象上 / `createRange` is attached only when a global `document` exists; `getSelection` is always attached to the global object
+ */
 void hpe_js_sel_install(HpeJs *js)
 {
     JsValue global = js_objval(js->global_obj);

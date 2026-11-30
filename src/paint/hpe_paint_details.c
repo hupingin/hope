@@ -12,11 +12,25 @@
 /* the one dialog currently acting as a modal top layer (frame-scoped) */
 static HpeDomNode *g_modal_dialog = NULL;
 
+/**
+ * @brief 设置本帧作为模态顶层的对话节点 / Set the dialog acting as this frame's modal top layer
+ *
+ * @param[in]     node 模态对话 DOM 节点；可传 `NULL` 清除 / Modal dialog DOM node; pass `NULL` to clear it
+ *
+ * @note 保存到一个帧作用域的静态指针，由 hpe_paint_modal_dialog 读回 / Stored in a frame-scoped static pointer read back by hpe_paint_modal_dialog
+ */
 void hpe_paint_set_modal_dialog(HpeDomNode *node)
 {
     g_modal_dialog = node;
 }
 
+/**
+ * @brief 取当前模态对话节点 / Fetch the current modal dialog node
+ *
+ * @return 当前模态 `<dialog>` 节点；无模态弹层时为 `NULL` / The current modal `<dialog>` node, or `NULL` when no modal is open
+ *
+ * @see hpe_paint_set_modal_dialog
+ */
 HpeDomNode *hpe_paint_modal_dialog(void)
 {
     return g_modal_dialog;
@@ -54,6 +68,16 @@ static void fill_triangle(HpePixmap *pm, float x, float y, int open, HpeColor co
     }
 }
 
+/**
+ * @brief 绘制 `<summary>` 的展开三角标记 / Paint the disclosure triangle of a `<summary>`
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box `<summary>` 盒 / The `<summary>` box
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ * @param[in]     open 展开为 1（朝下三角）、收起为 0（朝右三角）/ 1 when open (downward triangle), 0 when closed (rightward triangle)
+ *
+ * @note `pm` 或 `box` 为空时直接返回；三角宽 8px、在左侧留白内水平居中，垂直以首行字号居中，颜色取盒的文字颜色 / Returns early when `pm` or `box` is `NULL`; the triangle is 8px wide, centred in the left gutter and vertically centred on the first line's font size, using the box's text colour
+ */
 void hpe_paint_summary_marker(HpePixmap *pm, const HpeBox *box, HpeRect bb, int open)
 {
     float size, y, x;
@@ -71,6 +95,14 @@ void hpe_paint_summary_marker(HpePixmap *pm, const HpeBox *box, HpeRect bb, int 
     fill_triangle(pm, x, y, open, box->style.color);
 }
 
+/**
+ * @brief 绘制模态对话的半透明遮罩 / Paint the translucent backdrop of a modal dialog
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     y 遮罩顶边的设备 y，负值夹到 0 / Device y of the backdrop's top edge, clamped to 0 when negative
+ *
+ * @note 等价于 Chrome 的 `::backdrop`：在页面内容上覆盖一层半透明黑（alpha 90）；`pm` 或像素为空、或遮罩高度非正时直接返回 / Equivalent to Chrome's `::backdrop`: a translucent black layer (alpha 90) over the page content; returns early when `pm` or its pixels are empty, or the backdrop height is not positive
+ */
 void hpe_paint_dialog_backdrop(HpePixmap *pm, float y)
 {
     HpeRect area;

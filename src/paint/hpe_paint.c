@@ -243,10 +243,10 @@ static HpeRect box_device_rect(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float 
     r.y = snap_y(r.y - own - ctx->elem_scroll + ctx->dev_y) + sticky_device_shift(ctx, pm, box, own);
     return r;
 }
+/* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
+
 /* list markers                                                        */
-/* ------------------------------------------------------------------ */
 
 /**
  * @brief 判断盒是否为 `ul`/`ol` 下的 `<li>` / Test whether a box is an `<li>` inside a `ul`/`ol`
@@ -394,10 +394,10 @@ static void paint_list_marker(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float s
         break;
     }
 }
+/* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
+
 /* text decoration                                                     */
-/* ------------------------------------------------------------------ */
 
 /**
  * @brief 绘制文本装饰线 / Paint text decoration lines
@@ -448,10 +448,10 @@ static void paint_text_decorations(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, fl
                           box->style.color);
     }
 }
+/* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
+
 /* shadows                                                             */
-/* ------------------------------------------------------------------ */
 
 /**
  * @brief 绘制盒的 box-shadow / Paint a box's `box-shadow`
@@ -755,6 +755,13 @@ static void paint_canvas_box(HpePixmap *pm, const HpeBox *box, HpeRect bb)
     }
 }
 
+/**
+ * @brief 把值夹紧到 [0,1] / Clamp a value into 0..1
+ *
+ * @param[in]     v 待夹紧的值 / Value to clamp
+ *
+ * @return 夹紧到 0..1 的值 / The value clamped to 0..1
+ */
 static float clamp01(float v)
 {
     if (v < 0.0f)
@@ -919,10 +926,10 @@ static void paint_image_box(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scr
         pm->clip_y1 = saved[3];
     }
 }
+/* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
+
 /* background / borders                                                */
-/* ------------------------------------------------------------------ */
 
 /**
  * @brief 求 `background-size` 展开后的图像尺寸 / Resolve a background layer's used pixel size
@@ -1310,10 +1317,10 @@ static void paint_borders(HpeStyle *bs, HpePixmap *pm, HpeRect bb, float radius)
         hpe_fill_rect(pm, hpe_rect(bb.x + bb.w - br, bb.y + bt, br, bb.h - bt - bbw),
                       bs->border_colors[1]);
 }
+/* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
+
 /* the box walk                                                        */
-/* ------------------------------------------------------------------ */
 
 static void paint_box_inner(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll);
 
@@ -1623,7 +1630,15 @@ static void paint_box(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
  *
  * @note 依次绘制阴影、背景、边框、列表标记、文本阴影、文本 run 与装饰；原子行内 run 由子盒递归绘制 / Paints the shadow, background, borders, list marker, text shadow, text runs and decorations; atomic inline runs are painted via child recursion
  */
-/* Trace a box's paint call when HOPE_TRACE_PAINT is set. */
+/**
+ * @brief 在设置 HOPE_TRACE_PAINT 时追踪盒的绘制调用 / Trace a box's paint call when `HOPE_TRACE_PAINT` is set
+ *
+ * @param[in]     box 被绘制的盒 / Box being painted
+ * @param[in]     bs 计算样式 / Computed style
+ * @param[in]     bb 盒的设备矩形 / Device rect of the box
+ *
+ * @note 环境变量未设置时立即返回；命中时向 stderr 打印盒种类、标签、矩形、背景色与行数 / Returns immediately when the environment variable is unset; on a hit it prints the box kind, tag, rect, background colour and line count to stderr
+ */
 static void paint_trace_box(HpeBox *box, HpeStyle *bs, HpeRect bb)
 {
     if (!getenv("HOPE_TRACE_PAINT"))
@@ -1865,7 +1880,16 @@ static int paint_line_run_sel(HpePixmap *pm, const HpeTextRun *run, float fx, fl
     return se->end > (int)(run->text - se->box->text) + run->len;
 }
 
-/* Blit the glyph runs of every line whose band intersects the clip. */
+/**
+ * @brief 绘制与裁剪区相交各行的字形 run / Blit the glyph runs of every line whose band intersects the clip
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 含文本行的盒 / Box holding the text lines
+ * @param[in]     own_scroll 本盒的滚动偏移 / The box's own scroll offset
+ *
+ * @note 竖排书写模式走按列逐字形的绘制；按行高跳过裁剪区外的行，整行选中时先整行高亮，再逐 run 画选区、字形掩码与彩色 emoji；原子行内 run 由子盒递归绘制 / A vertical writing mode takes the per-glyph column path; lines outside the clip are skipped by band, a fully selected line is highlighted edge to edge first, then each run paints its selection, glyph mask and colour emoji; atomic inline runs are painted via child recursion
+ */
 static void paint_box_line_runs(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll)
 {
     int i, r;
@@ -1976,8 +2000,16 @@ static void paint_frags_sort_by_depth(HpeInlineFrag *frags, int n)
     }
 }
 
-/* Paint the per-line background and borders of every inline box that
- * contributed content to this block's lines. */
+/**
+ * @brief 绘制为本块各行贡献过内容的行内盒的逐行背景与边框 / Paint the per-line background and borders of every inline box that contributed content to this block's lines
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 含文本行的盒 / Box holding the text lines
+ * @param[in]     own_scroll 本盒的滚动偏移 / The box's own scroll offset
+ *
+ * @note 碎片先按盒深度稳定排序（祖先先画），再按片段的起止标志在开/闭边界处加内边距与边框；背景与边框全透明时跳过 / Fragments are stable-sorted by box depth (ancestors first), then padding and borders are added at the opening or closing edge per the fragment flags; fully transparent backgrounds and borders are skipped
+ */
 static void paint_box_inline_frags(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll)
 {
     int i, r;

@@ -1,7 +1,9 @@
 {
   "sb_init": {
     "brief": "初始化一个小型字符串缓冲 / Initialise a small string builder",
-    "params": { "sb": "inout:待初始化的字符串缓冲 / String builder to initialise" },
+    "params": {
+      "sb": "inout:待初始化的字符串缓冲 / String builder to initialise"
+    },
     "note": "初始容量 256 字节，调用方随后须用 `sb_free` 释放 / Starts at 256 bytes; release it later with `sb_free`",
     "see": "sb_add, sb_free"
   },
@@ -15,25 +17,33 @@
   },
   "sb_free": {
     "brief": "释放字符串缓冲 / Free the string builder",
-    "params": { "sb": "inout:待释放的字符串缓冲 / String builder to release" },
+    "params": {
+      "sb": "inout:待释放的字符串缓冲 / String builder to release"
+    },
     "note": "释放后把内部指针置 `NULL` / The internal pointer is set to `NULL`"
   },
   "node_value": {
     "brief": "把 DOM 节点包装成宿主值 / Wrap a DOM node in a host value",
-    "params": { "node": "要包装的节点 / Node to wrap" },
+    "params": {
+      "node": "要包装的节点 / Node to wrap"
+    },
     "return": "包装该节点的 JsValue；`node` 为 `NULL` 时返回 `null` / A JsValue wrapping the node; `null` when `node` is `NULL`",
     "note": "DocumentFragment 用 fragment 虚表，其余用 element 虚表 / A fragment uses the fragment vtable, everything else the element vtable",
     "see": "arg_node"
   },
   "arg_node": {
     "brief": "从实参解包出 DOM 节点 / Unwrap a DOM node from an argument",
-    "params": { "v": "待解包的 JS 值 / JS value to unwrap" },
+    "params": {
+      "v": "待解包的 JS 值 / JS value to unwrap"
+    },
     "return": "节点指针（element 或 fragment 宿主），否则 `NULL` / The node pointer (element or fragment host), or `NULL`",
     "see": "node_value"
   },
   "hpe_js_dom_node_value": {
     "brief": "node_value 的公开包装，供 MutationObserver 复用 / Public wrapper over node_value, reused by the MutationObserver bridge",
-    "params": { "node": "要包装的节点 / Node to wrap" },
+    "params": {
+      "node": "要包装的节点 / Node to wrap"
+    },
     "return": "包装该节点的 JsValue；`node` 为 `NULL` 时返回 `null` / A JsValue wrapping the node; `null` when `node` is `NULL`",
     "see": "node_value"
   },
@@ -54,7 +64,9 @@
   },
   "collect_text": {
     "brief": "递归收集子树中的文本 / Recursively collect the text of a subtree",
-    "params": { "node": "子树根节点 / Subtree root node" },
+    "params": {
+      "node": "子树根节点 / Subtree root node"
+    },
     "note": "只拼接文本节点，仅对元素节点递归 / Only text nodes are appended, and only elements are recursed"
   },
   "serialize_node": {
@@ -74,12 +86,16 @@
   },
   "node_replace_children_with_text": {
     "brief": "删除全部子节点并追加一个文本节点 / Replace every child with a single text node",
-    "params": { "text": "新文本；`NULL` 按空串处理 / New text; `NULL` is treated as empty" },
+    "params": {
+      "text": "新文本；`NULL` 按空串处理 / New text; `NULL` is treated as empty"
+    },
     "note": "逐个 detach 子节点，使 MutationObserver 与引擎脏标记能看到删除 / Children are detached one by one so the mutation sink sees the removals"
   },
   "node_set_inner_html": {
     "brief": "解析 HTML 片段并替换元素的子节点 / Parse an HTML fragment and replace the element's children",
-    "params": { "html": "HTML 文本；`NULL` 按空串处理 / HTML text; `NULL` is treated as empty" },
+    "params": {
+      "html": "HTML 文本；`NULL` 按空串处理 / HTML text; `NULL` is treated as empty"
+    },
     "note": "先清空原有子节点，再把解析结果体节点的子节点搬入 / Existing children are cleared first, then the parsed body's children are moved in",
     "see": "node_replace_children_with_text"
   },
@@ -95,7 +111,9 @@
   },
   "query_selector_impl": {
     "brief": "querySelector/querySelectorAll 的共用实现 / Shared implementation of querySelector and querySelectorAll",
-    "params": { "all": "非 0 时返回全部匹配 / Non-zero to return every match" },
+    "params": {
+      "all": "非 0 时返回全部匹配 / Non-zero to return every match"
+    },
     "return": "`all` 非 0 时返回匹配元素数组，否则返回首个匹配元素或 `null` / An array of matches when `all` is set, else the first match or `null`",
     "note": "选择器为空时：`all` 返回空数组，否则返回 `null` / On an empty selector: an empty array when `all`, otherwise `null`",
     "see": "dm_query_selector, dm_query_selector_all"
@@ -130,7 +148,9 @@
   "dm_clone_node": {
     "brief": "`cloneNode` 的实现 / Implementation of `cloneNode`",
     "return": "克隆出的节点宿主值 / Host value of the cloned node",
-    "params": { "js": "JS 运行时上下文 / JS runtime context" }
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context"
+    }
   },
   "dm_has_child_nodes": {
     "brief": "`hasChildNodes` 的实现 / Implementation of `hasChildNodes`",
@@ -206,13 +226,17 @@
   },
   "method_is": {
     "brief": "判断属性名是否是受支持的 DOM 方法 / Test whether a property name is a supported DOM method",
-    "params": { "prop": "属性名 / Property name" },
+    "params": {
+      "prop": "属性名 / Property name"
+    },
     "return": "是方法名返回 1，否则 0 / 1 when it is a method name, otherwise 0",
     "see": "dom_method_dispatch"
   },
   "on_prop_event": {
     "brief": "把 `on*` 属性名映射成事件类型名 / Map an `on*` property name to its event type name",
-    "params": { "prop": "属性名 / Property name" },
+    "params": {
+      "prop": "属性名 / Property name"
+    },
     "return": "对应的事件类型串（如 `click`）；否则 `NULL` / The matching event type (e.g. `click`), or `NULL`",
     "note": "当前支持 `onclick` / `onmousedown` / `onmouseup` / Currently recognises `onclick`, `onmousedown` and `onmouseup`"
   },
@@ -232,7 +256,9 @@
   },
   "on_handler_get": {
     "brief": "取某类型经 `on*` 登记的监听器 / Read the `on*` handler registered for a type",
-    "params": { "type": "事件类型 / Event type" },
+    "params": {
+      "type": "事件类型 / Event type"
+    },
     "return": "对应的处理函数；没有时返回 `null` / The handler function, or `null` when none is set"
   },
   "native_noop": {
@@ -242,14 +268,18 @@
   },
   "native_stop_propagation": {
     "brief": "在事件对象上记录停止传播标志 / Record a stop-propagation flag on the event object",
-    "params": { "thisv": "事件对象 / The event object" },
+    "params": {
+      "thisv": "事件对象 / The event object"
+    },
     "return": "总是返回 `undefined` / Always returns `undefined`",
     "note": "`stopPropagation` 与 `stopImmediatePropagation` 共用此实现 / Both `stopPropagation` and `stopImmediatePropagation` share this implementation",
     "see": "propagation_stopped"
   },
   "propagation_stopped": {
     "brief": "检查事件对象是否已请求停止传播 / Test whether the event object asked to stop propagation",
-    "params": { "ev": "事件对象 / Event object" },
+    "params": {
+      "ev": "事件对象 / Event object"
+    },
     "return": "已停止返回 1，否则 0 / 1 when stopped, otherwise 0",
     "see": "native_stop_propagation"
   },
@@ -281,12 +311,16 @@
   },
   "element_attr_str": {
     "brief": "取属性值，缺失时返回空串 / Read an attribute value, falling back to the empty string",
-    "params": { "attr": "属性名 / Attribute name" },
+    "params": {
+      "attr": "属性名 / Attribute name"
+    },
     "return": "属性值的 JS 字符串；缺失时为空串 / A JS string with the attribute value, or the empty string when absent"
   },
   "element_client_size": {
     "brief": "取元素的 clientWidth/clientHeight / Read an element's `clientWidth`/`clientHeight`",
-    "params": { "prop": "`clientWidth` 或 `clientHeight` / Either `clientWidth` or `clientHeight`" },
+    "params": {
+      "prop": "`clientWidth` 或 `clientHeight` / Either `clientWidth` or `clientHeight`"
+    },
     "return": "布局后的内容区宽度或高度；无盒时返回 0 / The laid-out content width or height, or 0 without a box",
     "note": "浏览器在此会强制布局；本引擎用元素到盒的反向指针取已布局尺寸 / Browsers force layout here; the engine reads the laid-out size via the element-to-box back pointer"
   },
@@ -459,5 +493,158 @@
     "brief": "安装 DOM 绑定、浏览器全局、定时器与 MutationObserver / Install the DOM bridge, browser globals, timers and the MutationObserver",
     "note": "把 `document` 注册为全局宿主，随后依次安装 window 内建、定时器与变更通知 / `document` is registered as a global host, then window builtins, timers and change notification are installed",
     "see": "install_window_builtins"
+  },
+  "hpe_js_dom_drag_data": {
+    "brief": "取本次拖放操作共享的 `DataTransfer` 对象 / Get the `DataTransfer` shared by the current drag",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context"
+    },
+    "return": "挂在全局对象上的 `DataTransfer` 宿主对象；`js` 为 `NULL` 时返回 `NULL` / The `DataTransfer` host object anchored on the global object, or `NULL` when `js` is `NULL`",
+    "note": "对象首次访问时创建并挂到全局隐藏属性上 / Created on first access and anchored to a hidden global property"
+  },
+  "hpe_js_dom_drag_data_clear": {
+    "brief": "清空当前 `DataTransfer` 的文件与格式数据 / Clear the current `DataTransfer`'s files and format data",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context"
+    },
+    "note": "同时把 `dropEffect` 复位为 `none` / `dropEffect` is also reset to `none`"
+  },
+  "hpe_js_dom_drag_data_add_file": {
+    "brief": "向当前 `DataTransfer.files` 追加一个路径 / Append a path to the current `DataTransfer.files`",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context",
+      "path": "本地文件路径（UTF-8）/ A local file path in UTF-8"
+    },
+    "note": "同时写入 `text/uri-list` 格式，使 `getData('text/uri-list')` 可用；`js` 或 `path` 为 `NULL` 时直接返回 / Also fills the `text/uri-list` format so `getData('text/uri-list')` works; returns early when `js` or `path` is `NULL`"
+  },
+  "hpe_js_dom_capture_target": {
+    "brief": "查询指定指针当前被哪个元素捕获 / Query which element currently captures a pointer",
+    "params": {
+      "js": "JS 运行时上下文（未使用）/ JS runtime context (unused)",
+      "pointer_id": "指针标识 / Pointer identity"
+    },
+    "return": "捕获元素；未捕获返回 `NULL` / The capturing element, or `NULL` when none",
+    "note": "引擎派发 pointermove/up 时先查此表，把事件重定向到捕获元素 / The engine consults this table when dispatching pointermove/up and redirects to the capture target"
+  },
+  "dm_dispatch_event": {
+    "brief": "`dispatchEvent` 原生实现 / Native body of `dispatchEvent`",
+    "details": "从实参对象取出 `type` 并按名复制事件字段，随后调用 hpe_js_dom_dispatch_ex 冒泡派发。 | It reads `type` from the argument object, copies the event fields by name, and dispatches through hpe_js_dom_dispatch_ex.",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context",
+      "node": "事件目标节点 / The event target node",
+      "args": "实参数组，`args[0]` 为事件对象 / Argument array whose `args[0]` is the event object",
+      "argc": "参数个数 / Argument count"
+    },
+    "return": "始终返回 `true` / Always returns `true`",
+    "note": "此路径派发的事件不可取消，故无论处理函数做什么都返回 `true`（与规范默认一致）；`node` 为空或首个实参不是对象时也返回 `true` / An event dispatched this way is not cancelable, so the result is `true` regardless of the handlers (matching the spec's default); `true` is also returned when `node` is empty or the first argument is not an object"
+  },
+  "native_event_ctor": {
+    "brief": "事件族构造器的原生实现 / Native body shared by the event-family constructors",
+    "details": "新建一个对象，写入 `type`/`target`/`currentTarget`，按 init 字典读取 `bubbles` 与 `cancelable`，复制其余字段并挂上 `preventDefault` 与两个停止传播方法。 | A fresh object is created with `type`/`target`/`currentTarget`, `bubbles` and `cancelable` are read from the init dictionary, the remaining fields are copied, and `preventDefault` plus the two stop-propagation methods are attached.",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context",
+      "thisv": "调用时的 this 值（未使用）/ The `this` value (unused)",
+      "args": "实参数组：`[type, init]` / Argument array: `[type, init]`",
+      "argc": "参数个数 / Argument count",
+      "ud": "类名（字符串指针），为 `NULL` 时用 `Event` / The class name as a string pointer, defaulting to `Event` when `NULL`"
+    },
+    "return": "新建的事件对象 / The newly built event object",
+    "note": "只复制 `dispatchEvent` 会读的那些字段，其余按 `null`/`false` 补齐 / Copies only the fields `dispatchEvent` reads; the rest default to `null`/`false`",
+    "see": "dm_dispatch_event event_object_init"
+  },
+  "event_object_init": {
+    "brief": "把事件初始化结构写入事件对象 / Write an event-init structure onto an event object",
+    "details": "写入冒泡标志、坐标、修饰键与 `relatedTarget`，按事件类型加写指针字段、wheel/composition/drag 字段、按键字段以及 toggle 的 `newState`。 | It writes the bubble flag, coordinates, modifiers and `relatedTarget`, then adds pointer, wheel/composition/drag, keyboard and toggle-`newState` fields according to the event type.",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context",
+      "o": "inout:目标事件对象 / Target event object",
+      "type": "事件类型 / Event type",
+      "init": "事件初始化数据；为 `NULL` 时直接返回 / Event-init data; returns immediately when `NULL`"
+    },
+    "note": "`bubbles` 由 `init->no_bubble` 取反得到 / `bubbles` is the negation of `init->no_bubble`",
+    "see": "event_init_pointer_fields event_init_extra_fields hpe_js_dom_dispatch_ex"
+  },
+  "hpe_js_dom_dispatch_cancelable": {
+    "brief": "派发一个可取消事件并回报默认行为是否被阻止 / Dispatch a cancelable event and report whether the default was prevented",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context",
+      "target": "事件目标节点 / The event target node",
+      "type": "事件类型名（如 `submit` / `reset`）/ The event type name",
+      "init": "附加数据；传 `NULL` 表示全默认 / Extra data, or `NULL` for all defaults",
+      "prevented": "out:处理函数调用 `preventDefault` 时置 1，可为 `NULL` / Set to 1 when a handler called `preventDefault`, may be `NULL`"
+    },
+    "return": "有处理函数被调用返回 1，`js` 或 `target` 为 `NULL` 时返回 0 / 1 when any handler was invoked, 0 when `js` or `target` is `NULL`",
+    "note": "事件对象带真正生效的 `preventDefault()`；嵌套的取消派发共享同一回报槽 / The event object carries a working `preventDefault()`; nested cancelable dispatches share one reporting slot",
+    "see": "hpe_js_dom_dispatch_ex native_prevent_default"
+  },
+  "display_css": {
+    "brief": "把 `HpeDisplay` 枚举还原成 `display` 关键字 / Map an `HpeDisplay` enum back to its `display` keyword",
+    "params": {
+      "d": "`HpeDisplay` 枚举值 / The `HpeDisplay` enum value"
+    },
+    "return": "对应的 CSS 关键字；越界时返回 `block` / The matching CSS keyword, or `block` when out of range",
+    "note": "按枚举序号索引，顺序须与 `src/css/hpe_css.h` 保持一致（`HPE_DISPLAY_BLOCK` 为 1 而非 0）/ Indexed by enum order, which must track `src/css/hpe_css.h` (`HPE_DISPLAY_BLOCK` is 1, not 0)",
+    "see": "position_css contain_css will_change_css"
+  },
+  "position_css": {
+    "brief": "把 `HpePosition` 枚举还原成 `position` 关键字 / Map an `HpePosition` enum back to its `position` keyword",
+    "params": {
+      "p": "`HpePosition` 枚举值 / The `HpePosition` enum value"
+    },
+    "return": "对应的 CSS 关键字；未列举时返回 `static` / The matching CSS keyword, or `static` for anything else",
+    "note": "关键字集合无法按数组下标映射，故用分支给出 / A keyword set cannot be indexed by array slot, so branches are used",
+    "see": "display_css"
+  },
+  "contain_css": {
+    "brief": "把 `contain` 位掩码还原成关键字 / Map a `contain` bit mask back to a keyword",
+    "params": {
+      "mask": "`contain` 位掩码 / The `contain` bit mask"
+    },
+    "return": "首个命中的关键字；`mask` 为 0 时返回 `none` / The first keyword that hits, or `none` when `mask` is 0",
+    "note": "顺序镜像 `src/css/hpe_css.h`；简写形式取首个命中的位即可满足页面读取的计算值 / The order mirrors `src/css/hpe_css.h`; taking the first bit present is enough for the computed value a page can read"
+  },
+  "will_change_css": {
+    "brief": "把 `will-change` 位掩码还原成关键字 / Map a `will-change` bit mask back to a keyword",
+    "params": {
+      "mask": "`will-change` 位掩码 / The `will-change` bit mask"
+    },
+    "return": "首个命中的关键字；`mask` 为 0 时返回初始值 `auto` / The first keyword that hits, or the initial `auto` when `mask` is 0",
+    "see": "contain_css"
+  },
+  "hpe_js_dom_set_form_hook": {
+    "brief": "注册表单语义回调（`form.submit()` / `form.reset()` 的引擎侧行为）/ Register the form-semantics callback (the engine side of `form.submit()` / `form.reset()`)",
+    "params": {
+      "fn": "回调；`kind` 为 0（`submit` 绕过事件直接跳转 `action`）或 1（`reset` 恢复默认值）/ The callback; `kind` is 0 (`submit`: navigate to `action` bypassing events) or 1 (`reset`: restore the defaults)",
+      "ud": "用户数据 / User data"
+    }
+  },
+  "hpe_js_dom_set_dialog_hook": {
+    "brief": "注册 `<dialog>` 语义回调（show/showModal/close 的引擎侧行为）/ Register the `<dialog>` semantics callback",
+    "params": {
+      "fn": "回调；`kind` 为 0（show）、1（showModal）或 2（close）/ The callback; `kind` is 0 (show), 1 (showModal) or 2 (close)",
+      "ud": "用户数据 / User data"
+    }
+  },
+  "hpe_js_dom_set_scroll_hook": {
+    "brief": "注册滚动操作回调 / Register the scroll-operation callback",
+    "params": {
+      "fn": "回调；node 为 `NULL` 表示文档，否则为目标元素 / Callback; a `NULL` node means the document, otherwise the target element",
+      "ud": "用户数据 / User data"
+    },
+    "note": "kind: 0 = scrollTo(x,y)，1 = scrollBy(x,y)，2 = scrollIntoView(element)，3 = element.scrollTop=y，4 = element.scrollLeft=x / See the listed kinds"
+  },
+  "hpe_js_dom_set_scroll_getter": {
+    "brief": "注册滚动偏移读取回调 / Register the scroll-offset getter",
+    "params": {
+      "fn": "回调；axis 0 = 横向、1 = 纵向，node 为 `NULL` 表示文档 / Callback; axis 0 = x, 1 = y, and a `NULL` node means the document",
+      "ud": "用户数据 / User data"
+    }
+  },
+  "hpe_js_dom_set_write_hook": {
+    "brief": "注册 `document.write` 回调 / Register the `document.write` callback",
+    "params": {
+      "fn": "回调，接收待写入的 HTML 文本 / Callback receiving the HTML text to write",
+      "ud": "用户数据 / User data"
+    }
   }
 }

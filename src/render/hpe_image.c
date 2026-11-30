@@ -19,9 +19,7 @@
 #include <string.h>
 #include <math.h>
 
-/* ------------------------------------------------------------------ */
 /* bounds-checked byte reader                                          */
-/* ------------------------------------------------------------------ */
 
 typedef struct ByteReader {
     const uint8_t *data;
@@ -30,6 +28,15 @@ typedef struct ByteReader {
     int error; /* sticky: once set, every further read fails */
 } ByteReader;
 
+/**
+ * @brief 初始化字节读取器 / Initialise a byte reader
+ *
+ * @param[in,out] br 目标读取器 / Reader to initialise
+ * @param[in]     data 待读取的字节缓冲 / Byte buffer to read from
+ * @param[in]     len 缓冲字节数 / Buffer length in bytes
+ *
+ * @note 把位置归零并清除粘滞错误标志 / Resets the position to 0 and clears the sticky error flag
+ */
 static void br_init(ByteReader *br, const uint8_t *data, size_t len)
 {
     br->data = data;
@@ -38,6 +45,16 @@ static void br_init(ByteReader *br, const uint8_t *data, size_t len)
     br->error = 0;
 }
 
+/**
+ * @brief 确保后续 n 个字节可读 / Ensure the next n bytes are available
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in]     n 需要的字节数 / Number of bytes required
+ *
+ * @return 可读返回 1，否则置粘滞错误并返回 0 / 1 when readable, otherwise latches the sticky error and returns 0
+ *
+ * @note 一旦越界，读取器的 error 标志永久置位 / Once out of range the reader's error flag latches on permanently
+ */
 static int br_need(ByteReader *br, size_t n)
 {
     if (br->error || br->pos + n > br->len || br->pos + n < br->pos) {
@@ -47,6 +64,13 @@ static int br_need(ByteReader *br, size_t n)
     return 1;
 }
 
+/**
+ * @brief 读取一个无符号字节 / Read one unsigned byte
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @return 读到的字节值 0~255，越界返回 0 / The byte value 0..255, or 0 when out of range
+ */
 static int br_u8(ByteReader *br)
 {
     if (!br_need(br, 1))
@@ -54,6 +78,13 @@ static int br_u8(ByteReader *br)
     return br->data[br->pos++];
 }
 
+/**
+ * @brief 按小端读取 16 位无符号整数 / Read a little-endian 16-bit unsigned integer
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @return 读到的值，越界返回 0 / The value read, or 0 when out of range
+ */
 static uint32_t br_u16le(ByteReader *br)
 {
     uint32_t v;
@@ -64,6 +95,13 @@ static uint32_t br_u16le(ByteReader *br)
     return v;
 }
 
+/**
+ * @brief 按小端读取 32 位无符号整数 / Read a little-endian 32-bit unsigned integer
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @return 读到的值，越界返回 0 / The value read, or 0 when out of range
+ */
 static uint32_t br_u32le(ByteReader *br)
 {
     uint32_t v;
@@ -75,6 +113,13 @@ static uint32_t br_u32le(ByteReader *br)
     return v;
 }
 
+/**
+ * @brief 按大端读取 16 位无符号整数 / Read a big-endian 16-bit unsigned integer
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @return 读到的值，越界返回 0 / The value read, or 0 when out of range
+ */
 static uint32_t br_u16be(ByteReader *br)
 {
     uint32_t v;
@@ -85,6 +130,13 @@ static uint32_t br_u16be(ByteReader *br)
     return v;
 }
 
+/**
+ * @brief 按大端读取 32 位无符号整数 / Read a big-endian 32-bit unsigned integer
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @return 读到的值，越界返回 0 / The value read, or 0 when out of range
+ */
 static uint32_t br_u32be(ByteReader *br)
 {
     uint32_t v;
@@ -96,6 +148,14 @@ static uint32_t br_u32be(ByteReader *br)
     return v;
 }
 
+/**
+ * @brief 跳过 n 个字节 / Skip n bytes
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in]     n 跳过的字节数 / Number of bytes to skip
+ *
+ * @return 成功返回 1，越界返回 0 / 1 on success, 0 when out of range
+ */
 static int br_skip(ByteReader *br, size_t n)
 {
     if (!br_need(br, n))
@@ -104,6 +164,15 @@ static int br_skip(ByteReader *br, size_t n)
     return 1;
 }
 
+/**
+ * @brief 读取 n 个字节到目标缓冲 / Copy the next n bytes into a destination buffer
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    dst 接收字节的目标缓冲 / Destination buffer
+ * @param[in]     n 复制的字节数 / Number of bytes to copy
+ *
+ * @return 成功返回 1，越界返回 0 / 1 on success, 0 when out of range
+ */
 static int br_bytes(ByteReader *br, void *dst, size_t n)
 {
     if (!br_need(br, n))
@@ -143,15 +212,34 @@ static uint32_t mask_extract(uint32_t v, uint32_t mask)
     return (raw * 255u + maxv / 2u) / maxv;
 }
 
+/**
+ * @brief 把 RGBA 分量打包成 0xAARRGGBB / Pack RGBA components into 0xAARRGGBB
+ *
+ * @param[in]     r 红色分量 0~255 / Red channel 0..255
+ * @param[in]     g 绿色分量 0~255 / Green channel 0..255
+ * @param[in]     b 蓝色分量 0~255 / Blue channel 0..255
+ * @param[in]     a alpha 分量 0~255 / Alpha channel 0..255
+ *
+ * @return 0xAARRGGBB 形式的打包像素 / The packed pixel as 0xAARRGGBB
+ */
 static uint32_t pack_rgba(uint32_t r, uint32_t g, uint32_t b, uint32_t a)
 {
     return ((a & 0xFFu) << 24) | ((r & 0xFFu) << 16) | ((g & 0xFFu) << 8) | (b & 0xFFu);
 }
-
 /* ------------------------------------------------------------------ */
+
+
 /* format sniffing                                                     */
-/* ------------------------------------------------------------------ */
 
+/**
+ * @brief 根据文件扩展名推断图像格式 / Infer the image format from a file extension
+ *
+ * @param[in]     path 文件路径 / File path
+ *
+ * @return 识别出的格式，无法识别返回 HPE_IMG_UNKNOWN / The detected format, or HPE_IMG_UNKNOWN when unrecognised
+ *
+ * @note 扩展名比较不区分大小写；支持 png/jpg/jpeg/jpe/gif/bmp/dib / The extension comparison is case-insensitive and covers png, jpg, jpeg, jpe, gif, bmp and dib
+ */
 HpeImageFormat hpe_image_format_from_path(const char *path)
 {
     const char *dot;
@@ -172,6 +260,14 @@ HpeImageFormat hpe_image_format_from_path(const char *path)
     return HPE_IMG_UNKNOWN;
 }
 
+/**
+ * @brief 根据文件头魔数嗅探图像格式 / Sniff the image format from the leading magic bytes
+ *
+ * @param[in]     data 文件头字节 / Leading file bytes
+ * @param[in]     len 可用字节数 / Number of bytes available
+ *
+ * @return 识别出的格式，无法识别返回 HPE_IMG_UNKNOWN / The detected format, or HPE_IMG_UNKNOWN when unrecognised
+ */
 HpeImageFormat hpe_image_sniff_format(const uint8_t *data, size_t len)
 {
     if (!data)
@@ -194,9 +290,7 @@ HpeImageFormat hpe_image_sniff_format(const uint8_t *data, size_t len)
     return HPE_IMG_UNKNOWN;
 }
 
-/* ------------------------------------------------------------------ */
 /* BMP                                                                 */
-/* ------------------------------------------------------------------ */
 
 /**
  * @brief BMP DIB 头解析结果 / Parsed BMP DIB header
@@ -215,8 +309,14 @@ typedef struct {
     uint32_t dib_size;   /**< DIB 头大小 / DIB header size */
 } BmpHeader;
 
-/* The BITMAPCOREHEADER (12 bytes) packs 16-bit width/height/count and stores no
- * compression field. */
+/**
+ * @brief 读取 BITMAPCOREHEADER（12 字节）字段 / Read the 12-byte BITMAPCOREHEADER fields
+ *
+ * @param[in,out] br 已定位到 DIB 头的读取器 / Reader positioned at the DIB header
+ * @param[out]    h 接收解析结果的 BMP 头 / BMP header receiving the parsed fields
+ *
+ * @note 16 位宽高，且不包含压缩字段 / 16-bit width/height and no compression field
+ */
 static void bmp_read_core_dib(ByteReader *br, BmpHeader *h)
 {
     h->width = br_u16le(br);
@@ -225,7 +325,15 @@ static void bmp_read_core_dib(ByteReader *br, BmpHeader *h)
     h->bpp = (int)br_u16le(br);
 }
 
-/* Read the 40+-byte header fields common to every later DIB revision. */
+/**
+ * @brief 读取 40 字节及以上的 DIB 头公共字段 / Read the fields common to 40+-byte DIB headers
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    h 接收解析结果的 BMP 头 / BMP header receiving the parsed fields
+ * @param[out]    compression 接收压缩方式 / Receives the compression method
+ *
+ * @note 高度最高位为 1 表示自上而下存储 / A set top bit of the height marks top-down storage
+ */
 static void bmp_read_info_dib(ByteReader *br, BmpHeader *h, int *compression)
 {
     uint32_t height_raw = 0;
@@ -247,8 +355,14 @@ static void bmp_read_info_dib(ByteReader *br, BmpHeader *h, int *compression)
     }
 }
 
-/* BI_BITFIELDS masks live either inline in the v4+ header or (for the 40-byte
- * header) in the three words that follow it. */
+/**
+ * @brief 读取 BI_BITFIELDS 通道掩码 / Read the BI_BITFIELDS channel masks
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in,out] h 就地写入 rmask/gmask/bmask / Header, writes rmask/gmask/bmask in place
+ *
+ * @note 掩码或内联在 v4+ 头中，或紧随 40 字节头之后 / Masks live either inline in a v4+ header or right after the 40-byte header
+ */
 static void bmp_read_masks(ByteReader *br, BmpHeader *h)
 {
     if (h->dib_size >= 56) {
@@ -468,10 +582,14 @@ static int bmp_decode_pixels(const ByteReader *br, const BmpHeader *hdr,
     return 1;
 }
 
-/* BMP stores rows bottom-up unless the height is negative, and pads each row to
- * a 4-byte boundary. DIB headers from 12 bytes (BITMAPCOREHEADER) to 124
- * (BITMAPV5HEADER) are accepted; 16/32bpp pixels are unpacked through channel
- * masks taken from the header or from the block following it. */
+/**
+ * @brief 解码 BMP 图像 / Decode a BMP image
+ *
+ * @param[in,out] br 已定位到文件头的读取器 / Reader positioned at the file start
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int decode_bmp(ByteReader *br, HpeImage *out)
 {
     BmpHeader hdr;
@@ -503,9 +621,7 @@ static int decode_bmp(ByteReader *br, HpeImage *out)
     return 1;
 }
 
-/* ------------------------------------------------------------------ */
 /* GIF (LZW)                                                           */
-/* ------------------------------------------------------------------ */
 
 #define GIF_MAX_CODES 4096
 
@@ -527,6 +643,14 @@ typedef struct GifLzw {
     int end_code;
 } GifLzw;
 
+/**
+ * @brief 重置 GIF LZW 解码字典 / Reset the GIF LZW decode dictionary
+ *
+ * @param[in,out] lzw LZW 解码状态 / LZW decoder state
+ * @param[in]     min_code_size 最小码字位数 / Minimum code size in bits
+ *
+ * @note 码字宽度从最小码长加一比特起步 / Codes begin one bit wider than the minimum code size
+ */
 static void gif_lzw_reset(GifLzw *lzw, int min_code_size)
 {
     int i, n = 1 << min_code_size;
@@ -551,7 +675,15 @@ typedef struct GifBits {
     int bitcnt;
 } GifBits;
 
-/* Pull the next code of `code_size` bits, returning 0 at end of stream. */
+/**
+ * @brief 按 LSB 优先读取一个码字 / Read one code, least-significant-bit first
+ *
+ * @param[in,out] gb 位读取状态 / Bit reader state
+ * @param[in]     code_size 码字位数 / Code width in bits
+ * @param[out]    out 接收读到的码字 / Receives the code read
+ *
+ * @return 读到返回 1，流结束返回 0 / 1 when a code was read, 0 at end of stream
+ */
 static int gif_bits(GifBits *gb, int code_size, uint32_t *out)
 {
     while (gb->bitcnt < code_size && gb->pos < gb->len) {
@@ -566,8 +698,16 @@ static int gif_bits(GifBits *gb, int code_size, uint32_t *out)
     return 1;
 }
 
-/* Expand entry `code` into `stack` (one byte per string position) and return the
- * string length. */
+/**
+ * @brief 把字典条目展开到栈缓冲 / Expand a dictionary entry into the stack buffer
+ *
+ * @param[in]     lzw LZW 解码状态 / LZW decoder state
+ * @param[in]     code 要展开的码字 / Code to expand
+ * @param[out]    stack 接收展开后的字符串 / Receives the expanded bytes
+ * @param[in]     cap 栈缓冲容量 / Stack buffer capacity
+ *
+ * @return 展开后的字符串长度 / The expanded string length
+ */
 static int gif_lzw_walk(const GifLzw *lzw, int code, uint8_t *stack, int cap)
 {
     int i, walk = code, n = lzw->length[code];
@@ -578,7 +718,19 @@ static int gif_lzw_walk(const GifLzw *lzw, int code, uint8_t *stack, int cap)
     return n;
 }
 
-/* Append `sp` bytes off the top of `stack`, without overrunning `out_cap`. */
+/**
+ * @brief 把栈上的字节追加到输出 / Append the bytes on the stack to the output
+ *
+ * @param[out]    out 输出缓冲 / Output buffer
+ * @param[in]     out_cap 输出缓冲容量 / Output capacity
+ * @param[in]     written 已写入的字节数 / Bytes already written
+ * @param[in]     stack 待输出的字节 / Bytes to emit
+ * @param[in]     sp 待输出的字节数 / Number of bytes to emit
+ *
+ * @return 写入后的总字节数 / Total bytes written
+ *
+ * @note 超过 `out_cap` 的部分被丢弃而不越界写入 / Bytes past `out_cap` are dropped rather than written out of bounds
+ */
 static size_t gif_lzw_emit(uint8_t *out, size_t out_cap, size_t written, const uint8_t *stack,
                            int sp)
 {
@@ -590,8 +742,16 @@ static size_t gif_lzw_emit(uint8_t *out, size_t out_cap, size_t written, const u
     return written;
 }
 
-/* Define the next dictionary entry as "previous string + first byte", widening
- * the code size once the table outgrows it. */
+/**
+ * @brief 向字典添加一条新条目 / Add a new dictionary entry
+ *
+ * @param[in,out] lzw LZW 解码状态 / LZW decoder state
+ * @param[in]     prev 前一条目码字，<0 表示无 / Previous entry code, <0 when none
+ * @param[in]     first_byte 新条目的首字节 / First byte of the new entry
+ * @param[in]     sp 前一条目长度 / Length of the previous entry
+ *
+ * @note 表满或无法扩展时静默返回 / Returns silently when the table is full or cannot grow
+ */
 static void gif_lzw_add(GifLzw *lzw, int prev, int first_byte, int sp)
 {
     if (prev < 0 || lzw->next >= GIF_MAX_CODES || sp <= 0)
@@ -605,9 +765,19 @@ static void gif_lzw_add(GifLzw *lzw, int prev, int first_byte, int sp)
         lzw->code_size++;
 }
 
-/* Decode the whole sub-block payload into `out`, returning how many bytes were
- * written. A truncated stream keeps whatever complete codes were decoded, which
- * mirrors how browsers salvage damaged GIFs. */
+/**
+ * @brief 解码 GIF 的 LZW 压缩子块 / Decode a GIF LZW-compressed sub-block stream
+ *
+ * @param[in]     data 压缩字节 / Compressed bytes
+ * @param[in]     len 压缩数据长度 / Compressed length
+ * @param[in]     min_code_size 最小码字位数 / Minimum code size in bits
+ * @param[out]    out 接收索引流 / Receives the index stream
+ * @param[in]     out_cap 输出缓冲容量 / Output capacity
+ *
+ * @return 写入的字节数 / Number of bytes written
+ *
+ * @note 截断的流保留已解出的完整码字，与浏览器的容错行为一致 / A truncated stream keeps whatever complete codes were decoded, mirroring browser tolerance
+ */
 static size_t gif_lzw_decode(const uint8_t *data, size_t len, int min_code_size, uint8_t *out,
                              size_t out_cap)
 {
@@ -668,6 +838,14 @@ static size_t gif_lzw_decode(const uint8_t *data, size_t len, int min_code_size,
 static const int k_gif_il_start[4] = {0, 4, 2, 1};
 static const int k_gif_il_step[4] = {8, 8, 4, 2};
 
+/**
+ * @brief 统计交错某一趟的行数 / Count the rows in one interlaced pass
+ *
+ * @param[in]     height 图像高度 / Image height
+ * @param[in]     pass 趟序号 0~3 / Pass index 0..3
+ *
+ * @return 该趟的行数 / Number of rows in that pass
+ */
 static int gif_il_count(int height, int pass)
 {
     int start = k_gif_il_start[pass], step = k_gif_il_step[pass];
@@ -675,6 +853,14 @@ static int gif_il_count(int height, int pass)
     return count > 0 ? count : 0;
 }
 
+/**
+ * @brief 把显示行映射到交错存储行 / Map a display row to its interlaced storage row
+ *
+ * @param[in]     row 显示行号 / Display row index
+ * @param[in]     height 图像高度 / Image height
+ *
+ * @return 对应的存储行号；越界时原样返回 / The storage row index, or the input unchanged when out of range
+ */
 static int gif_interlaced_row(int row, int height)
 {
     int p, offset = 0;
@@ -700,6 +886,16 @@ typedef struct GifState {
     uint8_t gct[256][4];
 } GifState;
 
+/**
+ * @brief 读取 GIF 逻辑屏幕头与全局色表 / Read the GIF logical-screen header and global colour table
+ *
+ * @param[in,out] br 已定位到文件头的读取器 / Reader positioned at the file start
+ * @param[out]    st 接收解析结果 / Receives the parsed state
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 只接受 GIF87a / GIF89a 签名 / Only the GIF87a and GIF89a signatures are accepted
+ */
 static int gif_read_header(ByteReader *br, GifState *st)
 {
     char sig[6];
@@ -733,8 +929,16 @@ static int gif_read_header(ByteReader *br, GifState *st)
     return 1;
 }
 
-/* Frame 0 sits on the logical-screen background colour, which browsers treat as
- * fully transparent. */
+/**
+ * @brief 用背景色填充画布 / Fill the canvas with the background colour
+ *
+ * @param[out]    canvas RGBA 画布 / RGBA canvas
+ * @param[in]     width 画布宽度 / Canvas width
+ * @param[in]     height 画布高度 / Canvas height
+ * @param[in]     st 已解析的 GIF 状态 / Parsed GIF state
+ *
+ * @note 背景色像素的 alpha 置 0（视为全透明）/ Background pixels are written with alpha 0, i.e. fully transparent
+ */
 static void gif_fill_background(uint8_t *canvas, uint32_t width, uint32_t height,
                                 const GifState *st)
 {
@@ -753,10 +957,13 @@ static void gif_fill_background(uint8_t *canvas, uint32_t width, uint32_t height
     }
 }
 
-/* Consume one extension block. The Graphic Control Extension is fixed-length and
- * carries its own terminator: it must be parsed explicitly and not fall through
- * to the generic sub-block walk, which would read the *image descriptor* byte as
- * a block length and skip the whole frame. */
+/**
+ * @brief 消费一个 GIF 扩展块 / Consume one GIF extension block
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @note 图形控制扩展为定长且自带终止符，须单独解析而非按通用子块遍历 / The graphic-control extension is fixed-length with its own terminator and is parsed specially rather than by the generic sub-block walk
+ */
 static void gif_handle_extension(ByteReader *br)
 {
     int label = br_u8(br);
@@ -783,8 +990,16 @@ static void gif_handle_extension(ByteReader *br)
     }
 }
 
-/* Read the image-data sub-blocks into one contiguous growable buffer. Returns
- * NULL when the stream holds no data blocks. */
+/**
+ * @brief 把所有子块读入连续缓冲 / Read all sub-blocks into one contiguous buffer
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    out_len 接收总长度 / Receives the total length
+ *
+ * @return 堆分配的缓冲，无数据或失败返回 NULL / A heap buffer, or NULL when empty or on failure
+ *
+ * @note 调用方负责释放返回的缓冲 / The caller owns the returned buffer
+ */
 static uint8_t *gif_read_subblocks(ByteReader *br, size_t *out_len)
 {
     uint8_t *data = NULL;
@@ -814,8 +1029,21 @@ static uint8_t *gif_read_subblocks(ByteReader *br, size_t *out_len)
     return data;
 }
 
-/* Look an index stream up in the palette and stamp it onto the RGBA canvas,
- * undoing the interlacing on the way. */
+/**
+ * @brief 把索引流经调色板上色到画布 / Paint an index stream onto the canvas through the palette
+ *
+ * @param[in,out] canvas RGBA 画布 / RGBA canvas
+ * @param[in]     width 画布行宽 / Canvas row width
+ * @param[in]     ix 子图左列 / Sub-image left column
+ * @param[in]     iy 子图上行 / Sub-image top row
+ * @param[in]     iw 子图宽度 / Sub-image width
+ * @param[in]     ih 子图高度 / Sub-image height
+ * @param[in]     indices 索引流 / Index stream
+ * @param[in]     interlaced 非零表示交错存储 / Nonzero when interlaced
+ * @param[in]     palette_entries 调色板条目数 / Palette entry count
+ *
+ * @note 越界的索引按 0 处理；交错在写入时被还原 / Out-of-range indices fall back to 0 and interlacing is undone while writing
+ */
 static void gif_paint_indices(uint8_t *canvas, uint32_t width, uint32_t ix, uint32_t iy,
                               uint32_t iw, uint32_t ih, const uint8_t *indices, int interlaced,
                               const uint8_t palette[256][4], int palette_entries)
@@ -836,8 +1064,15 @@ static void gif_paint_indices(uint8_t *canvas, uint32_t width, uint32_t ix, uint
     }
 }
 
-/* Decode one image descriptor (already positioned at the "0x2C" byte) onto the
- * canvas. Returns 1 when a frame was painted, 0 when the block is malformed. */
+/**
+ * @brief 解码一个图像描述符并绘制到画布 / Decode one image descriptor and paint it onto the canvas
+ *
+ * @param[in,out] br 已定位到 0x2C 的读取器 / Reader positioned at the 0x2C byte
+ * @param[in]     st 已解析的 GIF 状态 / Parsed GIF state
+ * @param[out]    canvas RGBA 画布 / RGBA canvas
+ *
+ * @return 绘制成功返回 1，块非法返回 0 / 1 when a frame was painted, 0 when the block is malformed
+ */
 static int gif_render_frame(ByteReader *br, const GifState *st, uint8_t *canvas)
 {
     uint32_t ix = br_u16le(br), iy = br_u16le(br), iw = br_u16le(br), ih = br_u16le(br);
@@ -885,9 +1120,17 @@ static int gif_render_frame(ByteReader *br, const GifState *st, uint8_t *canvas)
     return 1;
 }
 
-/* Scan blocks until frame 0 is painted or the stream ends. Extensions are
- * skipped; only the first image descriptor is rendered. Returns 1 when a frame
- * was produced. */
+/**
+ * @brief 扫描块直到绘制第 0 帧或流结束 / Scan blocks until frame 0 is painted or the stream ends
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in]     st 已解析的 GIF 状态 / Parsed GIF state
+ * @param[out]    canvas RGBA 画布 / RGBA canvas
+ *
+ * @return 产生了一帧返回 1，否则 0 / 1 when a frame was produced, otherwise 0
+ *
+ * @note 扩展块被跳过，只渲染第一个图像描述符 / Extensions are skipped and only the first image descriptor is rendered
+ */
 static int gif_scan_blocks(ByteReader *br, const GifState *st, uint8_t *canvas)
 {
     for (;;) {
@@ -909,9 +1152,16 @@ static int gif_scan_blocks(ByteReader *br, const GifState *st, uint8_t *canvas)
     return 0;
 }
 
-/* Decode the first image block onto an RGBA canvas. Later frames are ignored —
- * a still page shows frame 0 — but the frame count is reported so callers can
- * tell an animation from a still. */
+/**
+ * @brief 解码 GIF 图像 / Decode a GIF image
+ *
+ * @param[in,out] br 已定位到文件头的读取器 / Reader positioned at the file start
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 只解码第一帧；帧数上报以便区分动图与静态图 / Only frame 0 is decoded and the frame count is reported so callers can tell an animation from a still
+ */
 static int decode_gif(ByteReader *br, HpeImage *out)
 {
     GifState st;
@@ -950,17 +1200,23 @@ static int decode_gif(ByteReader *br, HpeImage *out)
     return 1;
 }
 
-/* ------------------------------------------------------------------ */
 /* PNG (inflate + unfilter + optional Adam7)                           */
-/* ------------------------------------------------------------------ */
 
-/* ---- a compact DEFLATE decoder ---- */
 
 typedef struct HuffTable {
     uint16_t count[16];   /* how many codes of each length exist */
     uint16_t symbol[288]; /* symbols ordered by (length, symbol value) */
 } HuffTable;
 
+/**
+ * @brief 由码长表构建规范 Huffman 表 / Build a canonical Huffman table from code lengths
+ *
+ * @param[out]    t 接收构建出的表 / Receives the built table
+ * @param[in]     lengths 每个符号的码长 / Code length of each symbol
+ * @param[in]     n 符号个数 / Number of symbols
+ *
+ * @return 成功返回 1；全零或过订阅返回 0 / 1 on success, 0 when all-zero or over-subscribed
+ */
 static int huff_build(HuffTable *t, const uint8_t *lengths, int n)
 {
     int i, left;
@@ -995,6 +1251,14 @@ typedef struct InflateState {
     int error;
 } InflateState;
 
+/**
+ * @brief 从 deflate 流读取若干比特 / Read some bits from the deflate stream
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in]     need 需要的比特数 / Number of bits required
+ *
+ * @return 读到的比特值 / The bits read
+ */
 static int inf_bits(InflateState *s, int need)
 {
     int v;
@@ -1013,9 +1277,14 @@ static int inf_bits(InflateState *s, int need)
     return v;
 }
 
-/* Canonical Huffman decode by walking the length table: at each width the code
- * is compared with the first code of that width and, failing that, both the
- * code and the first-code baseline are shifted one bit further. */
+/**
+ * @brief 按规范 Huffman 表解码一个符号 / Decode one symbol with a canonical Huffman table
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in]     t 码表 / The code table
+ *
+ * @return 解出的符号，失败返回 -1 / The decoded symbol, or -1 on failure
+ */
 static int inf_decode(InflateState *s, const HuffTable *t)
 {
     int code = 0, first = 0, index = 0, len;
@@ -1044,6 +1313,14 @@ typedef struct OutBuf {
     int oom;
 } OutBuf;
 
+/**
+ * @brief 向输出缓冲追加一个字节 / Append one byte to the output buffer
+ *
+ * @param[in,out] o 输出缓冲 / Output buffer
+ * @param[in]     b 要追加的字节 / Byte to append
+ *
+ * @return 成功返回 1，分配失败返回 0 / 1 on success, 0 on allocation failure
+ */
 static int outbuf_put(OutBuf *o, uint8_t b)
 {
     if (o->len >= o->cap) {
@@ -1060,6 +1337,15 @@ static int outbuf_put(OutBuf *o, uint8_t b)
     return 1;
 }
 
+/**
+ * @brief 向输出缓冲追加 n 个字节 / Append n bytes to the output buffer
+ *
+ * @param[in,out] o 输出缓冲 / Output buffer
+ * @param[in]     src 源字节 / Source bytes
+ * @param[in]     n 追加的字节数 / Number of bytes to append
+ *
+ * @return 全部成功返回 1，否则 0 / 1 when every byte was appended, otherwise 0
+ */
 static int outbuf_putn(OutBuf *o, const uint8_t *src, size_t n)
 {
     size_t i;
@@ -1082,9 +1368,18 @@ static const uint16_t k_dist_base[30] = {1,    2,    3,    4,    5,     7,     9
 static const uint8_t k_dist_extra[30] = {0, 0, 0,  0,  1,  1,  2,  2,  3,  3,  4,  4,  5,  5,  6,
                                          6, 7, 7,  8,  8,  9,  9,  10, 10, 11, 11, 12, 12, 13, 13};
 
-/* Resolve one length/distance pair (a match) and copy it from the already
- * emitted history. `o->data` may move as the buffer grows, so the source byte is
- * re-read through `o->data` on every iteration. */
+/**
+ * @brief 复制一次 LZ77 匹配 / Copy one LZ77 match from the emitted history
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in,out] o 输出缓冲 / Output buffer
+ * @param[in]     lsym 长度符号下标（0 基）/ Length symbol index, zero based
+ * @param[in]     dist 距离码表 / The distance code table
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 输出缓冲增长时 `o->data` 可能移动，因此逐字节重新读取源 / `o->data` may move as the buffer grows, so the source byte is re-read each iteration
+ */
 static int inf_copy_match(InflateState *s, OutBuf *o, int lsym, const HuffTable *dist)
 {
     int length, dsym, distval, i;
@@ -1125,6 +1420,16 @@ static int inf_copy_match(InflateState *s, OutBuf *o, int lsym, const HuffTable 
     return 1;
 }
 
+/**
+ * @brief 解码字面量/长度与距离编码的数据 / Decode literal/length and distance coded data
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in,out] o 输出缓冲 / Output buffer
+ * @param[in]     lit 字面量/长度码表 / The literal/length code table
+ * @param[in]     dist 距离码表 / The distance code table
+ *
+ * @return 遇到块结束返回 1，失败返回 0 / 1 at end-of-block, 0 on failure
+ */
 static int inf_codes(InflateState *s, OutBuf *o, const HuffTable *lit, const HuffTable *dist)
 {
     for (;;) {
@@ -1144,6 +1449,14 @@ static int inf_codes(InflateState *s, OutBuf *o, const HuffTable *lit, const Huf
     }
 }
 
+/**
+ * @brief 解码固定 Huffman 块 / Decode a fixed-Huffman block
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in,out] o 输出缓冲 / Output buffer
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int inf_fixed(InflateState *s, OutBuf *o)
 {
     HuffTable lit, dist;
@@ -1166,8 +1479,17 @@ static int inf_fixed(InflateState *s, OutBuf *o)
     return inf_codes(s, o, &lit, &dist);
 }
 
-/* Build the code-length Huffman table, whose code lengths arrive in a fixed
- * permuted order and only the first `hclen` are coded. */
+/**
+ * @brief 构建码长 Huffman 表 / Build the code-length Huffman table
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[out]    cl 接收码长码表 / Receives the code-length table
+ * @param[in]     hclen 实际编码的码长数 / Number of code lengths coded
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 码长按固定的乱序表到达 / The code lengths arrive in a fixed permuted order
+ */
 static int inf_read_clen(InflateState *s, HuffTable *cl, int hclen)
 {
     static const uint16_t order[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14,
@@ -1188,8 +1510,17 @@ static int inf_read_clen(InflateState *s, HuffTable *cl, int hclen)
     return 1;
 }
 
-/* Expand one repeat symbol (16/17/18) into `lens`, honouring the case where a
- * symbol-16 repeat copies the just-written length. Returns 0 past the bound. */
+/**
+ * @brief 展开一个重复符号 16/17/18 / Expand one repeat symbol, 16, 17 or 18
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in]     sym 重复符号 / The repeat symbol
+ * @param[in,out] lens 码长数组 / The code-length array
+ * @param[in,out] np 当前写入位置 / Current write position
+ * @param[in]     limit 上限位置 / Upper bound
+ *
+ * @return 未越界返回 1，越界返回 0 / 1 when within the bound, 0 when past it
+ */
 static int inf_apply_repeat(InflateState *s, int sym, uint8_t *lens, int *np, int limit)
 {
     int repeat, value = 0;
@@ -1212,7 +1543,19 @@ static int inf_apply_repeat(InflateState *s, int sym, uint8_t *lens, int *np, in
     return 1;
 }
 
-/* Read the literal/length + distance code-length lists and build their tables. */
+/**
+ * @brief 读取并构建字面量/长度与距离码表 / Read and build the literal/length and distance tables
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in]     cl 码长码表 / The code-length table
+ * @param[out]    lens 接收码长 / Receives the code lengths
+ * @param[in]     hlit 字面量/长度码数 / Literal/length code count
+ * @param[in]     hdist 距离码数 / Distance code count
+ * @param[out]    lit 接收字面量/长度码表 / Receives the literal/length table
+ * @param[out]    dist 接收距离码表 / Receives the distance table
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int inf_read_lens(InflateState *s, const HuffTable *cl, uint8_t *lens, int hlit, int hdist,
                          HuffTable *lit, HuffTable *dist)
 {
@@ -1236,6 +1579,14 @@ static int inf_read_lens(InflateState *s, const HuffTable *cl, uint8_t *lens, in
     return 1;
 }
 
+/**
+ * @brief 解码动态 Huffman 块 / Decode a dynamic-Huffman block
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in,out] o 输出缓冲 / Output buffer
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int inf_dynamic(InflateState *s, OutBuf *o)
 {
     uint8_t lens[320];
@@ -1261,6 +1612,16 @@ static int inf_dynamic(InflateState *s, OutBuf *o)
     return inf_codes(s, o, &lit, &dist);
 }
 
+/**
+ * @brief 解码未压缩存储块 / Decode a stored (uncompressed) block
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in,out] o 输出缓冲 / Output buffer
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 先丢弃残余比特使存储块按字节对齐；校验 LEN 与 NLEN 互补 / Discards partial bits so the block starts byte-aligned and verifies that LEN and NLEN complement
+ */
 static int inf_stored(InflateState *s, OutBuf *o)
 {
     uint32_t len, nlen;
@@ -1281,8 +1642,15 @@ static int inf_stored(InflateState *s, OutBuf *o)
     return 1;
 }
 
-/* Inflate one deflate block of the given type into `o`. Returns 0 for a
- * reserved block type or a decode failure. */
+/**
+ * @brief 按类型解码一个 deflate 块 / Decode one deflate block of the given type
+ *
+ * @param[in,out] s inflate 状态 / Inflate state
+ * @param[in,out] o 输出缓冲 / Output buffer
+ * @param[in]     type 块类型 0/1/2 / Block type 0, 1 or 2
+ *
+ * @return 成功返回 1；保留类型或失败返回 0 / 1 on success, 0 for a reserved type or a failure
+ */
 static int inf_one_block(InflateState *s, OutBuf *o, int type)
 {
     if (type == 0)
@@ -1294,8 +1662,18 @@ static int inf_one_block(InflateState *s, OutBuf *o, int type)
     return 0;
 }
 
-/* Inflate a complete zlib stream (PNG's IDAT payload). `expected` is a size
- * hint used only to pre-size the output buffer. */
+/**
+ * @brief 解压完整的 zlib 流 / Inflate a complete zlib stream
+ *
+ * @param[in]     data zlib 流字节 / zlib stream bytes
+ * @param[in]     len 流长度 / Stream length
+ * @param[in]     expected 预期输出大小提示，0 表示未知 / Expected output size hint, 0 when unknown
+ * @param[out]    o 接收解压结果 / Receives the inflated output
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note `expected` 仅用于预分配输出缓冲；只支持 deflate 方法且拒绝预置字典 / `expected` is used only to pre-size the buffer; only the deflate method is accepted and a preset dictionary is rejected
+ */
 static int zlib_inflate(const uint8_t *data, size_t len, size_t expected, OutBuf *o)
 {
     ByteReader br;
@@ -1339,8 +1717,18 @@ static int zlib_inflate(const uint8_t *data, size_t len, size_t expected, OutBuf
     } while (!final);
     return s.error ? 0 : 1;
 }
-
 /* ---- PNG ---- */
+
+
+/**
+ * @brief Paeth 预测器 / The Paeth predictor
+ *
+ * @param[in]     a 左邻样本 / Sample to the left
+ * @param[in]     b 上邻样本 / Sample above
+ * @param[in]     c 左上邻样本 / Sample to the upper left
+ *
+ * @return 选中的预测样本 / The selected predictor sample
+ */
 
 static uint32_t paeth(int a, int b, int c)
 {
@@ -1355,9 +1743,15 @@ static uint32_t paeth(int a, int b, int c)
     return (uint32_t)c;
 }
 
-/* Reverse one scanline's filter. `bpp` is the channel count times the bit depth
- * rounded up to whole bytes, exactly as the spec defines it. `cur` is modified
- * in place and `prev` must already be unfiltered (NULL on the first row). */
+/**
+ * @brief 还原一行扫描线的滤波 / Reverse one scanline's filter
+ *
+ * @param[in,out] cur 当前行，就地还原 / Current row, unfiltered in place
+ * @param[in]     prev 已还原的上一行，首行为 NULL / The already-unfiltered previous row, NULL on the first row
+ * @param[in]     rowbytes 行字节数 / Bytes per row
+ * @param[in]     bpp 滤波步长（每像素字节数）/ Filter step, bytes per pixel
+ * @param[in]     filter 滤波类型 0~4 / Filter type 0..4
+ */
 static void png_unfilter_row(uint8_t *cur, const uint8_t *prev, int rowbytes, int bpp, int filter)
 {
     int i;
@@ -1394,7 +1788,15 @@ static void png_unfilter_row(uint8_t *cur, const uint8_t *prev, int rowbytes, in
     }
 }
 
-/* Grayscale sample `x` scaled up to 8 bits (16/8-bit samples are used as-is). */
+/**
+ * @brief 取出并缩放到 8 位的灰度样本 / Fetch a grayscale sample scaled to 8 bits
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     x 像素下标 / Pixel index
+ * @param[in]     bit_depth 位深 1/2/4/8/16 / Bit depth, 1, 2, 4, 8 or 16
+ *
+ * @return 0~255 的灰度值 / The grayscale value in 0..255
+ */
 static uint32_t png_gray_value(const uint8_t *src, int x, int bit_depth)
 {
     if (bit_depth == 16)
@@ -1408,7 +1810,15 @@ static uint32_t png_gray_value(const uint8_t *src, int x, int bit_depth)
     return ((src[x >> 3] >> (7 - (x & 7))) & 0x01) ? 255u : 0u;
 }
 
-/* Palette index `x`, unpacked from 1/2/4/8-bit depths without scaling. */
+/**
+ * @brief 取出调色板索引 / Fetch a palette index
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     x 像素下标 / Pixel index
+ * @param[in]     bit_depth 位深 1/2/4/8 / Bit depth, 1, 2, 4 or 8
+ *
+ * @return 未缩放的调色板索引 / The unpacked palette index
+ */
 static int png_pal_index(const uint8_t *src, int x, int bit_depth)
 {
     if (bit_depth == 8)
@@ -1420,6 +1830,18 @@ static int png_pal_index(const uint8_t *src, int x, int bit_depth)
     return (src[x >> 3] >> (7 - (x & 7))) & 0x01;
 }
 
+/**
+ * @brief 展开灰度扫描线为 RGBA / Expand a grayscale scanline to RGBA
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     width 像素个数 / Number of pixels
+ * @param[in]     bit_depth 位深 1/2/4/8/16 / Bit depth, 1, 2, 4, 8 or 16
+ * @param[in]     trns_gray 透明灰度样本 / The transparent gray sample
+ * @param[in]     have_trns_gray 非零表示存在 tRNS 灰度 / Nonzero when a tRNS gray value is present
+ * @param[out]    dst 接收 RGBA 像素 / Receives RGBA pixels
+ *
+ * @note 命中透明样本的像素 alpha 置 0 / A pixel matching the transparent sample gets alpha 0
+ */
 static void png_expand_gray(const uint8_t *src, int width, int bit_depth, uint32_t trns_gray,
                             int have_trns_gray, uint32_t *dst)
 {
@@ -1431,6 +1853,16 @@ static void png_expand_gray(const uint8_t *src, int width, int bit_depth, uint32
     }
 }
 
+/**
+ * @brief 展开真彩扫描线为 RGBA / Expand a truecolour scanline to RGBA
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     width 像素个数 / Number of pixels
+ * @param[in]     bit_depth 位深 8/16 / Bit depth, 8 or 16
+ * @param[in]     trns_rgb 透明 RGB 三元组（3 字节）/ The transparent RGB triple, 3 bytes
+ * @param[in]     have_trns_rgb 非零表示存在 tRNS 真彩 / Nonzero when a tRNS truecolour value is present
+ * @param[out]    dst 接收 RGBA 像素 / Receives RGBA pixels
+ */
 static void png_expand_truecolor(const uint8_t *src, int width, int bit_depth,
                                  const uint8_t *trns_rgb, int have_trns_rgb, uint32_t *dst)
 {
@@ -1452,6 +1884,19 @@ static void png_expand_truecolor(const uint8_t *src, int width, int bit_depth,
     }
 }
 
+/**
+ * @brief 展开调色板扫描线为 RGBA / Expand a palette scanline to RGBA
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     width 像素个数 / Number of pixels
+ * @param[in]     bit_depth 位深 1/2/4/8 / Bit depth, 1, 2, 4 or 8
+ * @param[in]     palette 调色板 RGB 三元组 / Palette RGB triples
+ * @param[in]     palette_entries 调色板条目数 / Palette entry count
+ * @param[in]     alpha tRNS alpha 表，可为 NULL / The tRNS alpha table, may be NULL
+ * @param[out]    dst 接收 RGBA 像素 / Receives RGBA pixels
+ *
+ * @note 越界索引按 0 处理；`alpha` 为 NULL 时全部不透明 / Out-of-range indices fall back to 0 and every pixel is opaque when `alpha` is NULL
+ */
 static void png_expand_palette(const uint8_t *src, int width, int bit_depth, const uint8_t *palette,
                                int palette_entries, const uint8_t *alpha, uint32_t *dst)
 {
@@ -1465,6 +1910,14 @@ static void png_expand_palette(const uint8_t *src, int width, int bit_depth, con
     }
 }
 
+/**
+ * @brief 展开灰度加 alpha 扫描线为 RGBA / Expand a grayscale plus alpha scanline to RGBA
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     width 像素个数 / Number of pixels
+ * @param[in]     bit_depth 位深 8/16 / Bit depth, 8 or 16
+ * @param[out]    dst 接收 RGBA 像素 / Receives RGBA pixels
+ */
 static void png_expand_gray_alpha(const uint8_t *src, int width, int bit_depth, uint32_t *dst)
 {
     int x;
@@ -1481,6 +1934,14 @@ static void png_expand_gray_alpha(const uint8_t *src, int width, int bit_depth, 
     }
 }
 
+/**
+ * @brief 展开真彩加 alpha 扫描线为 RGBA / Expand a truecolour plus alpha scanline to RGBA
+ *
+ * @param[in]     src 扫描线字节 / Scanline bytes
+ * @param[in]     width 像素个数 / Number of pixels
+ * @param[in]     bit_depth 位深 8/16 / Bit depth, 8 or 16
+ * @param[out]    dst 接收 RGBA 像素 / Receives RGBA pixels
+ */
 static void png_expand_rgba(const uint8_t *src, int width, int bit_depth, uint32_t *dst)
 {
     int x;
@@ -1501,8 +1962,24 @@ static void png_expand_rgba(const uint8_t *src, int width, int bit_depth, uint32
     }
 }
 
-/* Expand one unfiltered scanline of `width` pixels into RGBA words; covers
- * every legal PNG colour type / bit depth combination. */
+/**
+ * @brief 按颜色类型展开一行 RGBA / Expand one scanline to RGBA according to its colour type
+ *
+ * @param[in]     src 已还原滤波的扫描线字节 / Unfiltered scanline bytes
+ * @param[in]     width 像素个数 / Number of pixels
+ * @param[in]     color_type PNG 颜色类型 0/2/3/4/6 / PNG colour type, 0, 2, 3, 4 or 6
+ * @param[in]     bit_depth 位深 1/2/4/8/16 / Bit depth, 1, 2, 4, 8 or 16
+ * @param[in]     palette 调色板 RGB 三元组 / Palette RGB triples
+ * @param[in]     palette_entries 调色板条目数 / Palette entry count
+ * @param[in]     trns_gray 透明灰度样本 / The transparent gray sample
+ * @param[in]     have_trns_gray 非零表示存在 tRNS 灰度 / Nonzero when a tRNS gray value is present
+ * @param[in]     trns_rgb 透明 RGB 三元组 / The transparent RGB triple
+ * @param[in]     have_trns_rgb 非零表示存在 tRNS 真彩 / Nonzero when a tRNS truecolour value is present
+ * @param[in]     alpha tRNS alpha 表，可为 NULL / The tRNS alpha table, may be NULL
+ * @param[out]    dst 接收 RGBA 像素 / Receives RGBA pixels
+ *
+ * @note 按颜色类型分派，覆盖所有合法的颜色类型与位深组合 / Dispatches on colour type and covers every legal colour-type and bit-depth combination
+ */
 static void png_expand_row(const uint8_t *src, int width, int color_type, int bit_depth,
                            const uint8_t *palette, int palette_entries, uint32_t trns_gray,
                            int have_trns_gray, const uint8_t *trns_rgb, int have_trns_rgb,
@@ -1527,6 +2004,13 @@ static void png_expand_row(const uint8_t *src, int width, int color_type, int bi
     }
 }
 
+/**
+ * @brief 返回颜色类型的通道数 / Return the channel count of a colour type
+ *
+ * @param[in]     color_type PNG 颜色类型 0/2/3/4/6 / PNG colour type, 0, 2, 3, 4 or 6
+ *
+ * @return 通道数 1/2/3/4 / The channel count, 1, 2, 3 or 4
+ */
 static int png_channels(int color_type)
 {
     switch (color_type) {
@@ -1538,8 +2022,16 @@ static int png_channels(int color_type)
     }
 }
 
-/* The row filter's `bpp` is defined as ceil(channels * bit_depth / 8), i.e. the
- * channel count rounded up to whole bytes. */
+/**
+ * @brief 计算行滤波的步长 bpp / Compute the row-filter step `bpp`
+ *
+ * @param[in]     color_type PNG 颜色类型 / PNG colour type
+ * @param[in]     bit_depth 位深 / Bit depth
+ *
+ * @return ceil(通道数 × 位深 / 8)，至少为 1 / ceil(channels * bit_depth / 8), at least 1
+ *
+ * @note 与 PNG 规范对 `bpp` 的定义一致 / Matches the specification's definition of `bpp`
+ */
 static int png_filter_bpp(int color_type, int bit_depth)
 {
     int bits = png_channels(color_type) * bit_depth;
@@ -1568,6 +2060,14 @@ typedef struct PngInfo {
     int seen_ihdr;
 } PngInfo;
 
+/**
+ * @brief 解析 IHDR 块 / Parse an IHDR chunk
+ *
+ * @param[in,out] br 已定位到 IHDR 数据的读取器 / Reader positioned at the IHDR data
+ * @param[out]    pi 接收图像头信息 / Receives the image header info
+ *
+ * @return 字段合法返回 1，否则 0 / 1 when the fields are valid, otherwise 0
+ */
 static int png_handle_ihdr(ByteReader *br, PngInfo *pi)
 {
     pi->width = br_u32be(br);
@@ -1594,6 +2094,18 @@ static int png_handle_ihdr(ByteReader *br, PngInfo *pi)
     return 1;
 }
 
+/**
+ * @brief 解析 PLTE 块 / Parse a PLTE chunk
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    pi 接收调色板 / Receives the palette
+ * @param[in]     clen 块数据长度 / Chunk data length
+ * @param[in]     chunk_start 块数据起始偏移 / Offset of the chunk data
+ *
+ * @return 固定返回 1 / Always returns 1
+ *
+ * @note 最多读取 256 个条目 / Reads at most 256 entries
+ */
 static int png_handle_plte(ByteReader *br, PngInfo *pi, uint32_t clen, size_t chunk_start)
 {
     uint32_t n = clen / 3;
@@ -1604,8 +2116,18 @@ static int png_handle_plte(ByteReader *br, PngInfo *pi, uint32_t clen, size_t ch
     return 1;
 }
 
-/* tRNS carries transparency for palette, grayscale or truecolour images, each
- * in a different width; only the 8-bit sample is read back out. */
+/**
+ * @brief 解析 tRNS 块 / Parse a tRNS chunk
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    pi 接收透明度信息 / Receives the transparency info
+ * @param[in]     clen 块数据长度 / Chunk data length
+ * @param[in]     chunk_start 块数据起始偏移 / Offset of the chunk data
+ *
+ * @return 成功返回 1，分配失败返回 0 / 1 on success, 0 on allocation failure
+ *
+ * @note 调色板、灰度与真彩各用不同的样本宽度，只回读 8 位样本 / Palette, grayscale and truecolour use different sample widths; only the 8-bit sample is read back
+ */
 static int png_handle_trns(ByteReader *br, PngInfo *pi, uint32_t clen, size_t chunk_start)
 {
     if (pi->color_type == 3) {
@@ -1630,8 +2152,16 @@ static int png_handle_trns(ByteReader *br, PngInfo *pi, uint32_t clen, size_t ch
     return 1;
 }
 
-/* Walk the chunk stream, gathering the header, palette and transparency and
- * concatenating every IDAT. Returns 1 once IEND is reached, 0 on a bad stream. */
+/**
+ * @brief 遍历块流收集头部、调色板与 IDAT / Walk the chunk stream, gathering the header, palette and IDAT data
+ *
+ * @param[in,out] br 已定位到签名之后的读取器 / Reader positioned just past the signature
+ * @param[out]    pi 接收累积的块信息 / Receives the accumulated chunk info
+ *
+ * @return 到达 IEND 返回 1，流非法返回 0 / 1 once IEND is reached, 0 on a bad stream
+ *
+ * @note 不校验块的 CRC / Chunk CRCs are not verified
+ */
 static int png_read_chunks(ByteReader *br, PngInfo *pi)
 {
     br->pos = 8; /* skip the signature, already validated by the sniffer */
@@ -1665,8 +2195,17 @@ static int png_read_chunks(ByteReader *br, PngInfo *pi)
     }
 }
 
-/* The pre-filter byte count of the whole inflated stream, summed over the seven
- * Adam7 passes or the single interlace-free pass. */
+/**
+ * @brief 估算解压后扫描线总字节数 / Estimate the total inflated scanline byte count
+ *
+ * @param[in]     pi 图像头信息 / The image header info
+ * @param[in]     channels 通道数 / Channel count
+ * @param[in]     raw_row1 一行滤波前的字节数 / Pre-filter bytes per row
+ *
+ * @return 解压流（含滤波字节）的预期大小 / The expected inflated size including filter bytes
+ *
+ * @note 交错图像对七个 Adam7 趟分别累加 / For an interlaced image the seven Adam7 passes are summed
+ */
 static size_t png_expected_size(const PngInfo *pi, int channels, size_t raw_row1)
 {
     size_t expected = 0;
@@ -1687,7 +2226,16 @@ static size_t png_expected_size(const PngInfo *pi, int channels, size_t raw_row1
     return expected;
 }
 
-/* Unfilter + expand every scanline of a non-interlaced image, in place. */
+/**
+ * @brief 还原并展开非交错图像的所有扫描线 / Unfilter and expand every scanline of a non-interlaced image
+ *
+ * @param[in]     pi 图像头信息 / The image header info
+ * @param[in]     inflated 解压后的扫描线数据 / Inflated scanline data
+ * @param[in]     raw_row1 一行滤波前的字节数 / Pre-filter bytes per row
+ * @param[out]    pixels 接收 RGBA 像素 / Receives RGBA pixels
+ *
+ * @return 成功返回 1，数据越界返回 0 / 1 on success, 0 when the data runs past the buffer
+ */
 static int png_place_none(const PngInfo *pi, const OutBuf *inflated, size_t raw_row1,
                           uint32_t *pixels)
 {
@@ -1711,8 +2259,18 @@ static int png_place_none(const PngInfo *pi, const OutBuf *inflated, size_t raw_
     return 1;
 }
 
-/* Unfilter + expand the seven Adam7 passes, scattering each pass row into the
- * final image through the pass geometry tables. */
+/**
+ * @brief 还原并展开 Adam7 交错的七个趟 / Unfilter and expand the seven Adam7 passes
+ *
+ * @param[in]     pi 图像头信息 / The image header info
+ * @param[in]     inflated 解压后的扫描线数据 / Inflated scanline data
+ * @param[in]     channels 通道数 / Channel count
+ * @param[out]    pixels 接收 RGBA 像素 / Receives RGBA pixels
+ *
+ * @return 成功返回 1，分配失败或越界返回 0 / 1 on success, 0 on allocation failure or overflow
+ *
+ * @note 每趟的行按趟几何表散落到最终图像 / Each pass row is scattered into the final image through the pass geometry tables
+ */
 static int png_place_adam7(const PngInfo *pi, const OutBuf *inflated, int channels,
                            uint32_t *pixels)
 {
@@ -1759,6 +2317,14 @@ fail:
     return 0;
 }
 
+/**
+ * @brief 解码 PNG 图像 / Decode a PNG image
+ *
+ * @param[in,out] br 已定位到文件头的读取器 / Reader positioned at the file start
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int decode_png(ByteReader *br, HpeImage *out)
 {
     PngInfo pi;
@@ -1810,9 +2376,7 @@ fail:
     return 0;
 }
 
-/* ------------------------------------------------------------------ */
 /* JPEG (baseline sequential + progressive)                            */
-/* ------------------------------------------------------------------ */
 
 /* Zig-zag order in which DQT and the DCT coefficients are stored. */
 static const uint8_t k_jpeg_zigzag[64] = {
@@ -1831,6 +2395,16 @@ typedef struct JpegHuff {
     uint8_t value[256]; /* symbols in code order */
 } JpegHuff;
 
+/**
+ * @brief 由码计数与值表构建 JPEG Huffman 表 / Build a JPEG Huffman table from code counts and values
+ *
+ * @param[out]    h 接收构建出的表 / Receives the built table
+ * @param[in]     counts 各码长的码数（下标 1~16）/ Code counts per length, indices 1..16
+ * @param[in]     values 按码序排列的符号 / Symbols in code order
+ * @param[in]     total 符号总数 / Total symbol count
+ *
+ * @return 成功返回 1，计数不符或超限返回 0 / 1 on success, 0 when the counts disagree or exceed the limit
+ */
 static int jpeg_huff_build(JpegHuff *h, const uint8_t counts[17], const uint8_t *values,
                            int total)
 {
@@ -1859,6 +2433,14 @@ typedef struct JpegBits {
     int marker; /* the marker byte that ended the scan, 0 while still reading */
 } JpegBits;
 
+/**
+ * @brief 初始化 JPEG 熵编码位读取器 / Initialise the JPEG entropy bit reader
+ *
+ * @param[out]    b 接收初始化后的读取器 / Receives the initialised reader
+ * @param[in]     data 包含熵数据的字节 / Bytes holding the entropy data
+ * @param[in]     len 数据长度 / Data length
+ * @param[in]     start 熵数据起始偏移 / Start offset of the entropy data
+ */
 static void jpeg_bits_init(JpegBits *b, const uint8_t *data, size_t len, size_t start)
 {
     br_init(&b->br, data, len);
@@ -1869,13 +2451,16 @@ static void jpeg_bits_init(JpegBits *b, const uint8_t *data, size_t len, size_t 
     b->marker = 0;
 }
 
-/* Read `need` bits MSB-first, or -1 when the scan ran out.
+/**
+ * @brief 按 MSB 优先读取若干比特 / Read some bits, most-significant-bit first
  *
- * The bit buffer keeps its `bitcnt` unconsumed bits in the *high* end of the
- * 32-bit word and shifts them up as each new byte arrives, so extraction is a
- * plain "take the top `need` bits" and the remainder is shifted back into
- * place. Getting this wrong silently misaligns every symbol after the first
- * byte boundary, which shows up as a flat-block decode. */
+ * @param[in,out] b 位读取器 / Bit reader
+ * @param[in]     need 需要的比特数 / Number of bits required
+ *
+ * @return 读到的比特值，扫描数据耗尽返回 -1 / The bits read, or -1 when the scan data ran out
+ *
+ * @note 自动处理 0xFF00 填充字节；遇到标记时置 `marker` 并结束 / Stuffed 0xFF00 bytes are handled automatically and a marker sets `marker` before ending the read
+ */
 static int jpeg_bits(JpegBits *b, int need)
 {
     int v;
@@ -1917,8 +2502,14 @@ static int jpeg_bits(JpegBits *b, int need)
     return v;
 }
 
-/* Canonical Huffman decode: shift one bit at a time and compare the running
- * code against each length's code range. */
+/**
+ * @brief 按规范 Huffman 表解码一个符号 / Decode one symbol with a canonical Huffman table
+ *
+ * @param[in,out] b 位读取器 / Bit reader
+ * @param[in]     h JPEG 码表 / The JPEG Huffman table
+ *
+ * @return 解出的符号，失败返回 -1 / The decoded symbol, or -1 on failure
+ */
 static int jpeg_huff_decode(JpegBits *b, const JpegHuff *h)
 {
     int code = 0, first = 0, index = 0, len;
@@ -1935,7 +2526,14 @@ static int jpeg_huff_decode(JpegBits *b, const JpegHuff *h)
     return -1;
 }
 
-/* JPEG's "extend": turn an n-bit magnitude into a signed difference. */
+/**
+ * @brief 把 n 比特幅值扩展为有符号差 / Extend an n-bit magnitude to a signed difference
+ *
+ * @param[in,out] b 位读取器 / Bit reader
+ * @param[in]     nbits 幅值比特数 / Magnitude bit count
+ *
+ * @return 有符号差值；比特不足返回 0 / The signed difference, or 0 when the bits ran out
+ */
 static int jpeg_extend(JpegBits *b, int nbits)
 {
     int v;
@@ -1971,10 +2569,16 @@ static const float k_jpeg_idct_m[8][8] = {
     {3.5355339059e-01f, -4.9039264020e-01f, 4.6193976626e-01f, -4.1573480615e-01f, 3.5355339059e-01f, -2.7778511651e-01f, 1.9134171618e-01f, -9.7545161008e-02f}
 };
 
-/* Dequantise one 8x8 block, inverse-transform it and store the result as 8-bit
- * samples offset by +128 (the level shift the encoder applied). Coefficients
- * arrive still quantised because progressive scans refine them bit-plane by bit
- * -plane; the multiplication by the quantisation table belongs here. */
+/**
+ * @brief 对一个 8x8 块做反量化与 IDCT / Dequantise and inverse-transform one 8x8 block
+ *
+ * @param[in]     in 量化后的 64 个系数 / The 64 quantised coefficients
+ * @param[out]    out 接收 8x8 采样 / Receives the 8x8 samples
+ * @param[in]     stride 输出行跨度 / Output row stride
+ * @param[in]     quant 量化表，为 NULL 时视为全 1 / The quantisation table, treated as all ones when NULL
+ *
+ * @note 输出为偏移 +128 的 8 位采样，并夹取到 0~255 / Output samples are 8-bit values shifted by +128 and clamped to 0..255
+ */
 static void jpeg_idct(const int *in, uint8_t *out, int stride, const int *quant)
 {
     float blk[64], tmp[64];
@@ -2020,7 +2624,13 @@ typedef struct JpegComponent {
     int pred_used; /* progressive: whether the DC predictor took part */
 } JpegComponent;
 
-/* Read the next marker, skipping any fill bytes, and return -1 on error. */
+/**
+ * @brief 读取下一个标记并跳过填充字节 / Read the next marker, skipping fill bytes
+ *
+ * @param[in,out] br 字节读取器 / Byte reader
+ *
+ * @return 标记字节；出错返回 -1 / The marker byte, or -1 on error
+ */
 static int jpeg_next_marker(ByteReader *br)
 {
     int c;
@@ -2037,14 +2647,16 @@ static int jpeg_next_marker(ByteReader *br)
     return c;
 }
 
-/* Rewind to the next real marker at or after `from`.
+/**
+ * @brief 回退到 from 之后的下一个真实标记 / Rewind to the next real marker at or after `from`
  *
- * A scan loop stops as soon as it has emitted every MCU it expected, which can
- * leave the bit reader parked in the middle of the entropy payload — or past a
- * marker it never pulled the bits for. The scan's own byte position is therefore
- * not a reliable "next marker" pointer, and trusting it made the parser read
- * entropy bytes as if they were a segment header. Scanning forward for an
- * unstuffed 0xFF is what libjpeg does and needs no bookkeeping in the scan. */
+ * @param[out]    br 就地定位到标记处 / Positioned at the marker in place
+ * @param[in]     from 起始扫描偏移 / Start offset to scan from
+ *
+ * @return 找到返回 1，否则 0 / 1 when a marker was found, otherwise 0
+ *
+ * @note `0xFF00` 是填充数据而非标记 / `0xFF00` is stuffed data, not a marker
+ */
 static int jpeg_resync(ByteReader *br, size_t from)
 {
     size_t i = from;
@@ -2097,8 +2709,15 @@ typedef struct JpegScan {
     int eobrun;
 } JpegScan;
 
-/* SOF0/1/2: frame header with the component sampling factors. Returns 0 on a
- * malformed frame. */
+/**
+ * @brief 解析 SOF0/1/2 帧头 / Parse an SOF0/1/2 frame header
+ *
+ * @param[out]    st 接收帧头与分量参数 / Receives the frame header and component parameters
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in]     marker SOF 标记字节 / The SOF marker byte
+ *
+ * @return 成功返回 1，帧头非法返回 0 / 1 on success, 0 on a malformed frame
+ */
 static int jpeg_parse_sof(JpegState *st, ByteReader *br, int marker)
 {
     int i, ncomp;
@@ -2131,7 +2750,15 @@ static int jpeg_parse_sof(JpegState *st, ByteReader *br, int marker)
     return !br->error;
 }
 
-/* DQT: one or more quantisation tables, in zig-zag order. */
+/**
+ * @brief 解析 DQT 量化表 / Parse DQT quantisation tables
+ *
+ * @param[out]    st 接收量化表 / Receives the quantisation tables
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in]     seg_end 段结束偏移 / Segment end offset
+ *
+ * @note 系数按 zig-zag 顺序读入并按自然序存放 / Coefficients arrive in zig-zag order and are stored in natural order
+ */
 static void jpeg_parse_dqt(JpegState *st, ByteReader *br, size_t seg_end)
 {
     while (br->pos < seg_end && !br->error) {
@@ -2149,7 +2776,15 @@ static void jpeg_parse_dqt(JpegState *st, ByteReader *br, size_t seg_end)
     }
 }
 
-/* DHT: one or more Huffman tables (DC or AC). */
+/**
+ * @brief 解析 DHT Huffman 表 / Parse DHT Huffman tables
+ *
+ * @param[out]    st 接收 Huffman 表 / Receives the Huffman tables
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[in]     seg_end 段结束偏移 / Segment end offset
+ *
+ * @note 支持多张 DC 与 AC 表 / Handles multiple DC and AC tables
+ */
 static void jpeg_parse_dht(JpegState *st, ByteReader *br, size_t seg_end)
 {
     while (br->pos < seg_end && !br->error) {
@@ -2180,11 +2815,15 @@ static void jpeg_parse_dht(JpegState *st, ByteReader *br, size_t seg_end)
     }
 }
 
-/* The coefficient grids are MCU-aligned, not sample-aligned: every MCU
- * contributes `h` by `v` blocks per component, so the grid is `mcus * h/v`
- * blocks even when the image ends mid-MCU. Sizing it from the sample extent
- * instead would under-allocate and let the scan loop write past the buffer. The
- * grid is allocated once and reused by every scan of a progressive file. */
+/**
+ * @brief 按 MCU 对齐分配各分量系数网格 / Allocate each component's MCU-aligned coefficient grid
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ *
+ * @return 成功返回 1，分配失败或尺寸超限返回 0 / 1 on success, 0 on allocation failure or an oversized grid
+ *
+ * @note 网格一次分配，供渐进式文件的每次扫描复用 / The grid is allocated once and reused by every scan of a progressive file
+ */
 static int jpeg_init_grids(JpegState *st)
 {
     int mcx = (st->width + st->max_h * 8 - 1) / (st->max_h * 8);
@@ -2223,8 +2862,15 @@ static int jpeg_init_grids(JpegState *st)
     return 1;
 }
 
-/* SOS header: component-to-table mapping plus the band and successive-
- * approximation parameters. */
+/**
+ * @brief 解析 SOS 扫描头 / Parse an SOS scan header
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    sc 接收扫描参数 / Receives the scan parameters
+ *
+ * @return 成功返回 1，参数非法返回 0 / 1 on success, 0 on invalid parameters
+ */
 static int jpeg_parse_scan_header(JpegState *st, ByteReader *br, JpegScan *sc)
 {
     int a;
@@ -2255,12 +2901,14 @@ static int jpeg_parse_scan_header(JpegState *st, ByteReader *br, JpegScan *sc)
     return !br->error;
 }
 
-/* A one-component scan is not interleaved: its MCU *is* a single block, so the
- * entropy stream walks that component's block grid in raster order. An
- * interleaved scan walks MCUs of max_h x max_v samples and emits h*v blocks per
- * component inside each one. The two orders differ (the interleaved one groups
- * blocks per MCU), so getting this wrong shuffles the coefficients without ever
- * reading past the buffer. */
+/**
+ * @brief 计算扫描的 MCU 边界并复位预测器 / Compute the scan's MCU bounds and reset the predictors
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[out]    sc 接收 MCU 边界 / Receives the MCU bounds
+ *
+ * @note 单分量扫描不交错，其 MCU 即一个块 / A one-component scan is not interleaved and its MCU is a single block
+ */
 static void jpeg_scan_dims(JpegState *st, JpegScan *sc)
 {
     int i;
@@ -2276,8 +2924,18 @@ static void jpeg_scan_dims(JpegState *st, JpegScan *sc)
         st->comps[i].dc_pred = 0; /* predictors restart with every scan */
 }
 
-/* Baseline (sequential) block: DC and AC in one pass. Ss/Se are 0/63 by
- * definition, so the progressive branch below must not be reached. */
+/**
+ * @brief 解码基线（顺序）块 / Decode one baseline (sequential) block
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in]     sc 扫描参数 / The scan parameters
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in]     ci 扫描内位置 / Position within the scan
+ * @param[in]     cc 分量下标 / Component index
+ * @param[out]    blk 接收 64 个系数 / Receives the 64 coefficients
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_decode_block_seq(JpegState *st, const JpegScan *sc, JpegBits *bits, int ci,
                                  int cc, int *blk)
 {
@@ -2313,9 +2971,20 @@ static int jpeg_decode_block_seq(JpegState *st, const JpegScan *sc, JpegBits *bi
     return 1;
 }
 
-/* Progressive DC scan. There is no EOB run here: every block carries its own
- * DC. The first pass sends a difference, the refinement pass a single bit
- * saying whether the magnitude gains this plane. */
+/**
+ * @brief 解码渐进式 DC 扫描块 / Decode one progressive DC-scan block
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in]     sc 扫描参数 / The scan parameters
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in]     ci 扫描内位置 / Position within the scan
+ * @param[in]     cc 分量下标 / Component index
+ * @param[out]    blk 接收 64 个系数 / Receives the 64 coefficients
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 首趟发送差分，细化趟只发送一个幅值增益位 / The first pass sends a difference and the refinement pass sends a single magnitude bit
+ */
 static int jpeg_decode_block_dc_prog(JpegState *st, const JpegScan *sc, JpegBits *bits, int ci,
                                      int cc, int *blk)
 {
@@ -2339,8 +3008,17 @@ static int jpeg_decode_block_dc_prog(JpegState *st, const JpegScan *sc, JpegBits
     return 1;
 }
 
-/* Progressive AC first pass: the band ss..se of each block, with an end-of-band
- * run covering the remaining blocks. */
+/**
+ * @brief 解码渐进式 AC 首趟块 / Decode one progressive AC first-pass block
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] sc 扫描参数，更新 EOB 游程 / Scan parameters, updated with the EOB run
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in]     ci 扫描内位置 / Position within the scan
+ * @param[out]    blk 接收 64 个系数 / Receives the 64 coefficients
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_decode_block_ac_first(JpegState *st, JpegScan *sc, JpegBits *bits, int ci, int *blk)
 {
     int kk;
@@ -2384,8 +3062,16 @@ static int jpeg_decode_block_ac_first(JpegState *st, JpegScan *sc, JpegBits *bit
     return 1;
 }
 
-/* Apply one correction bit to an already-nonzero coefficient. Returns 0 when
- * the stream ran out mid-bit. */
+/**
+ * @brief 对一个已非零系数施加修正位 / Apply one correction bit to an already-nonzero coefficient
+ *
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in,out] coef 系数 / The coefficient
+ * @param[in]     p1 正修正量 / Positive correction
+ * @param[in]     m1 负修正量 / Negative correction
+ *
+ * @return 成功返回 1，比特耗尽返回 0 / 1 on success, 0 when the stream ran out mid-bit
+ */
 static int jpeg_refine_coef(JpegBits *bits, int *coef, int p1, int m1)
 {
     int bit = jpeg_bits(bits, 1);
@@ -2396,9 +3082,19 @@ static int jpeg_refine_coef(JpegBits *bits, int *coef, int p1, int m1)
     return 1;
 }
 
-/* Walk from *kkp toward se, feeding a correction bit to every nonzero
- * coefficient and stepping over `r` zero slots; stop after the r-th zero (or at
- * se), leaving *kkp on that slot. Returns 0 when the stream ran out. */
+/**
+ * @brief 沿 zig-zag 走带并施加修正位 / Walk the band along zig-zag order, feeding correction bits
+ *
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in,out] blk 系数块 / The coefficient block
+ * @param[in,out] kkp 当前走带位置 / Current walk position
+ * @param[in]     se 带结束下标 / Band end index
+ * @param[in,out] rp 待跳过的零个数 / Zero slots still to skip
+ * @param[in]     p1 正修正量 / Positive correction
+ * @param[in]     m1 负修正量 / Negative correction
+ *
+ * @return 成功返回 1，比特耗尽返回 0 / 1 on success, 0 when the stream ran out
+ */
 static int jpeg_refine_walk(JpegBits *bits, int *blk, int *kkp, int se, int *rp, int p1, int m1)
 {
     int kk = *kkp, r = *rp;
@@ -2423,11 +3119,17 @@ static int jpeg_refine_walk(JpegBits *bits, int *blk, int *kkp, int se, int *rp,
     return 1;
 }
 
-/* Progressive AC refinement pass: the band ss..se again, but coefficients
- * already set only receive a correction bit (raise the magnitude if the bit is
- * 1) and newly appearing coefficients are +/- the new bit plane. Getting the
- * walk wrong desynchronises the whole scan rather than corrupting one block, so
- * it follows the reference decoder step for step. */
+/**
+ * @brief 解码渐进式 AC 细化趟块 / Decode one progressive AC refinement-pass block
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] sc 扫描参数，更新 EOB 游程 / Scan parameters, updated with the EOB run
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in]     ci 扫描内位置 / Position within the scan
+ * @param[out]    blk 接收 64 个系数 / Receives the 64 coefficients
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_decode_block_ac_refine(JpegState *st, JpegScan *sc, JpegBits *bits, int ci, int *blk)
 {
     int p1 = 1 << sc->al;
@@ -2475,8 +3177,18 @@ static int jpeg_decode_block_ac_refine(JpegState *st, JpegScan *sc, JpegBits *bi
     return 1;
 }
 
-/* Dispatch one block to the decoder its scan type calls for. `cc` is the
- * component index, `ci` its position within the scan. */
+/**
+ * @brief 按扫描类型分派解码一个块 / Dispatch one block to the decoder its scan type calls for
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] sc 扫描参数 / The scan parameters
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in]     ci 扫描内位置 / Position within the scan
+ * @param[in]     cc 分量下标 / Component index
+ * @param[out]    blk 接收 64 个系数 / Receives the 64 coefficients
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_decode_block(JpegState *st, JpegScan *sc, JpegBits *bits, int ci, int cc, int *blk)
 {
     if (!st->progressive)
@@ -2488,8 +3200,21 @@ static int jpeg_decode_block(JpegState *st, JpegScan *sc, JpegBits *bits, int ci
     return jpeg_decode_block_ac_refine(st, sc, bits, ci, blk);
 }
 
-/* Decode one component's blocks inside a single MCU. Returns 0 to abort the
- * whole scan (the stream desynchronised). */
+/**
+ * @brief 解码单个 MCU 内某分量的所有块 / Decode one component's blocks inside a single MCU
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] sc 扫描参数 / The scan parameters
+ * @param[in,out] bits 位读取器 / Bit reader
+ * @param[in]     mx MCU 列号 / MCU column index
+ * @param[in]     my MCU 行号 / MCU row index
+ * @param[in]     ci 扫描内位置 / Position within the scan
+ * @param[in,out] scratch 临时块缓冲 / Scratch block buffer
+ *
+ * @return 成功返回 1，失败返回 0 以中止整个扫描 / 1 on success, 0 to abort the whole scan
+ *
+ * @note 超出分量真实范围的块仍被解码以保持比特流同步，结果丢弃到临时块 / A block past the component's true extent is still decoded to keep the bit stream in phase, with the result thrown away into the scratch block
+ */
 static int jpeg_scan_component(JpegState *st, JpegScan *sc, JpegBits *bits, int mx, int my, int ci,
                                int *scratch)
 {
@@ -2520,9 +3245,15 @@ static int jpeg_scan_component(JpegState *st, JpegScan *sc, JpegBits *bits, int 
     return 1;
 }
 
-/* Resynchronise at a restart marker: consume entropy until the RSTn marker,
- * step over its two bytes, and reset the DC predictors and the end-of-band
- * run. */
+/**
+ * @brief 在重启标记处重新同步 / Resynchronise at a restart marker
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] sc 扫描参数 / The scan parameters
+ * @param[in,out] bits 位读取器 / Bit reader
+ *
+ * @note 跳过标记两个字节并复位 DC 预测器与 EOB 游程 / Steps over the two marker bytes and resets the DC predictors and the EOB run
+ */
 static void jpeg_restart(JpegState *st, JpegScan *sc, JpegBits *bits)
 {
     int ci;
@@ -2539,7 +3270,13 @@ static void jpeg_restart(JpegState *st, JpegScan *sc, JpegBits *bits)
     sc->eobrun = 0;
 }
 
-/* Walk every MCU of a scan, decoding each component's blocks in order. */
+/**
+ * @brief 遍历扫描的每个 MCU / Walk every MCU of a scan
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] sc 扫描参数 / The scan parameters
+ * @param[in,out] bits 位读取器 / Bit reader
+ */
 static void jpeg_scan_mcus(JpegState *st, JpegScan *sc, JpegBits *bits)
 {
     int scratch[64];
@@ -2557,8 +3294,15 @@ static void jpeg_scan_mcus(JpegState *st, JpegScan *sc, JpegBits *bits)
     }
 }
 
-/* Parse an SOS header, size the coefficient grids and decode the scan. Stores
- * the entropy start offset so the caller can resync afterwards. */
+/**
+ * @brief 解析 SOS、分配网格并解码一次扫描 / Parse an SOS header, size the grids and decode the scan
+ *
+ * @param[in,out] st JPEG 状态 / JPEG state
+ * @param[in,out] br 字节读取器 / Byte reader
+ * @param[out]    entropy_start 接收熵数据起始偏移 / Receives the entropy start offset
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_do_scan(JpegState *st, ByteReader *br, size_t *entropy_start)
 {
     JpegScan sc;
@@ -2575,7 +3319,15 @@ static int jpeg_do_scan(JpegState *st, ByteReader *br, size_t *entropy_start)
     return 1;
 }
 
-/* IDCT each component's coefficient grid into its own 8-bit plane. */
+/**
+ * @brief 把各分量系数网格 IDCT 到独立平面 / IDCT each component's coefficient grid into its own plane
+ *
+ * @param[in]     st JPEG 状态 / JPEG state
+ * @param[out]    planes 接收各分量平面 / Receives the per-component planes
+ * @param[out]    plane_w 接收各平面宽度 / Receives each plane's width
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_idct_planes(JpegState *st, uint8_t **planes, int *plane_w)
 {
     int c;
@@ -2600,8 +3352,17 @@ static int jpeg_idct_planes(JpegState *st, uint8_t **planes, int *plane_w)
     return 1;
 }
 
-/* Map output index `o` of an `s`-fold upsample to a source index and a weight
- * over 256; the sample sits at (o + 0.5) / s - 0.5 with clamped edges. */
+/**
+ * @brief 把上采样输出下标映射到源下标与权重 / Map an upsample output index to a source index and weight
+ *
+ * @param[in]     o 输出下标 / Output index
+ * @param[in]     s 上采样倍数 / Upsample factor
+ * @param[in]     src_n 源样本数 / Source sample count
+ * @param[out]    idx 接收源下标 / Receives the source index
+ * @param[out]    f 接收权重 0~256 / Receives the weight in 0..256
+ *
+ * @note 采样点位于 (o + 0.5) / s - 0.5，边界被夹取 / The sample sits at (o + 0.5) / s - 0.5 with clamped edges
+ */
 static void jpeg_lerp_pos(int o, int s, int src_n, int *idx, int *f)
 {
     int n = 2 * o + 1 - s, den = 2 * s;
@@ -2618,7 +3379,15 @@ static void jpeg_lerp_pos(int o, int s, int src_n, int *idx, int *f)
     }
 }
 
-/* Triangular (integer) resample of two neighbours by weight f/256. */
+/**
+ * @brief 按权重对两个邻样本做三角插值 / Triangularly resample two neighbours by weight
+ *
+ * @param[in]     a 左或上样本 / The left or upper sample
+ * @param[in]     b 右或下样本 / The right or lower sample
+ * @param[in]     f 权重 0~256 / Weight in 0..256
+ *
+ * @return 插值后的样本 / The interpolated sample
+ */
 static uint8_t jpeg_lerp(uint8_t a, uint8_t b, int f)
 {
     if (!f)
@@ -2626,7 +3395,16 @@ static uint8_t jpeg_lerp(uint8_t a, uint8_t b, int f)
     return (uint8_t)(((256 - f) * a + f * b + 128) >> 8);
 }
 
-/* Horizontal pass of the upsample: src_w -> out_w, row count unchanged. */
+/**
+ * @brief 上采样的水平趟 / Horizontal pass of the upsample
+ *
+ * @param[in]     src 源平面 / Source plane
+ * @param[in]     src_w 源宽度 / Source width
+ * @param[in]     rows 行数 / Row count
+ * @param[in]     out_w 输出宽度 / Output width
+ * @param[in]     sh 水平倍数 / Horizontal scale
+ * @param[out]    hbuf 接收水平插值结果 / Receives the horizontally resampled rows
+ */
 static void jpeg_upsample_h(const uint8_t *src, int src_w, int rows, int out_w, int sh,
                             uint8_t *hbuf)
 {
@@ -2641,7 +3419,16 @@ static void jpeg_upsample_h(const uint8_t *src, int src_w, int rows, int out_w, 
     }
 }
 
-/* Vertical pass of the upsample: src_h -> out_h. */
+/**
+ * @brief 上采样的垂直趟 / Vertical pass of the upsample
+ *
+ * @param[in]     hbuf 水平趟结果 / The horizontal-pass result
+ * @param[in]     out_w 输出宽度 / Output width
+ * @param[in]     src_h 源高度 / Source height
+ * @param[in]     out_h 输出高度 / Output height
+ * @param[in]     sv 垂直倍数 / Vertical scale
+ * @param[out]    dst 接收最终平面 / Receives the final plane
+ */
 static void jpeg_upsample_v(const uint8_t *hbuf, int out_w, int src_h, int out_h, int sv,
                             uint8_t *dst)
 {
@@ -2657,16 +3444,18 @@ static void jpeg_upsample_v(const uint8_t *hbuf, int out_w, int src_h, int out_h
     }
 }
 
-/* Upsample one subsampled component to full resolution.
+/**
+ * @brief 把一个子采样分量上采样到全分辨率 / Upsample one subsampled component to full resolution
  *
- * Chroma arrives subsampled (4:2:0 halves both axes, 4:2:2 the horizontal one).
- * Replicating the nearest sample — the obvious approach — leaves visible 2x2
- * blocks of colour and, measured against a reference decoder that
- * interpolates, is wrong on roughly a third of all pixels. Every real decoder
- * instead reconstructs each output sample by bilinear sampling at
- * (x + 0.5) * scale - 0.5 with the edges clamped: for a 2x scale that is
- * exactly the "triangular" filter (3/4 nearest + 1/4 neighbour) browsers use,
- * and the rounded integer weights reproduce it bit for bit. */
+ * @param[in]     st JPEG 状态 / JPEG state
+ * @param[in]     c 分量下标 / Component index
+ * @param[in,out] planes 各分量平面 / The per-component planes
+ * @param[in,out] plane_w 各平面宽度 / Each plane's width
+ *
+ * @return 成功返回 1，分配失败返回 0 / 1 on success, 0 on allocation failure
+ *
+ * @note 非整数倍或已全分辨率时原样返回 1；使用双线性（三角）滤波 / Returns 1 unchanged for a non-integer ratio or an already full-resolution plane and uses bilinear (triangular) filtering
+ */
 static int jpeg_upsample_component(JpegState *st, int c, uint8_t **planes, int *plane_w)
 {
     int sh, sv, ch;
@@ -2699,9 +3488,16 @@ static int jpeg_upsample_component(JpegState *st, int c, uint8_t **planes, int *
     return 1;
 }
 
-/* Convert the (now full-resolution) planes to RGB. Chroma is left at neutral
- * 128 for a grayscale file. The YCbCr constants are the usual
- * 1.402 / 0.344136 / 0.714136 / 1.772 scaled by 1024. */
+/**
+ * @brief 把全分辨率平面转换为 RGBA / Convert the full-resolution planes to RGBA
+ *
+ * @param[in]     st JPEG 状态 / JPEG state
+ * @param[in]     planes 各分量平面 / The per-component planes
+ * @param[in]     plane_w 各平面宽度 / Each plane's width
+ * @param[out]    pixels 接收 RGBA 像素 / Receives RGBA pixels
+ *
+ * @note 灰度文件的色度取中性值 128 / Chroma is left neutral at 128 for a grayscale file
+ */
 static void jpeg_to_rgb(JpegState *st, uint8_t **planes, const int *plane_w, uint32_t *pixels)
 {
     int x, y;
@@ -2741,8 +3537,14 @@ static void jpeg_to_rgb(JpegState *st, uint8_t **planes, const int *plane_w, uin
     }
 }
 
-/* Walk the JPEG segment stream, filling `st`. Returns 1 on a complete parse
- * (EOI reached or the stream ran out of markers after a scan), 0 on error. */
+/**
+ * @brief 遍历 JPEG 段流并填充状态 / Walk the JPEG segment stream, filling the state
+ *
+ * @param[out]    st 接收解析结果 / Receives the parsed state
+ * @param[in,out] br 已定位到 SOI 的读取器 / Reader positioned at the SOI
+ *
+ * @return 完整解析返回 1，出错返回 0 / 1 on a complete parse, 0 on error
+ */
 static int jpeg_parse_segments(JpegState *st, ByteReader *br)
 {
     br->pos = 2; /* skip SOI */
@@ -2797,7 +3599,16 @@ static int jpeg_parse_segments(JpegState *st, ByteReader *br)
     }
 }
 
-/* IDCT, upsample and colour-convert the decoded coefficients into RGBA. */
+/**
+ * @brief IDCT、上采样并色彩转换到 RGBA / IDCT, upsample and colour-convert into RGBA
+ *
+ * @param[in]     st JPEG 状态 / JPEG state
+ * @param[out]    out_pixels 接收 RGBA 像素缓冲 / Receives the RGBA pixel buffer
+ * @param[in,out] planes 各分量平面 / The per-component planes
+ * @param[in,out] plane_w 各平面宽度 / Each plane's width
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int jpeg_reconstruct(JpegState *st, uint32_t **out_pixels, uint8_t **planes, int *plane_w)
 {
     uint32_t *pixels;
@@ -2820,6 +3631,14 @@ static int jpeg_reconstruct(JpegState *st, uint32_t **out_pixels, uint8_t **plan
     return 1;
 }
 
+/**
+ * @brief 解码 JPEG 图像 / Decode a JPEG image
+ *
+ * @param[in,out] br 已定位到文件头的读取器 / Reader positioned at the file start
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ */
 static int decode_jpeg(ByteReader *br, HpeImage *out)
 {
     JpegState st;
@@ -2853,10 +3672,10 @@ static int decode_jpeg(ByteReader *br, HpeImage *out)
     hpe_free(pixels);
     return 0;
 }
+/* ------------------------------------------------------------------ */
 
-/* ------------------------------------------------------------------ */
+
 /* scaling                                                             */
-/* ------------------------------------------------------------------ */
 
 /**
  * @brief 把索引夹到 `[0, n-1]` / Clamp an index to `[0, n-1]`
@@ -2924,6 +3743,18 @@ static uint32_t scale_sample(const HpeImage *src, int x0, int y0, int x1, int y1
                      (uint32_t)((b / wsum) + 0.5f), (uint32_t)(wa + 0.5f));
 }
 
+/**
+ * @brief 把图像缩放为指定尺寸 / Scale an image to a given size
+ *
+ * @param[in]     src 源图像 / Source image
+ * @param[in]     w 目标宽度 / Target width
+ * @param[in]     h 目标高度 / Target height
+ * @param[out]    out 接收缩放结果 / Receives the scaled image
+ *
+ * @return 成功返回 1，参数非法或分配失败返回 0 / 1 on success, 0 on invalid arguments or allocation failure
+ *
+ * @note 按像素中心双线性采样，并保留源图像格式与帧数 / Samples bilinearly at pixel centres and preserves the source format and frame count
+ */
 int hpe_image_scale(const HpeImage *src, int w, int h, HpeImage *out)
 {
     uint32_t *dst;
@@ -2963,6 +3794,13 @@ int hpe_image_scale(const HpeImage *src, int w, int h, HpeImage *out)
     return 1;
 }
 
+/**
+ * @brief 释放解码图像持有的像素 / Release the pixels owned by a decoded image
+ *
+ * @param[in,out] img 待释放的图像，可为 NULL / Image to release, may be NULL
+ *
+ * @note 只释放 owned 的像素并把结构重置为空 / Only owned pixels are freed and the struct is reset to empty
+ */
 void hpe_image_free(HpeImage *img)
 {
     if (!img)
@@ -2974,13 +3812,21 @@ void hpe_image_free(HpeImage *img)
     img->height = 0;
     img->owned = 0;
 }
-
 /* ------------------------------------------------------------------ */
+
+
 /* decoding entry points                                               */
-/* ------------------------------------------------------------------ */
 
-/* Dispatch on the sniffed magic, falling back to the caller's extension hint
- * when the bytes are inconclusive. */
+/**
+ * @brief 按嗅探到的魔数分派解码器 / Dispatch on the sniffed magic to the matching decoder
+ *
+ * @param[in]     data 图像字节 / Image bytes
+ * @param[in]     len 字节数 / Byte count
+ * @param[in]     hint 字节不可判定时的格式提示 / Format hint used when the bytes are inconclusive
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，失败或格式未知返回 0 / 1 on success, 0 on failure or an unknown format
+ */
 static int decode_any(const uint8_t *data, size_t len, HpeImageFormat hint, HpeImage *out)
 {
     ByteReader br;
@@ -3004,6 +3850,16 @@ static int decode_any(const uint8_t *data, size_t len, HpeImageFormat hint, HpeI
     }
 }
 
+/**
+ * @brief 从内存解码一张图像 / Decode an image from memory
+ *
+ * @param[in]     data 图像字节 / Image bytes
+ * @param[in]     len 字节数 / Byte count
+ * @param[in]     hint 格式提示 / Format hint
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，参数非法或解码失败返回 0 / 1 on success, 0 on invalid arguments or a decode failure
+ */
 int hpe_image_decode(const uint8_t *data, size_t len, HpeImageFormat hint, HpeImage *out)
 {
     if (!data || len < 8 || !out)
@@ -3011,6 +3867,17 @@ int hpe_image_decode(const uint8_t *data, size_t len, HpeImageFormat hint, HpeIm
     return decode_any(data, len, hint, out);
 }
 
+/**
+ * @brief 从文件加载并解码图像 / Load and decode an image from a file
+ *
+ * @param[in]     path 文件路径 / File path
+ * @param[in]     hint 格式提示 / Format hint
+ * @param[out]    out 接收解码结果 / Receives the decoded image
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note `hint` 为 HPE_IMG_UNKNOWN 时按扩展名推断 / The format is inferred from the extension when `hint` is HPE_IMG_UNKNOWN
+ */
 int hpe_image_load_file(const char *path, HpeImageFormat hint, HpeImage *out)
 {
     size_t size = 0;
@@ -3030,9 +3897,7 @@ int hpe_image_load_file(const char *path, HpeImageFormat hint, HpeImage *out)
     return ok;
 }
 
-/* ------------------------------------------------------------------ */
 /* decoded-image cache                                                 */
-/* ------------------------------------------------------------------ */
 
 typedef struct ImageCacheEntry {
     char *path;
@@ -3047,11 +3912,21 @@ struct HpeImageCache {
     int count;
 };
 
+/**
+ * @brief 创建一个解码图像缓存 / Create a decoded-image cache
+ *
+ * @return 新建的空缓存；分配失败返回 NULL / The new empty cache, or NULL on allocation failure
+ */
 HpeImageCache *hpe_image_cache_new(void)
 {
     return (HpeImageCache *)hpe_calloc(1, sizeof(HpeImageCache));
 }
 
+/**
+ * @brief 释放缓存及其内所有图像 / Free a cache and every image it holds
+ *
+ * @param[in,out] cache 待释放的缓存，可为 NULL / Cache to free, may be NULL
+ */
 void hpe_image_cache_free(HpeImageCache *cache)
 {
     ImageCacheEntry *e;
@@ -3068,11 +3943,31 @@ void hpe_image_cache_free(HpeImageCache *cache)
     hpe_free(cache);
 }
 
+/**
+ * @brief 返回缓存中的图像个数 / Return the number of images in the cache
+ *
+ * @param[in]     cache 缓存 / The cache
+ *
+ * @return 条目数；`cache` 为 NULL 时返回 0 / The entry count, or 0 when `cache` is NULL
+ */
 int hpe_image_cache_count(const HpeImageCache *cache)
 {
     return cache ? cache->count : 0;
 }
 
+/**
+ * @brief 按路径取得解码图像，未命中则解码并缓存 / Get a decoded image by path, decoding and caching it on a miss
+ *
+ * @param[in,out] cache 缓存 / The cache
+ * @param[in]     path 文件路径 / File path
+ * @param[in]     hint 格式提示 / Format hint
+ * @param[in]     want_w 期望宽度，<=0 表示原宽 / Desired width, <=0 for the intrinsic one
+ * @param[in]     want_h 期望高度，<=0 表示原高 / Desired height, <=0 for the intrinsic one
+ *
+ * @return 缓存内的图像指针；失败返回 NULL / A pointer to the cached image, or NULL on failure
+ *
+ * @note 缓存键保存调用方的原始 hint，且需宽高同时给定才会缩放 / The cache key keeps the caller's original hint and scaling needs both width and height given
+ */
 const HpeImage *hpe_image_cache_get(HpeImageCache *cache, const char *path, HpeImageFormat hint,
                                     int want_w, int want_h)
 {
@@ -3129,9 +4024,7 @@ const HpeImage *hpe_image_cache_get(HpeImageCache *cache, const char *path, HpeI
     return &e->image;
 }
 
-/* ------------------------------------------------------------------ */
 /* document resource resolution                                        */
-/* ------------------------------------------------------------------ */
 
 /* The base directory the current document resolves relative image URLs
  * against. Layout and paint both need it, and neither reaches into the engine,
@@ -3140,11 +4033,21 @@ const HpeImage *hpe_image_cache_get(HpeImageCache *cache, const char *path, HpeI
 static char g_image_base_dir[1024];
 static HpeImageCache *g_image_cache = NULL;
 
+/**
+ * @brief 设置解析相对图像 URL 的基准目录 / Set the base directory for resolving relative image URLs
+ *
+ * @param[in]     dir 基准目录，NULL 视为空 / Base directory, NULL becomes empty
+ */
 void hpe_image_set_base_dir(const char *dir)
 {
     snprintf(g_image_base_dir, sizeof(g_image_base_dir), "%s", dir ? dir : "");
 }
 
+/**
+ * @brief 返回当前的图像基准目录 / Return the current image base directory
+ *
+ * @return 以 NUL 结尾的基准目录 / The NUL-terminated base directory
+ */
 const char *hpe_image_base_dir(void)
 {
     return g_image_base_dir;
@@ -3241,6 +4144,17 @@ static int url_resolve_scheme(const char *buf, int colon, char *out, size_t out_
     return out[0] != '\0';
 }
 
+/**
+ * @brief 把图像 URL 解析为可加载的路径 / Resolve an image URL to a loadable path
+ *
+ * @param[in]     src 源 URL / Source URL
+ * @param[out]    out 接收解析结果 / Receives the resolved path
+ * @param[in]     out_size 输出缓冲容量 / Output buffer capacity
+ *
+ * @return 解析出路径返回 1，否则 0 / 1 when a path was produced, otherwise 0
+ *
+ * @note 支持绝对路径、相对路径与 `file:` URL；其它 scheme 不支持，纯片段引用返回 0 / Handles absolute paths, relative paths and `file:` URLs, rejects every other scheme and returns 0 for a fragment-only reference
+ */
 int hpe_image_resolve_url(const char *src, char *out, size_t out_size)
 {
     char buf[1024];
@@ -3270,6 +4184,11 @@ int hpe_image_resolve_url(const char *src, char *out, size_t out_size)
     return 1;
 }
 
+/**
+ * @brief 返回进程共享的图像缓存，必要时创建 / Return the process-shared image cache, creating it on demand
+ *
+ * @return 共享缓存指针 / Pointer to the shared cache
+ */
 HpeImageCache *hpe_image_shared_cache(void)
 {
     if (!g_image_cache)
@@ -3277,6 +4196,9 @@ HpeImageCache *hpe_image_shared_cache(void)
     return g_image_cache;
 }
 
+/**
+ * @brief 释放共享缓存并清空基准目录 / Free the shared cache and clear the base directory
+ */
 void hpe_image_shutdown(void)
 {
     if (g_image_cache) {

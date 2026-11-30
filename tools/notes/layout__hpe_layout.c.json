@@ -739,5 +739,383 @@
    "root": "in:根盒 / Root box"
   },
   "return": "根盒边框盒底边的文档 y；root 为 `NULL` 时返回 0 / Document y of the root's border-box bottom, or 0 when `root` is `NULL`"
+ },
+ "replaced_used_size": {
+  "brief": "求解替换元素的 used 内容尺寸 / Solve a replaced element's used content size",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:替换盒 / Replaced box",
+   "cb_w": "in:包含块宽度，解析百分比 / Containing block width, used to resolve percentages",
+   "cb_h": "in:包含块高度，解析百分比 / Containing block height, used to resolve percentages"
+  },
+  "note": "由固有尺寸与作者的 width/height 声明推出 used 尺寸，再受 min/max 夹紧；box-sizing 在此被归一化掉，结果以 px 写回 style 并存入 `repl_used_w`/`repl_used_h` / The used size comes from the intrinsic size and the author's width/height declaration, then clamped by min/max; box-sizing has been normalised away here, so the result is written back to the style in px and stored in `repl_used_w`/`repl_used_h`"
+ },
+ "flex_row_absorb_automargins": {
+  "brief": "用正剩余空间填充 auto 外边距 / Soak up free space with a row's auto margins",
+  "params": {
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "free_space": "in:剩余空间 / Free space",
+   "autos": "in:auto 外边距个数 / Number of auto margins"
+  },
+  "note": "解析后的值要写回 item 自身样式，因为它的排版趟会把 `auto` 外边距自行解析为 0 / The resolved value must reach the item's own layout pass, which resolves `auto` margins to zero on its own"
+ },
+ "flex_row_apply_shrink": {
+  "brief": "按 shrink×basis 比例回收负剩余空间 / Take back negative free space in proportion to shrink times basis",
+  "params": {
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "free_space": "in:负剩余空间 / Negative free space",
+   "shrink_sum": "in:flex-shrink×basis 之和 / Sum of flex-shrink times basis"
+  },
+  "note": "`shrink×basis` 为 0 的项不参与回收 / Items whose shrink times basis is 0 are left untouched"
+ },
+ "flex_row_stretch_line": {
+  "brief": "把无显式高度的 stretch 项拉伸到行交叉尺寸 / Stretch auto-height stretch items to the line's cross size",
+  "params": {
+   "st": "in:容器样式 / Container style",
+   "ln": "inout:flex 行 / Flex line",
+   "items": "inout:flex item 数组 / Flex item array"
+  },
+  "note": "只有 `height:auto` 且交叉轴对齐为 `stretch` 的项被拉伸，相当于 `height:auto` 的块填满包含块 / Only items with `height:auto` and `stretch` cross-axis alignment grow, just as a `height:auto` block fills its containing block"
+ },
+ "flex_row_measure_line": {
+  "brief": "row 测量趟：确定主轴尺寸、justify 偏移与行交叉范围 / Row measure pass: settle the line's main sizes, justify offsets and cross extent",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:flex 容器盒 / Flex container box",
+   "ln": "inout:flex 行 / Flex line",
+   "items": "inout:flex item 数组 / Flex item array",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h": "in:内容区高度基准 / Inner height basis",
+   "own_h": "in:容器自身高度，未定为负 / Container's own height, negative when unset",
+   "nl": "in:容器的行数 / Number of lines in the container"
+  },
+  "note": "先按 auto 外边距/grow/shrink/justify 定主轴位置，把每项排一遍以求得行交叉范围；显式容器高度且只有一行时，行交叉尺寸取该高度，使 stretch 生效 / Main-axis positions come from auto margins, grow, shrink and justify; each item is laid out once to learn the line's cross extent; a definite container height sets a single line's cross size so stretch can fill it"
+ },
+ "flex_row_place_lines": {
+  "brief": "row 落位趟：把各行平移到最终交叉偏移并对其项 / Row placement pass: translate each line to its final cross offset and align its items",
+  "params": {
+   "box": "inout:flex 容器盒 / Flex container box",
+   "lines": "in:flex 行数组 / Flex line array",
+   "nl": "in:行数 / Number of lines",
+   "items": "inout:flex item 数组 / Flex item array",
+   "wrap_reverse": "in:wrap-reverse 为 1（行序反转）/ 1 for wrap-reverse, reversing the line order"
+  },
+  "note": "逐行按交叉尺寸与 gap 推进游标，再对每项做基线或交叉轴对齐 / The cursor advances by each line's cross size plus the gap, then every item is aligned by baseline or cross axis"
+ },
+ "flex_layout_row": {
+  "brief": "排版一个横向 flex 容器 / Lay out a horizontal (row / row-reverse) flex container",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:flex 容器盒 / Flex container box",
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h": "in:内容区高度基准 / Inner height basis",
+   "own_h": "in:容器自身高度，未定为负 / Container's own height, negative when unset"
+  },
+  "return": "交叉轴高度：各行交叉之和与自身高度取较大者 / Cross-axis height, the larger of the summed line cross sizes and the own height",
+  "note": "先把 item 切成行，再逐行测量、累计交叉尺寸、最后落位 / Items are split into lines first, then measured line by line, summed and finally placed"
+ },
+ "flex_col_resolve_widths": {
+  "brief": "求解 column 项的交叉轴宽度 / Resolve the cross-axis widths of a column's items",
+  "params": {
+   "st": "in:容器样式 / Container style",
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "inner_w": "in:内容区宽度 / Inner width"
+  },
+  "note": "`stretch` 且宽度为 auto 的项填满容器，其余超过可用宽度时被截到可用宽度 / A `stretch` item with an auto width fills the container; any other item wider than the available width is capped"
+ },
+ "flex_col_measure_items": {
+  "brief": "度量每个 column 项的主轴高度 / Measure each column item's main-axis height",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:flex 容器盒 / Flex container box",
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "inner_h": "in:内容区高度基准 / Inner height basis"
+  },
+  "note": "按已定的宽度把每项排一遍，取其边框盒高加垂直外边距作为主轴尺寸 / Each item is laid out at its resolved width; the border-box height plus the vertical margins becomes the main size"
+ },
+ "flex_col_flex_main": {
+  "brief": "在确定容器高度下伸缩 column 项的主轴尺寸 / Grow or shrink column items' main sizes against a definite container height",
+  "params": {
+   "st": "in:容器样式 / Container style",
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "own_h": "in:容器自身高度；非正时不做处理 / Container's own height; nothing happens when it is not positive"
+  },
+  "note": "按 grow/shrink×basis 分配正负剩余空间，并把增量写进三个盒矩形 / Positive and negative free space is shared by grow or shrink times basis, and the delta is applied to all three box rects"
+ },
+ "flex_col_line_cross": {
+  "brief": "确定各 column 行的交叉尺寸 / Settle each column line's cross size",
+  "params": {
+   "lines": "inout:flex 行数组 / Flex line array",
+   "nl": "in:行数 / Number of lines",
+   "items": "in:flex item 数组 / Flex item array",
+   "inner_w": "in:内容区宽度 / Inner width"
+  },
+  "note": "确定容器宽度且只有一行时取该宽度，否则取行内最宽项的外宽 / A definite container width sets a single line, otherwise the widest item's outer width does"
+ },
+ "flex_col_stretch_line": {
+  "brief": "把无显式宽度的 stretch 项拉伸到行交叉尺寸 / Stretch auto-width stretch items to the line's cross size",
+  "params": {
+   "st": "in:容器样式 / Container style",
+   "ln": "inout:flex 行 / Flex line",
+   "items": "inout:flex item 数组 / Flex item array"
+  },
+  "note": "仅当项的 align-self 或被继承的 align-items 为 `stretch` 且宽度 auto 时才拉伸 / Only items whose `align-self` or the inherited `align-items` is `stretch` and whose width is auto grow"
+ },
+ "flex_layout_column": {
+  "brief": "排版一个纵向 flex 容器 / Lay out a vertical (column / column-reverse) flex container",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:flex 容器盒 / Flex container box",
+   "items": "inout:flex item 数组 / Flex item array",
+   "n": "in:item 个数 / Number of items",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h": "in:内容区高度基准 / Inner height basis",
+   "own_h": "in:容器自身高度，未定为负 / Container's own height, negative when unset"
+  },
+  "return": "交叉轴（宽度）总尺寸，不含末尾 gap / Total cross-axis (width) extent, without a trailing gap",
+  "note": "主轴为纵向：先定各 item 宽度、度量高度、按 `own_h` 分行，再逐行沿横向推进游标落位 / The main axis is vertical: widths are settled, heights measured and lines split against `own_h`, then placement advances a horizontal cursor line by line"
+ },
+ "grid_collect_items": {
+  "brief": "收集流内块级子盒为 grid item / Collect the in-flow block-level children as grid items",
+  "params": {
+   "box": "in:grid 容器盒 / Grid container box",
+   "g": "out:grid 状态，接收 item 数组 / Grid state receiving the item array"
+  },
+  "return": "有 item 返回 1，否则 0 / 1 when there is something to lay out, else 0",
+  "note": "跳过流外（绝对/固定）子盒；行内/文本子盒不参与（标签间的空白不算 item）；跨度由 grid-column/row 的行号推出并夹紧到上限 / Out-of-flow boxes are skipped; inline and text children do not participate (whitespace between tags is not an item); spans come from the grid-column/row lines and are clamped to the maximum"
+ },
+ "grid_resolve_ncols": {
+  "brief": "确定网格列数 / Resolve the grid's column count",
+  "params": {
+   "st": "in:计算样式 / Computed style",
+   "g": "inout:grid 状态 / Grid state"
+  },
+  "note": "有显式列模板时取其轨道数；否则取各 item 跨度之和，夹紧到 [1, `HPE_GRID_MAX_TRACKS`] / An explicit column template contributes its track count; otherwise the sum of the items' spans is clamped to `[1, HPE_GRID_MAX_TRACKS]`"
+ },
+ "grid_mark_taken": {
+  "brief": "在占位网格中标记 item 覆盖的单元 / Mark the cells an item occupies in the occupancy grid",
+  "params": {
+   "col": "in:起始列 / Starting column",
+   "row": "in:起始行 / Starting row",
+   "colspan": "in:列跨度 / Column span",
+   "rowspan": "in:行跨度 / Row span"
+  },
+  "note": "超出列/行上限的部分被忽略 / Cells beyond the column or row limit are ignored"
+ },
+ "grid_slide_cursor": {
+  "brief": "沿空闲轴推进自动放置游标一步 / Advance the auto-placement cursor one step along the free axis",
+  "params": {
+   "g": "in:grid 状态 / Grid state",
+   "it": "in:grid item / Grid item",
+   "col_flow": "in:grid-auto-flow:column 为 1 / 1 for `grid-auto-flow:column`",
+   "flow_rows": "in:列流下的行数 / Row count under column flow",
+   "cc": "in:当前列 / Current column",
+   "rr": "in:当前行 / Current row",
+   "cursor_c": "out:游标列 / Cursor column",
+   "cursor_r": "out:游标行 / Cursor row"
+  },
+  "return": "轴已穷尽返回 1（调用方应停止探测）/ 1 when the scan has exhausted every axis and the caller should stop probing"
+ },
+ "grid_find_slot": {
+  "brief": "为 item 找到第一个放得下的空闲槽位 / Find the first free slot that fits the item",
+  "params": {
+   "g": "in:grid 状态 / Grid state",
+   "it": "in:grid item / Grid item",
+   "col_flow": "in:grid-auto-flow:column 为 1 / 1 for `grid-auto-flow:column`",
+   "flow_rows": "in:列流下的行数 / Row count under column flow",
+   "cursor_c": "inout:游标列 / Cursor column",
+   "cursor_r": "inout:游标行 / Cursor row",
+   "out_c": "out:选中列 / Chosen column",
+   "out_r": "out:选中行 / Chosen row"
+  },
+  "note": "某轴已显式定位时该轴固定只扫另一轴；无空位被迫停止时 item 仍落在最后尝试的单元 / An explicitly positioned axis is pinned while the other is scanned; when the scan runs out of room the item still lands on the last tried cell"
+ },
+ "grid_advance_cursor": {
+  "brief": "越过刚放置的 item 推进自动游标 / Advance the auto cursor past the item just placed",
+  "params": {
+   "g": "in:grid 状态 / Grid state",
+   "it": "in:grid item / Grid item",
+   "col_flow": "in:grid-auto-flow:column 为 1 / 1 for `grid-auto-flow:column`",
+   "flow_rows": "in:列流下的行数 / Row count under column flow",
+   "cc": "in:刚放置的列 / Column just placed",
+   "rr": "in:刚放置的行 / Row just placed",
+   "cursor_c": "out:新游标列 / New cursor column",
+   "cursor_r": "out:新游标行 / New cursor row"
+  },
+  "note": "行流越过末列则回绕到下一行，列流越过底行则回绕到右一列 / Row flow wraps to the next row past the last column, column flow wraps right past the bottom row"
+ },
+ "grid_autoplace": {
+  "brief": "自动放置所有 grid item / Auto-place every grid item",
+  "params": {
+   "g": "inout:grid 状态 / Grid state",
+   "st": "in:计算样式 / Computed style"
+  },
+  "return": "成功返回 1 / 1 on success",
+  "note": "显式给出两轴位置的 item 无需扫描直接占位，其余按 auto-flow 游标填空隙 / An item positioned on both axes occupies its cell directly; the rest fill gaps through the auto-flow cursor"
+ },
+ "grid_row_tracks": {
+  "brief": "由行模板求行轨道尺寸并确定行数 / Resolve row track sizes from the row template and settle the row count",
+  "params": {
+   "st": "in:计算样式 / Computed style",
+   "g": "inout:grid 状态 / Grid state"
+  },
+  "note": "行数由已放置 item 的行跨度推出；px 轨道取值、百分比轨道取内容高比例，`auto`/`fr` 轨道先置 0 稍后按其 item 撑高 / The row count comes from the placed items' row spans; px tracks take their value and percentage tracks a fraction of the inner height, while `auto`/`fr` tracks start at 0 and grow to fit their items later"
+ },
+ "grid_col_tracks": {
+  "brief": "提示 auto 列宽并求解列轨道 / Hint the auto columns and resolve the column tracks",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "st": "in:计算样式 / Computed style",
+   "g": "inout:grid 状态 / Grid state"
+  },
+  "note": "先用单跨 item 的优先宽度提示各 auto 列；有列模板时交 grid_resolve_tracks，否则列间均分宽度；超出模板的隐式列取剩余均分 / Single-column items hint the auto columns with their preferred width first; an explicit template goes through grid_resolve_tracks, otherwise the width is shared equally, with implicit columns past the template taking the leftover share"
+ },
+ "grid_measure_rows": {
+  "brief": "求每行的行高 / Measure the height of every grid row",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "g": "inout:grid 状态 / Grid state"
+  },
+  "note": "单行 item 取该行最高的边框盒高；跨行 item 需要更多空间时把增量平均加到它覆盖的各行 / A single-row item sets the row to the tallest border-box height; a spanning item that needs more room has its extra shared equally across the rows it covers"
+ },
+ "grid_align_content": {
+  "brief": "按 align-content 在容器内平移/分布整个网格 / Shift or spread the whole grid inside the container per `align-content`",
+  "params": {
+   "st": "in:计算样式 / Computed style",
+   "g": "inout:grid 状态 / Grid state"
+  },
+  "note": "先算出各行顶边，再用富余空间按 center/end/space-between/space-around 调整；无富余空间时直接返回 / Row top edges are computed first, then adjusted by the extra space per center/end/space-between/space-around; it returns immediately when there is no extra space"
+ },
+ "grid_place_items": {
+  "brief": "把每个 item 排进其单元格并应用 justify-items / Lay out each item in its cell and apply `justify-items`",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "st": "in:计算样式 / Computed style",
+   "g": "inout:grid 状态 / Grid state"
+  },
+  "note": "先由列宽与 gap 算出各列 x；`justify-items` 默认 stretch（拉宽 auto 宽度的 item），center 与 flex-end 平移盒 / Column x positions come from the track widths and gaps; `justify-items` defaults to stretch (widening an auto-width item), while center and flex-end translate the box"
+ },
+ "table_place_slots": {
+  "brief": "把每个单元格放入网格槽位并求列数 / Place every table cell into a grid slot and derive the column count",
+  "params": {
+   "t": "inout:表格上下文 / Table context"
+  },
+  "return": "有行且有单元格返回 1，否则 0 / 1 when the table has rows and cells, else 0",
+  "note": "早前行 rowspan 覆盖的列先被标记占用再放本行单元格；列数取所有槽位的最右边界并夹紧到 `HPE_TABLE_MAX_COLS` / Columns covered by rowspans from earlier rows are marked occupied before this row's cells are placed; the column count is the rightmost slot edge, clamped to `HPE_TABLE_MAX_COLS`"
+ },
+ "table_col_pref_widths": {
+  "brief": "求每列的优先宽度（拆分跨列单元格）/ Per-column preferred width, splitting a spanning cell",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "t": "inout:表格上下文 / Table context"
+  },
+  "note": "跨列单元格把其优先宽度按列数均分给各列；随后若该跨列合计仍超过各列之和，再把差额均摊回去 / A spanning cell contributes its preferred width divided by its span to each column; if its total still exceeds the columns' sum, the shortfall is redistributed back"
+ },
+ "table_measure_rows": {
+  "brief": "求每行的行高 / Measure the height of every table row",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "t": "inout:表格上下文 / Table context",
+   "row_h": "out:接收每行高度 / Receives each row's height"
+  },
+  "note": "在最终列宽下用 y=0 的临时排布取自然高，不提交几何；跨行单元格超过其覆盖行合计时把增量平均加到这些行 / Each cell is laid out at its final column width with a provisional y of 0 so the natural height is known before placement; a spanning cell taller than its rows' combined band has the extra shared evenly"
+ },
+ "table_place_cells": {
+  "brief": "最终放置每个单元格 / Final placement of every table cell",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "t": "inout:表格上下文 / Table context",
+   "row_h": "in:每行高度 / Per-row heights",
+   "row_top": "in:每行顶边 / Per-row top edges"
+  },
+  "note": "单元格始终填满其列带，`auto` 高度时还填满行带，使背景与边框无缝平铺 / A cell always fills its column band and, with an auto height, its row band, so backgrounds and borders tile without gaps"
+ },
+ "table_layout_rows": {
+  "brief": "排版标题与所有行并返回内容底边 / Lay out the caption and every row, returning the content bottom",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "t": "inout:表格上下文 / Table context",
+   "caption": "in:标题盒，可为 `NULL` / Caption box, may be `NULL`"
+  },
+  "return": "内容底边的文档 y / Content bottom in document coordinates",
+  "note": "标题在内容顶部先排版并横跨整表，其后各行由 `border-spacing` 的垂直分量分隔 / The caption is laid out first at the content top and spans the table, after which rows are separated by the vertical `border-spacing`"
+ },
+ "layout_table": {
+  "brief": "排版一个表格容器 / Lay out a table container",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:表格盒 / Table box",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h": "in:内容区高度基准 / Inner height basis"
+  },
+  "return": "内容高度；无行或无法放槽位时返回 0 / The content height, or 0 when there are no rows or slots cannot be placed",
+  "note": "顺序为收集行、放槽位、求列宽、排行高、落位单元格；标题在行之上且横跨整表 / The order is collect rows, place slots, resolve column widths, measure rows then place cells; the caption sits above the rows and spans the table"
+ },
+ "block_flow_special_display": {
+  "brief": "把 flex/table/grid 容器交给各自的内层排版 / Hand a flex/table/grid container to its dedicated inner layout",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:块盒 / Block box",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h_base": "in:内容区高度基准 / Inner height basis",
+   "out_had_block": "out:置 0（该 display 由内层排版处理）/ Set to 0, since the inner layout handles the display",
+   "out_prev_bottom": "out:置 0 / Set to 0",
+   "out_bottom": "out:内容底边的文档 y / Content bottom in document coordinates"
+  },
+  "return": "此处已处理返回 1，否则 0 / 1 when the display was handled here, else 0",
+  "note": "只认 flex/table/grid；普通块流返回 0 由调用方继续 / Only flex, table and grid are claimed; an ordinary block flow returns 0 for the caller to continue"
+ },
+ "block_flow_child": {
+  "brief": "处理一个流内子盒（浮动 / 块级 / 行内）/ Handle one in-flow child (float / block / inline)",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:父块盒 / Parent block box",
+   "child": "inout:子盒 / Child box",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h_base": "in:内容区高度基准 / Inner height basis",
+   "m": "in:父的四边外边距 / Parent's four margin sides",
+   "b": "in:父的四边边框宽度 / Parent's four border widths",
+   "no_top_sep": "in:父上边缘无分隔为 1 / 1 when the parent's top edge has no separator",
+   "fl": "inout:块级流状态 / Block flow state",
+   "para": "inout:正在累积的段落 / Paragraph being accumulated"
+  },
+  "note": "浮动离开常规流（流外定位的浮动不动），块级子盒跑自己的块流，其余加入行内段落 / Floats leave the flow (an out-of-flow float is left alone), block children run their own flow and the rest join the inline paragraph"
+ },
+ "block_box_rects": {
+  "brief": "由内容盒反推边框盒与内边距盒 / Re-derive the border and padding boxes from the settled content box",
+  "params": {
+   "box": "inout:块盒 / Block box",
+   "inner_w": "in:内容区宽度 / Inner width",
+   "inner_h": "in:内容区高度 / Inner height",
+   "p": "in:四边内边距 / Four padding sides",
+   "b": "in:四边边框宽度 / Four border widths"
+  },
+  "note": "以外边距盒原点与内容盒位置重新拼出两个矩形 / Both rects are rebuilt from the settled content-box position and the outer sizes"
+ },
+ "block_scroll_container": {
+  "brief": "元素级滚动容器：预留滚动条并从内容盒扣除其宽度 / Element-level scroll container: reserve the scrollbar and take its gutter out of the content box",
+  "params": {
+   "ctx": "in:布局上下文 / Layout context",
+   "box": "inout:块盒 / Block box",
+   "avail_width": "in:可用宽度 / Available width",
+   "avail_height": "in:可用高度 / Available height",
+   "m": "in:本盒的四边外边距 / This box's four margin sides",
+   "p": "in:四边内边距 / Four padding sides",
+   "b": "in:四边边框宽度 / Four border widths",
+   "no_top_sep": "in:上边缘无分隔为 1 / 1 when the top edge has no separator",
+   "no_bottom_sep": "in:下边缘无分隔为 1 / 1 when the bottom edge has no separator",
+   "had_block": "inout:是否出现过块级子项 / Whether a block child was seen",
+   "prev_bottom": "inout:最后一个子项的下外边距 / The last child's bottom margin",
+   "inner_w": "inout:内容区宽度，扣除滚动条后被写回 / Inner width, narrowed by the gutter and written back",
+   "inner_h": "inout:内容区高度，重排后被写回 / Inner height, written back after the re-run"
+  },
+  "note": "overflow 非 scroll/auto 时直接返回；`scroll` 无条件预留，`auto` 仅在内容溢出时收窄内容盒并重跑一次子树排版 / Returns immediately unless overflow is scroll or auto; `scroll` reserves unconditionally while `auto` narrows the box and re-runs the subtree only once the content overflows"
  }
 }

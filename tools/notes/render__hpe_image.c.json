@@ -1,0 +1,1126 @@
+{
+  "mask_extract": {
+    "brief": "按位掩码从打包像素中抽出一个通道 / Extract one channel from a packed pixel with a bit mask",
+    "params": {
+      "v": "打包像素值 / Packed pixel value",
+      "mask": "通道掩码；为 0 时返回 0 / Channel mask; 0 yields 0"
+    },
+    "return": "展开到 0~255 的通道值 / The channel value, scaled to 0..255",
+    "see": "bmp_decode_row"
+  },
+  "bmp_parse_header": {
+    "brief": "解析 BMP 文件头与 DIB 头 / Parse a BMP file header and DIB header",
+    "see": "decode_bmp"
+  },
+  "bmp_read_palette": {
+    "brief": "读取 BMP 调色板 / Read a BMP colour palette",
+    "see": "decode_bmp"
+  },
+  "bmp_decode_row": {
+    "brief": "解码 BMP 的一行像素 / Decode one BMP row into packed RGBA",
+    "see": "decode_bmp"
+  },
+  "bmp_default_masks": {
+    "brief": "为未携带掩码的 16/32bpp 头补默认通道掩码 / Fill default channel masks for a mask-less 16/32bpp header",
+    "see": "decode_bmp"
+  },
+  "bmp_decode_pixels": {
+    "brief": "校验行跨度与数据区并解码全部行 / Validate the row stride and data region, then decode every row",
+    "see": "decode_bmp"
+  },
+  "scale_clamp": {
+    "brief": "把索引夹到 `[0, n-1]` / Clamp an index to `[0, n-1]`",
+    "see": "hpe_image_scale"
+  },
+  "scale_sample": {
+    "brief": "在源图上按像素中心双线性采样一个目标像素 / Bilinearly sample one destination pixel at pixel centres",
+    "see": "hpe_image_scale"
+  },
+  "strip_url_noise": {
+    "brief": "去掉 URL 两端空白与成对引号 / Strip surrounding whitespace and an optional quote pair",
+    "see": "hpe_image_resolve_url"
+  },
+  "url_scheme_colon": {
+    "brief": "判断 URL 是否带 scheme（排除 Windows 盘符）/ Test whether a URL carries a scheme, excluding a Windows drive letter",
+    "see": "hpe_image_resolve_url"
+  },
+  "url_resolve_scheme": {
+    "brief": "解析 `file:` URL，其余 scheme 一律不支持 / Resolve a `file:` URL; every other scheme is unsupported",
+    "see": "hpe_image_resolve_url"
+  },
+  "br_init": {
+    "brief": "初始化字节读取器 / Initialise a byte reader",
+    "params": {
+      "br": "inout:目标读取器 / Reader to initialise",
+      "data": "in:待读取的字节缓冲 / Byte buffer to read from",
+      "len": "缓冲字节数 / Buffer length in bytes"
+    },
+    "note": "把位置归零并清除粘滞错误标志 / Resets the position to 0 and clears the sticky error flag"
+  },
+  "br_need": {
+    "brief": "确保后续 n 个字节可读 / Ensure the next n bytes are available",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "n": "需要的字节数 / Number of bytes required"
+    },
+    "return": "可读返回 1，否则置粘滞错误并返回 0 / 1 when readable, otherwise latches the sticky error and returns 0",
+    "note": "一旦越界，读取器的 error 标志永久置位 / Once out of range the reader's error flag latches on permanently"
+  },
+  "br_u8": {
+    "brief": "读取一个无符号字节 / Read one unsigned byte",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "return": "读到的字节值 0~255，越界返回 0 / The byte value 0..255, or 0 when out of range"
+  },
+  "br_u16le": {
+    "brief": "按小端读取 16 位无符号整数 / Read a little-endian 16-bit unsigned integer",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "return": "读到的值，越界返回 0 / The value read, or 0 when out of range"
+  },
+  "br_u32le": {
+    "brief": "按小端读取 32 位无符号整数 / Read a little-endian 32-bit unsigned integer",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "return": "读到的值，越界返回 0 / The value read, or 0 when out of range"
+  },
+  "br_u16be": {
+    "brief": "按大端读取 16 位无符号整数 / Read a big-endian 16-bit unsigned integer",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "return": "读到的值，越界返回 0 / The value read, or 0 when out of range"
+  },
+  "br_u32be": {
+    "brief": "按大端读取 32 位无符号整数 / Read a big-endian 32-bit unsigned integer",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "return": "读到的值，越界返回 0 / The value read, or 0 when out of range"
+  },
+  "br_skip": {
+    "brief": "跳过 n 个字节 / Skip n bytes",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "n": "跳过的字节数 / Number of bytes to skip"
+    },
+    "return": "成功返回 1，越界返回 0 / 1 on success, 0 when out of range"
+  },
+  "br_bytes": {
+    "brief": "读取 n 个字节到目标缓冲 / Copy the next n bytes into a destination buffer",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "dst": "out:接收字节的目标缓冲 / Destination buffer",
+      "n": "复制的字节数 / Number of bytes to copy"
+    },
+    "return": "成功返回 1，越界返回 0 / 1 on success, 0 when out of range"
+  },
+  "pack_rgba": {
+    "brief": "把 RGBA 分量打包成 0xAARRGGBB / Pack RGBA components into 0xAARRGGBB",
+    "params": {
+      "r": "红色分量 0~255 / Red channel 0..255",
+      "g": "绿色分量 0~255 / Green channel 0..255",
+      "b": "蓝色分量 0~255 / Blue channel 0..255",
+      "a": "alpha 分量 0~255 / Alpha channel 0..255"
+    },
+    "return": "0xAARRGGBB 形式的打包像素 / The packed pixel as 0xAARRGGBB"
+  },
+  "hpe_image_format_from_path": {
+    "brief": "根据文件扩展名推断图像格式 / Infer the image format from a file extension",
+    "params": {
+      "path": "文件路径 / File path"
+    },
+    "return": "识别出的格式，无法识别返回 HPE_IMG_UNKNOWN / The detected format, or HPE_IMG_UNKNOWN when unrecognised",
+    "note": "扩展名比较不区分大小写；支持 png/jpg/jpeg/jpe/gif/bmp/dib / The extension comparison is case-insensitive and covers png, jpg, jpeg, jpe, gif, bmp and dib"
+  },
+  "hpe_image_sniff_format": {
+    "brief": "根据文件头魔数嗅探图像格式 / Sniff the image format from the leading magic bytes",
+    "params": {
+      "data": "in:文件头字节 / Leading file bytes",
+      "len": "可用字节数 / Number of bytes available"
+    },
+    "return": "识别出的格式，无法识别返回 HPE_IMG_UNKNOWN / The detected format, or HPE_IMG_UNKNOWN when unrecognised"
+  },
+  "bmp_read_core_dib": {
+    "brief": "读取 BITMAPCOREHEADER（12 字节）字段 / Read the 12-byte BITMAPCOREHEADER fields",
+    "params": {
+      "br": "inout:已定位到 DIB 头的读取器 / Reader positioned at the DIB header",
+      "h": "out:接收解析结果的 BMP 头 / BMP header receiving the parsed fields"
+    },
+    "note": "16 位宽高，且不包含压缩字段 / 16-bit width/height and no compression field"
+  },
+  "bmp_read_info_dib": {
+    "brief": "读取 40 字节及以上的 DIB 头公共字段 / Read the fields common to 40+-byte DIB headers",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "h": "out:接收解析结果的 BMP 头 / BMP header receiving the parsed fields",
+      "compression": "out:接收压缩方式 / Receives the compression method"
+    },
+    "note": "高度最高位为 1 表示自上而下存储 / A set top bit of the height marks top-down storage"
+  },
+  "bmp_read_masks": {
+    "brief": "读取 BI_BITFIELDS 通道掩码 / Read the BI_BITFIELDS channel masks",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "h": "inout:就地写入 rmask/gmask/bmask / Header, writes rmask/gmask/bmask in place"
+    },
+    "note": "掩码或内联在 v4+ 头中，或紧随 40 字节头之后 / Masks live either inline in a v4+ header or right after the 40-byte header"
+  },
+  "decode_bmp": {
+    "brief": "解码 BMP 图像 / Decode a BMP image",
+    "params": {
+      "br": "inout:已定位到文件头的读取器 / Reader positioned at the file start",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "gif_lzw_reset": {
+    "brief": "重置 GIF LZW 解码字典 / Reset the GIF LZW decode dictionary",
+    "params": {
+      "lzw": "inout:LZW 解码状态 / LZW decoder state",
+      "min_code_size": "最小码字位数 / Minimum code size in bits"
+    },
+    "note": "码字宽度从最小码长加一比特起步 / Codes begin one bit wider than the minimum code size"
+  },
+  "gif_bits": {
+    "brief": "按 LSB 优先读取一个码字 / Read one code, least-significant-bit first",
+    "params": {
+      "gb": "inout:位读取状态 / Bit reader state",
+      "code_size": "码字位数 / Code width in bits",
+      "out": "out:接收读到的码字 / Receives the code read"
+    },
+    "return": "读到返回 1，流结束返回 0 / 1 when a code was read, 0 at end of stream"
+  },
+  "gif_lzw_walk": {
+    "brief": "把字典条目展开到栈缓冲 / Expand a dictionary entry into the stack buffer",
+    "params": {
+      "lzw": "in:LZW 解码状态 / LZW decoder state",
+      "code": "要展开的码字 / Code to expand",
+      "stack": "out:接收展开后的字符串 / Receives the expanded bytes",
+      "cap": "栈缓冲容量 / Stack buffer capacity"
+    },
+    "return": "展开后的字符串长度 / The expanded string length"
+  },
+  "gif_lzw_emit": {
+    "brief": "把栈上的字节追加到输出 / Append the bytes on the stack to the output",
+    "params": {
+      "out": "out:输出缓冲 / Output buffer",
+      "out_cap": "输出缓冲容量 / Output capacity",
+      "written": "已写入的字节数 / Bytes already written",
+      "stack": "in:待输出的字节 / Bytes to emit",
+      "sp": "待输出的字节数 / Number of bytes to emit"
+    },
+    "return": "写入后的总字节数 / Total bytes written",
+    "note": "超过 `out_cap` 的部分被丢弃而不越界写入 / Bytes past `out_cap` are dropped rather than written out of bounds"
+  },
+  "gif_lzw_add": {
+    "brief": "向字典添加一条新条目 / Add a new dictionary entry",
+    "params": {
+      "lzw": "inout:LZW 解码状态 / LZW decoder state",
+      "prev": "前一条目码字，<0 表示无 / Previous entry code, <0 when none",
+      "first_byte": "新条目的首字节 / First byte of the new entry",
+      "sp": "前一条目长度 / Length of the previous entry"
+    },
+    "note": "表满或无法扩展时静默返回 / Returns silently when the table is full or cannot grow"
+  },
+  "gif_lzw_decode": {
+    "brief": "解码 GIF 的 LZW 压缩子块 / Decode a GIF LZW-compressed sub-block stream",
+    "params": {
+      "data": "in:压缩字节 / Compressed bytes",
+      "len": "压缩数据长度 / Compressed length",
+      "min_code_size": "最小码字位数 / Minimum code size in bits",
+      "out": "out:接收索引流 / Receives the index stream",
+      "out_cap": "输出缓冲容量 / Output capacity"
+    },
+    "return": "写入的字节数 / Number of bytes written",
+    "note": "截断的流保留已解出的完整码字，与浏览器的容错行为一致 / A truncated stream keeps whatever complete codes were decoded, mirroring browser tolerance"
+  },
+  "gif_il_count": {
+    "brief": "统计交错某一趟的行数 / Count the rows in one interlaced pass",
+    "params": {
+      "height": "图像高度 / Image height",
+      "pass": "趟序号 0~3 / Pass index 0..3"
+    },
+    "return": "该趟的行数 / Number of rows in that pass"
+  },
+  "gif_interlaced_row": {
+    "brief": "把显示行映射到交错存储行 / Map a display row to its interlaced storage row",
+    "params": {
+      "row": "显示行号 / Display row index",
+      "height": "图像高度 / Image height"
+    },
+    "return": "对应的存储行号；越界时原样返回 / The storage row index, or the input unchanged when out of range"
+  },
+  "gif_read_header": {
+    "brief": "读取 GIF 逻辑屏幕头与全局色表 / Read the GIF logical-screen header and global colour table",
+    "params": {
+      "br": "inout:已定位到文件头的读取器 / Reader positioned at the file start",
+      "st": "out:接收解析结果 / Receives the parsed state"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "只接受 GIF87a / GIF89a 签名 / Only the GIF87a and GIF89a signatures are accepted"
+  },
+  "gif_fill_background": {
+    "brief": "用背景色填充画布 / Fill the canvas with the background colour",
+    "params": {
+      "canvas": "out:RGBA 画布 / RGBA canvas",
+      "width": "画布宽度 / Canvas width",
+      "height": "画布高度 / Canvas height",
+      "st": "in:已解析的 GIF 状态 / Parsed GIF state"
+    },
+    "note": "背景色像素的 alpha 置 0（视为全透明）/ Background pixels are written with alpha 0, i.e. fully transparent"
+  },
+  "gif_handle_extension": {
+    "brief": "消费一个 GIF 扩展块 / Consume one GIF extension block",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "note": "图形控制扩展为定长且自带终止符，须单独解析而非按通用子块遍历 / The graphic-control extension is fixed-length with its own terminator and is parsed specially rather than by the generic sub-block walk"
+  },
+  "gif_read_subblocks": {
+    "brief": "把所有子块读入连续缓冲 / Read all sub-blocks into one contiguous buffer",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "out_len": "out:接收总长度 / Receives the total length"
+    },
+    "return": "堆分配的缓冲，无数据或失败返回 NULL / A heap buffer, or NULL when empty or on failure",
+    "note": "调用方负责释放返回的缓冲 / The caller owns the returned buffer"
+  },
+  "gif_paint_indices": {
+    "brief": "把索引流经调色板上色到画布 / Paint an index stream onto the canvas through the palette",
+    "params": {
+      "canvas": "inout:RGBA 画布 / RGBA canvas",
+      "width": "画布行宽 / Canvas row width",
+      "ix": "子图左列 / Sub-image left column",
+      "iy": "子图上行 / Sub-image top row",
+      "iw": "子图宽度 / Sub-image width",
+      "ih": "子图高度 / Sub-image height",
+      "indices": "in:索引流 / Index stream",
+      "interlaced": "非零表示交错存储 / Nonzero when interlaced",
+      "palette_entries": "调色板条目数 / Palette entry count"
+    },
+    "note": "越界的索引按 0 处理；交错在写入时被还原 / Out-of-range indices fall back to 0 and interlacing is undone while writing"
+  },
+  "gif_render_frame": {
+    "brief": "解码一个图像描述符并绘制到画布 / Decode one image descriptor and paint it onto the canvas",
+    "params": {
+      "br": "inout:已定位到 0x2C 的读取器 / Reader positioned at the 0x2C byte",
+      "st": "in:已解析的 GIF 状态 / Parsed GIF state",
+      "canvas": "out:RGBA 画布 / RGBA canvas"
+    },
+    "return": "绘制成功返回 1，块非法返回 0 / 1 when a frame was painted, 0 when the block is malformed"
+  },
+  "gif_scan_blocks": {
+    "brief": "扫描块直到绘制第 0 帧或流结束 / Scan blocks until frame 0 is painted or the stream ends",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "st": "in:已解析的 GIF 状态 / Parsed GIF state",
+      "canvas": "out:RGBA 画布 / RGBA canvas"
+    },
+    "return": "产生了一帧返回 1，否则 0 / 1 when a frame was produced, otherwise 0",
+    "note": "扩展块被跳过，只渲染第一个图像描述符 / Extensions are skipped and only the first image descriptor is rendered"
+  },
+  "decode_gif": {
+    "brief": "解码 GIF 图像 / Decode a GIF image",
+    "params": {
+      "br": "inout:已定位到文件头的读取器 / Reader positioned at the file start",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "只解码第一帧；帧数上报以便区分动图与静态图 / Only frame 0 is decoded and the frame count is reported so callers can tell an animation from a still"
+  },
+  "huff_build": {
+    "brief": "由码长表构建规范 Huffman 表 / Build a canonical Huffman table from code lengths",
+    "params": {
+      "t": "out:接收构建出的表 / Receives the built table",
+      "lengths": "in:每个符号的码长 / Code length of each symbol",
+      "n": "符号个数 / Number of symbols"
+    },
+    "return": "成功返回 1；全零或过订阅返回 0 / 1 on success, 0 when all-zero or over-subscribed"
+  },
+  "inf_bits": {
+    "brief": "从 deflate 流读取若干比特 / Read some bits from the deflate stream",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "need": "需要的比特数 / Number of bits required"
+    },
+    "return": "读到的比特值 / The bits read"
+  },
+  "inf_decode": {
+    "brief": "按规范 Huffman 表解码一个符号 / Decode one symbol with a canonical Huffman table",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "t": "in:码表 / The code table"
+    },
+    "return": "解出的符号，失败返回 -1 / The decoded symbol, or -1 on failure"
+  },
+  "outbuf_put": {
+    "brief": "向输出缓冲追加一个字节 / Append one byte to the output buffer",
+    "params": {
+      "o": "inout:输出缓冲 / Output buffer",
+      "b": "要追加的字节 / Byte to append"
+    },
+    "return": "成功返回 1，分配失败返回 0 / 1 on success, 0 on allocation failure"
+  },
+  "outbuf_putn": {
+    "brief": "向输出缓冲追加 n 个字节 / Append n bytes to the output buffer",
+    "params": {
+      "o": "inout:输出缓冲 / Output buffer",
+      "src": "in:源字节 / Source bytes",
+      "n": "追加的字节数 / Number of bytes to append"
+    },
+    "return": "全部成功返回 1，否则 0 / 1 when every byte was appended, otherwise 0"
+  },
+  "inf_copy_match": {
+    "brief": "复制一次 LZ77 匹配 / Copy one LZ77 match from the emitted history",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "o": "inout:输出缓冲 / Output buffer",
+      "lsym": "长度符号下标（0 基）/ Length symbol index, zero based",
+      "dist": "in:距离码表 / The distance code table"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "输出缓冲增长时 `o->data` 可能移动，因此逐字节重新读取源 / `o->data` may move as the buffer grows, so the source byte is re-read each iteration"
+  },
+  "inf_codes": {
+    "brief": "解码字面量/长度与距离编码的数据 / Decode literal/length and distance coded data",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "o": "inout:输出缓冲 / Output buffer",
+      "lit": "in:字面量/长度码表 / The literal/length code table",
+      "dist": "in:距离码表 / The distance code table"
+    },
+    "return": "遇到块结束返回 1，失败返回 0 / 1 at end-of-block, 0 on failure"
+  },
+  "inf_fixed": {
+    "brief": "解码固定 Huffman 块 / Decode a fixed-Huffman block",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "o": "inout:输出缓冲 / Output buffer"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "inf_read_clen": {
+    "brief": "构建码长 Huffman 表 / Build the code-length Huffman table",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "cl": "out:接收码长码表 / Receives the code-length table",
+      "hclen": "实际编码的码长数 / Number of code lengths coded"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "码长按固定的乱序表到达 / The code lengths arrive in a fixed permuted order"
+  },
+  "inf_apply_repeat": {
+    "brief": "展开一个重复符号 16/17/18 / Expand one repeat symbol, 16, 17 or 18",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "sym": "重复符号 / The repeat symbol",
+      "lens": "inout:码长数组 / The code-length array",
+      "np": "inout:当前写入位置 / Current write position",
+      "limit": "上限位置 / Upper bound"
+    },
+    "return": "未越界返回 1，越界返回 0 / 1 when within the bound, 0 when past it"
+  },
+  "inf_read_lens": {
+    "brief": "读取并构建字面量/长度与距离码表 / Read and build the literal/length and distance tables",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "cl": "in:码长码表 / The code-length table",
+      "lens": "out:接收码长 / Receives the code lengths",
+      "hlit": "字面量/长度码数 / Literal/length code count",
+      "hdist": "距离码数 / Distance code count",
+      "lit": "out:接收字面量/长度码表 / Receives the literal/length table",
+      "dist": "out:接收距离码表 / Receives the distance table"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "inf_dynamic": {
+    "brief": "解码动态 Huffman 块 / Decode a dynamic-Huffman block",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "o": "inout:输出缓冲 / Output buffer"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "inf_stored": {
+    "brief": "解码未压缩存储块 / Decode a stored (uncompressed) block",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "o": "inout:输出缓冲 / Output buffer"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "先丢弃残余比特使存储块按字节对齐；校验 LEN 与 NLEN 互补 / Discards partial bits so the block starts byte-aligned and verifies that LEN and NLEN complement"
+  },
+  "inf_one_block": {
+    "brief": "按类型解码一个 deflate 块 / Decode one deflate block of the given type",
+    "params": {
+      "s": "inout:inflate 状态 / Inflate state",
+      "o": "inout:输出缓冲 / Output buffer",
+      "type": "块类型 0/1/2 / Block type 0, 1 or 2"
+    },
+    "return": "成功返回 1；保留类型或失败返回 0 / 1 on success, 0 for a reserved type or a failure"
+  },
+  "zlib_inflate": {
+    "brief": "解压完整的 zlib 流 / Inflate a complete zlib stream",
+    "params": {
+      "data": "in:zlib 流字节 / zlib stream bytes",
+      "len": "流长度 / Stream length",
+      "expected": "预期输出大小提示，0 表示未知 / Expected output size hint, 0 when unknown",
+      "o": "out:接收解压结果 / Receives the inflated output"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "`expected` 仅用于预分配输出缓冲；只支持 deflate 方法且拒绝预置字典 / `expected` is used only to pre-size the buffer; only the deflate method is accepted and a preset dictionary is rejected"
+  },
+  "paeth": {
+    "brief": "Paeth 预测器 / The Paeth predictor",
+    "params": {
+      "a": "左邻样本 / Sample to the left",
+      "b": "上邻样本 / Sample above",
+      "c": "左上邻样本 / Sample to the upper left"
+    },
+    "return": "选中的预测样本 / The selected predictor sample"
+  },
+  "png_unfilter_row": {
+    "brief": "还原一行扫描线的滤波 / Reverse one scanline's filter",
+    "params": {
+      "cur": "inout:当前行，就地还原 / Current row, unfiltered in place",
+      "prev": "in:已还原的上一行，首行为 NULL / The already-unfiltered previous row, NULL on the first row",
+      "rowbytes": "行字节数 / Bytes per row",
+      "bpp": "滤波步长（每像素字节数）/ Filter step, bytes per pixel",
+      "filter": "滤波类型 0~4 / Filter type 0..4"
+    }
+  },
+  "png_gray_value": {
+    "brief": "取出并缩放到 8 位的灰度样本 / Fetch a grayscale sample scaled to 8 bits",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "x": "像素下标 / Pixel index",
+      "bit_depth": "位深 1/2/4/8/16 / Bit depth, 1, 2, 4, 8 or 16"
+    },
+    "return": "0~255 的灰度值 / The grayscale value in 0..255"
+  },
+  "png_pal_index": {
+    "brief": "取出调色板索引 / Fetch a palette index",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "x": "像素下标 / Pixel index",
+      "bit_depth": "位深 1/2/4/8 / Bit depth, 1, 2, 4 or 8"
+    },
+    "return": "未缩放的调色板索引 / The unpacked palette index"
+  },
+  "png_expand_gray": {
+    "brief": "展开灰度扫描线为 RGBA / Expand a grayscale scanline to RGBA",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "width": "像素个数 / Number of pixels",
+      "bit_depth": "位深 1/2/4/8/16 / Bit depth, 1, 2, 4, 8 or 16",
+      "trns_gray": "透明灰度样本 / The transparent gray sample",
+      "have_trns_gray": "非零表示存在 tRNS 灰度 / Nonzero when a tRNS gray value is present",
+      "dst": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    },
+    "note": "命中透明样本的像素 alpha 置 0 / A pixel matching the transparent sample gets alpha 0"
+  },
+  "png_expand_truecolor": {
+    "brief": "展开真彩扫描线为 RGBA / Expand a truecolour scanline to RGBA",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "width": "像素个数 / Number of pixels",
+      "bit_depth": "位深 8/16 / Bit depth, 8 or 16",
+      "trns_rgb": "in:透明 RGB 三元组（3 字节）/ The transparent RGB triple, 3 bytes",
+      "have_trns_rgb": "非零表示存在 tRNS 真彩 / Nonzero when a tRNS truecolour value is present",
+      "dst": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    }
+  },
+  "png_expand_palette": {
+    "brief": "展开调色板扫描线为 RGBA / Expand a palette scanline to RGBA",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "width": "像素个数 / Number of pixels",
+      "bit_depth": "位深 1/2/4/8 / Bit depth, 1, 2, 4 or 8",
+      "palette": "in:调色板 RGB 三元组 / Palette RGB triples",
+      "palette_entries": "调色板条目数 / Palette entry count",
+      "alpha": "in:tRNS alpha 表，可为 NULL / The tRNS alpha table, may be NULL",
+      "dst": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    },
+    "note": "越界索引按 0 处理；`alpha` 为 NULL 时全部不透明 / Out-of-range indices fall back to 0 and every pixel is opaque when `alpha` is NULL"
+  },
+  "png_expand_gray_alpha": {
+    "brief": "展开灰度加 alpha 扫描线为 RGBA / Expand a grayscale plus alpha scanline to RGBA",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "width": "像素个数 / Number of pixels",
+      "bit_depth": "位深 8/16 / Bit depth, 8 or 16",
+      "dst": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    }
+  },
+  "png_expand_rgba": {
+    "brief": "展开真彩加 alpha 扫描线为 RGBA / Expand a truecolour plus alpha scanline to RGBA",
+    "params": {
+      "src": "in:扫描线字节 / Scanline bytes",
+      "width": "像素个数 / Number of pixels",
+      "bit_depth": "位深 8/16 / Bit depth, 8 or 16",
+      "dst": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    }
+  },
+  "png_expand_row": {
+    "brief": "按颜色类型展开一行 RGBA / Expand one scanline to RGBA according to its colour type",
+    "params": {
+      "src": "in:已还原滤波的扫描线字节 / Unfiltered scanline bytes",
+      "width": "像素个数 / Number of pixels",
+      "color_type": "PNG 颜色类型 0/2/3/4/6 / PNG colour type, 0, 2, 3, 4 or 6",
+      "bit_depth": "位深 1/2/4/8/16 / Bit depth, 1, 2, 4, 8 or 16",
+      "palette": "in:调色板 RGB 三元组 / Palette RGB triples",
+      "palette_entries": "调色板条目数 / Palette entry count",
+      "trns_gray": "透明灰度样本 / The transparent gray sample",
+      "have_trns_gray": "非零表示存在 tRNS 灰度 / Nonzero when a tRNS gray value is present",
+      "trns_rgb": "in:透明 RGB 三元组 / The transparent RGB triple",
+      "have_trns_rgb": "非零表示存在 tRNS 真彩 / Nonzero when a tRNS truecolour value is present",
+      "alpha": "in:tRNS alpha 表，可为 NULL / The tRNS alpha table, may be NULL",
+      "dst": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    },
+    "note": "按颜色类型分派，覆盖所有合法的颜色类型与位深组合 / Dispatches on colour type and covers every legal colour-type and bit-depth combination"
+  },
+  "png_channels": {
+    "brief": "返回颜色类型的通道数 / Return the channel count of a colour type",
+    "params": {
+      "color_type": "PNG 颜色类型 0/2/3/4/6 / PNG colour type, 0, 2, 3, 4 or 6"
+    },
+    "return": "通道数 1/2/3/4 / The channel count, 1, 2, 3 or 4"
+  },
+  "png_filter_bpp": {
+    "brief": "计算行滤波的步长 bpp / Compute the row-filter step `bpp`",
+    "params": {
+      "color_type": "PNG 颜色类型 / PNG colour type",
+      "bit_depth": "位深 / Bit depth"
+    },
+    "return": "ceil(通道数 × 位深 / 8)，至少为 1 / ceil(channels * bit_depth / 8), at least 1",
+    "note": "与 PNG 规范对 `bpp` 的定义一致 / Matches the specification's definition of `bpp`"
+  },
+  "png_handle_ihdr": {
+    "brief": "解析 IHDR 块 / Parse an IHDR chunk",
+    "params": {
+      "br": "inout:已定位到 IHDR 数据的读取器 / Reader positioned at the IHDR data",
+      "pi": "out:接收图像头信息 / Receives the image header info"
+    },
+    "return": "字段合法返回 1，否则 0 / 1 when the fields are valid, otherwise 0"
+  },
+  "png_handle_plte": {
+    "brief": "解析 PLTE 块 / Parse a PLTE chunk",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "pi": "out:接收调色板 / Receives the palette",
+      "clen": "块数据长度 / Chunk data length",
+      "chunk_start": "块数据起始偏移 / Offset of the chunk data"
+    },
+    "return": "固定返回 1 / Always returns 1",
+    "note": "最多读取 256 个条目 / Reads at most 256 entries"
+  },
+  "png_handle_trns": {
+    "brief": "解析 tRNS 块 / Parse a tRNS chunk",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader",
+      "pi": "out:接收透明度信息 / Receives the transparency info",
+      "clen": "块数据长度 / Chunk data length",
+      "chunk_start": "块数据起始偏移 / Offset of the chunk data"
+    },
+    "return": "成功返回 1，分配失败返回 0 / 1 on success, 0 on allocation failure",
+    "note": "调色板、灰度与真彩各用不同的样本宽度，只回读 8 位样本 / Palette, grayscale and truecolour use different sample widths; only the 8-bit sample is read back"
+  },
+  "png_read_chunks": {
+    "brief": "遍历块流收集头部、调色板与 IDAT / Walk the chunk stream, gathering the header, palette and IDAT data",
+    "params": {
+      "br": "inout:已定位到签名之后的读取器 / Reader positioned just past the signature",
+      "pi": "out:接收累积的块信息 / Receives the accumulated chunk info"
+    },
+    "return": "到达 IEND 返回 1，流非法返回 0 / 1 once IEND is reached, 0 on a bad stream",
+    "note": "不校验块的 CRC / Chunk CRCs are not verified"
+  },
+  "png_expected_size": {
+    "brief": "估算解压后扫描线总字节数 / Estimate the total inflated scanline byte count",
+    "params": {
+      "pi": "in:图像头信息 / The image header info",
+      "channels": "通道数 / Channel count",
+      "raw_row1": "一行滤波前的字节数 / Pre-filter bytes per row"
+    },
+    "return": "解压流（含滤波字节）的预期大小 / The expected inflated size including filter bytes",
+    "note": "交错图像对七个 Adam7 趟分别累加 / For an interlaced image the seven Adam7 passes are summed"
+  },
+  "png_place_none": {
+    "brief": "还原并展开非交错图像的所有扫描线 / Unfilter and expand every scanline of a non-interlaced image",
+    "params": {
+      "pi": "in:图像头信息 / The image header info",
+      "inflated": "in:解压后的扫描线数据 / Inflated scanline data",
+      "raw_row1": "一行滤波前的字节数 / Pre-filter bytes per row",
+      "pixels": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    },
+    "return": "成功返回 1，数据越界返回 0 / 1 on success, 0 when the data runs past the buffer"
+  },
+  "png_place_adam7": {
+    "brief": "还原并展开 Adam7 交错的七个趟 / Unfilter and expand the seven Adam7 passes",
+    "params": {
+      "pi": "in:图像头信息 / The image header info",
+      "inflated": "in:解压后的扫描线数据 / Inflated scanline data",
+      "channels": "通道数 / Channel count",
+      "pixels": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    },
+    "return": "成功返回 1，分配失败或越界返回 0 / 1 on success, 0 on allocation failure or overflow",
+    "note": "每趟的行按趟几何表散落到最终图像 / Each pass row is scattered into the final image through the pass geometry tables"
+  },
+  "decode_png": {
+    "brief": "解码 PNG 图像 / Decode a PNG image",
+    "params": {
+      "br": "inout:已定位到文件头的读取器 / Reader positioned at the file start",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_huff_build": {
+    "brief": "由码计数与值表构建 JPEG Huffman 表 / Build a JPEG Huffman table from code counts and values",
+    "params": {
+      "h": "out:接收构建出的表 / Receives the built table",
+      "counts": "in:各码长的码数（下标 1~16）/ Code counts per length, indices 1..16",
+      "values": "in:按码序排列的符号 / Symbols in code order",
+      "total": "符号总数 / Total symbol count"
+    },
+    "return": "成功返回 1，计数不符或超限返回 0 / 1 on success, 0 when the counts disagree or exceed the limit"
+  },
+  "jpeg_bits_init": {
+    "brief": "初始化 JPEG 熵编码位读取器 / Initialise the JPEG entropy bit reader",
+    "params": {
+      "b": "out:接收初始化后的读取器 / Receives the initialised reader",
+      "data": "in:包含熵数据的字节 / Bytes holding the entropy data",
+      "len": "数据长度 / Data length",
+      "start": "熵数据起始偏移 / Start offset of the entropy data"
+    }
+  },
+  "jpeg_bits": {
+    "brief": "按 MSB 优先读取若干比特 / Read some bits, most-significant-bit first",
+    "params": {
+      "b": "inout:位读取器 / Bit reader",
+      "need": "需要的比特数 / Number of bits required"
+    },
+    "return": "读到的比特值，扫描数据耗尽返回 -1 / The bits read, or -1 when the scan data ran out",
+    "note": "自动处理 0xFF00 填充字节；遇到标记时置 `marker` 并结束 / Stuffed 0xFF00 bytes are handled automatically and a marker sets `marker` before ending the read"
+  },
+  "jpeg_huff_decode": {
+    "brief": "按规范 Huffman 表解码一个符号 / Decode one symbol with a canonical Huffman table",
+    "params": {
+      "b": "inout:位读取器 / Bit reader",
+      "h": "in:JPEG 码表 / The JPEG Huffman table"
+    },
+    "return": "解出的符号，失败返回 -1 / The decoded symbol, or -1 on failure"
+  },
+  "jpeg_extend": {
+    "brief": "把 n 比特幅值扩展为有符号差 / Extend an n-bit magnitude to a signed difference",
+    "params": {
+      "b": "inout:位读取器 / Bit reader",
+      "nbits": "幅值比特数 / Magnitude bit count"
+    },
+    "return": "有符号差值；比特不足返回 0 / The signed difference, or 0 when the bits ran out"
+  },
+  "jpeg_idct": {
+    "brief": "对一个 8x8 块做反量化与 IDCT / Dequantise and inverse-transform one 8x8 block",
+    "params": {
+      "in": "in:量化后的 64 个系数 / The 64 quantised coefficients",
+      "out": "out:接收 8x8 采样 / Receives the 8x8 samples",
+      "stride": "输出行跨度 / Output row stride",
+      "quant": "in:量化表，为 NULL 时视为全 1 / The quantisation table, treated as all ones when NULL"
+    },
+    "note": "输出为偏移 +128 的 8 位采样，并夹取到 0~255 / Output samples are 8-bit values shifted by +128 and clamped to 0..255"
+  },
+  "jpeg_next_marker": {
+    "brief": "读取下一个标记并跳过填充字节 / Read the next marker, skipping fill bytes",
+    "params": {
+      "br": "inout:字节读取器 / Byte reader"
+    },
+    "return": "标记字节；出错返回 -1 / The marker byte, or -1 on error"
+  },
+  "jpeg_resync": {
+    "brief": "回退到 from 之后的下一个真实标记 / Rewind to the next real marker at or after `from`",
+    "params": {
+      "br": "out:就地定位到标记处 / Positioned at the marker in place",
+      "from": "起始扫描偏移 / Start offset to scan from"
+    },
+    "return": "找到返回 1，否则 0 / 1 when a marker was found, otherwise 0",
+    "note": "`0xFF00` 是填充数据而非标记 / `0xFF00` is stuffed data, not a marker"
+  },
+  "jpeg_parse_sof": {
+    "brief": "解析 SOF0/1/2 帧头 / Parse an SOF0/1/2 frame header",
+    "params": {
+      "st": "out:接收帧头与分量参数 / Receives the frame header and component parameters",
+      "br": "inout:字节读取器 / Byte reader",
+      "marker": "SOF 标记字节 / The SOF marker byte"
+    },
+    "return": "成功返回 1，帧头非法返回 0 / 1 on success, 0 on a malformed frame"
+  },
+  "jpeg_parse_dqt": {
+    "brief": "解析 DQT 量化表 / Parse DQT quantisation tables",
+    "params": {
+      "st": "out:接收量化表 / Receives the quantisation tables",
+      "br": "inout:字节读取器 / Byte reader",
+      "seg_end": "段结束偏移 / Segment end offset"
+    },
+    "note": "系数按 zig-zag 顺序读入并按自然序存放 / Coefficients arrive in zig-zag order and are stored in natural order"
+  },
+  "jpeg_parse_dht": {
+    "brief": "解析 DHT Huffman 表 / Parse DHT Huffman tables",
+    "params": {
+      "st": "out:接收 Huffman 表 / Receives the Huffman tables",
+      "br": "inout:字节读取器 / Byte reader",
+      "seg_end": "段结束偏移 / Segment end offset"
+    },
+    "note": "支持多张 DC 与 AC 表 / Handles multiple DC and AC tables"
+  },
+  "jpeg_init_grids": {
+    "brief": "按 MCU 对齐分配各分量系数网格 / Allocate each component's MCU-aligned coefficient grid",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state"
+    },
+    "return": "成功返回 1，分配失败或尺寸超限返回 0 / 1 on success, 0 on allocation failure or an oversized grid",
+    "note": "网格一次分配，供渐进式文件的每次扫描复用 / The grid is allocated once and reused by every scan of a progressive file"
+  },
+  "jpeg_parse_scan_header": {
+    "brief": "解析 SOS 扫描头 / Parse an SOS scan header",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "br": "inout:字节读取器 / Byte reader",
+      "sc": "out:接收扫描参数 / Receives the scan parameters"
+    },
+    "return": "成功返回 1，参数非法返回 0 / 1 on success, 0 on invalid parameters"
+  },
+  "jpeg_scan_dims": {
+    "brief": "计算扫描的 MCU 边界并复位预测器 / Compute the scan's MCU bounds and reset the predictors",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "out:接收 MCU 边界 / Receives the MCU bounds"
+    },
+    "note": "单分量扫描不交错，其 MCU 即一个块 / A one-component scan is not interleaved and its MCU is a single block"
+  },
+  "jpeg_decode_block_seq": {
+    "brief": "解码基线（顺序）块 / Decode one baseline (sequential) block",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "in:扫描参数 / The scan parameters",
+      "bits": "inout:位读取器 / Bit reader",
+      "ci": "扫描内位置 / Position within the scan",
+      "cc": "分量下标 / Component index",
+      "blk": "out:接收 64 个系数 / Receives the 64 coefficients"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_decode_block_dc_prog": {
+    "brief": "解码渐进式 DC 扫描块 / Decode one progressive DC-scan block",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "in:扫描参数 / The scan parameters",
+      "bits": "inout:位读取器 / Bit reader",
+      "ci": "扫描内位置 / Position within the scan",
+      "cc": "分量下标 / Component index",
+      "blk": "out:接收 64 个系数 / Receives the 64 coefficients"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "首趟发送差分，细化趟只发送一个幅值增益位 / The first pass sends a difference and the refinement pass sends a single magnitude bit"
+  },
+  "jpeg_decode_block_ac_first": {
+    "brief": "解码渐进式 AC 首趟块 / Decode one progressive AC first-pass block",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "inout:扫描参数，更新 EOB 游程 / Scan parameters, updated with the EOB run",
+      "bits": "inout:位读取器 / Bit reader",
+      "ci": "扫描内位置 / Position within the scan",
+      "blk": "out:接收 64 个系数 / Receives the 64 coefficients"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_refine_coef": {
+    "brief": "对一个已非零系数施加修正位 / Apply one correction bit to an already-nonzero coefficient",
+    "params": {
+      "bits": "inout:位读取器 / Bit reader",
+      "coef": "inout:系数 / The coefficient",
+      "p1": "正修正量 / Positive correction",
+      "m1": "负修正量 / Negative correction"
+    },
+    "return": "成功返回 1，比特耗尽返回 0 / 1 on success, 0 when the stream ran out mid-bit"
+  },
+  "jpeg_refine_walk": {
+    "brief": "沿 zig-zag 走带并施加修正位 / Walk the band along zig-zag order, feeding correction bits",
+    "params": {
+      "bits": "inout:位读取器 / Bit reader",
+      "blk": "inout:系数块 / The coefficient block",
+      "kkp": "inout:当前走带位置 / Current walk position",
+      "se": "带结束下标 / Band end index",
+      "rp": "inout:待跳过的零个数 / Zero slots still to skip",
+      "p1": "正修正量 / Positive correction",
+      "m1": "负修正量 / Negative correction"
+    },
+    "return": "成功返回 1，比特耗尽返回 0 / 1 on success, 0 when the stream ran out"
+  },
+  "jpeg_decode_block_ac_refine": {
+    "brief": "解码渐进式 AC 细化趟块 / Decode one progressive AC refinement-pass block",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "inout:扫描参数，更新 EOB 游程 / Scan parameters, updated with the EOB run",
+      "bits": "inout:位读取器 / Bit reader",
+      "ci": "扫描内位置 / Position within the scan",
+      "blk": "out:接收 64 个系数 / Receives the 64 coefficients"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_decode_block": {
+    "brief": "按扫描类型分派解码一个块 / Dispatch one block to the decoder its scan type calls for",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "inout:扫描参数 / The scan parameters",
+      "bits": "inout:位读取器 / Bit reader",
+      "ci": "扫描内位置 / Position within the scan",
+      "cc": "分量下标 / Component index",
+      "blk": "out:接收 64 个系数 / Receives the 64 coefficients"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_scan_component": {
+    "brief": "解码单个 MCU 内某分量的所有块 / Decode one component's blocks inside a single MCU",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "inout:扫描参数 / The scan parameters",
+      "bits": "inout:位读取器 / Bit reader",
+      "mx": "MCU 列号 / MCU column index",
+      "my": "MCU 行号 / MCU row index",
+      "ci": "扫描内位置 / Position within the scan",
+      "scratch": "临时块缓冲 / Scratch block buffer"
+    },
+    "return": "成功返回 1，失败返回 0 以中止整个扫描 / 1 on success, 0 to abort the whole scan",
+    "note": "超出分量真实范围的块仍被解码以保持比特流同步，结果丢弃到临时块 / A block past the component's true extent is still decoded to keep the bit stream in phase, with the result thrown away into the scratch block"
+  },
+  "jpeg_restart": {
+    "brief": "在重启标记处重新同步 / Resynchronise at a restart marker",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "inout:扫描参数 / The scan parameters",
+      "bits": "inout:位读取器 / Bit reader"
+    },
+    "note": "跳过标记两个字节并复位 DC 预测器与 EOB 游程 / Steps over the two marker bytes and resets the DC predictors and the EOB run"
+  },
+  "jpeg_scan_mcus": {
+    "brief": "遍历扫描的每个 MCU / Walk every MCU of a scan",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "sc": "inout:扫描参数 / The scan parameters",
+      "bits": "inout:位读取器 / Bit reader"
+    }
+  },
+  "jpeg_do_scan": {
+    "brief": "解析 SOS、分配网格并解码一次扫描 / Parse an SOS header, size the grids and decode the scan",
+    "params": {
+      "st": "inout:JPEG 状态 / JPEG state",
+      "br": "inout:字节读取器 / Byte reader",
+      "entropy_start": "out:接收熵数据起始偏移 / Receives the entropy start offset"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_idct_planes": {
+    "brief": "把各分量系数网格 IDCT 到独立平面 / IDCT each component's coefficient grid into its own plane",
+    "params": {
+      "st": "in:JPEG 状态 / JPEG state",
+      "planes": "out:接收各分量平面 / Receives the per-component planes",
+      "plane_w": "out:接收各平面宽度 / Receives each plane's width"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "jpeg_lerp_pos": {
+    "brief": "把上采样输出下标映射到源下标与权重 / Map an upsample output index to a source index and weight",
+    "params": {
+      "o": "输出下标 / Output index",
+      "s": "上采样倍数 / Upsample factor",
+      "src_n": "源样本数 / Source sample count",
+      "idx": "out:接收源下标 / Receives the source index",
+      "f": "out:接收权重 0~256 / Receives the weight in 0..256"
+    },
+    "note": "采样点位于 (o + 0.5) / s - 0.5，边界被夹取 / The sample sits at (o + 0.5) / s - 0.5 with clamped edges"
+  },
+  "jpeg_lerp": {
+    "brief": "按权重对两个邻样本做三角插值 / Triangularly resample two neighbours by weight",
+    "params": {
+      "a": "左或上样本 / The left or upper sample",
+      "b": "右或下样本 / The right or lower sample",
+      "f": "权重 0~256 / Weight in 0..256"
+    },
+    "return": "插值后的样本 / The interpolated sample"
+  },
+  "jpeg_upsample_h": {
+    "brief": "上采样的水平趟 / Horizontal pass of the upsample",
+    "params": {
+      "src": "in:源平面 / Source plane",
+      "src_w": "源宽度 / Source width",
+      "rows": "行数 / Row count",
+      "out_w": "输出宽度 / Output width",
+      "sh": "水平倍数 / Horizontal scale",
+      "hbuf": "out:接收水平插值结果 / Receives the horizontally resampled rows"
+    }
+  },
+  "jpeg_upsample_v": {
+    "brief": "上采样的垂直趟 / Vertical pass of the upsample",
+    "params": {
+      "hbuf": "in:水平趟结果 / The horizontal-pass result",
+      "out_w": "输出宽度 / Output width",
+      "src_h": "源高度 / Source height",
+      "out_h": "输出高度 / Output height",
+      "sv": "垂直倍数 / Vertical scale",
+      "dst": "out:接收最终平面 / Receives the final plane"
+    }
+  },
+  "jpeg_upsample_component": {
+    "brief": "把一个子采样分量上采样到全分辨率 / Upsample one subsampled component to full resolution",
+    "params": {
+      "st": "in:JPEG 状态 / JPEG state",
+      "c": "分量下标 / Component index",
+      "planes": "inout:各分量平面 / The per-component planes",
+      "plane_w": "inout:各平面宽度 / Each plane's width"
+    },
+    "return": "成功返回 1，分配失败返回 0 / 1 on success, 0 on allocation failure",
+    "note": "非整数倍或已全分辨率时原样返回 1；使用双线性（三角）滤波 / Returns 1 unchanged for a non-integer ratio or an already full-resolution plane and uses bilinear (triangular) filtering"
+  },
+  "jpeg_to_rgb": {
+    "brief": "把全分辨率平面转换为 RGBA / Convert the full-resolution planes to RGBA",
+    "params": {
+      "st": "in:JPEG 状态 / JPEG state",
+      "planes": "in:各分量平面 / The per-component planes",
+      "plane_w": "in:各平面宽度 / Each plane's width",
+      "pixels": "out:接收 RGBA 像素 / Receives RGBA pixels"
+    },
+    "note": "灰度文件的色度取中性值 128 / Chroma is left neutral at 128 for a grayscale file"
+  },
+  "jpeg_parse_segments": {
+    "brief": "遍历 JPEG 段流并填充状态 / Walk the JPEG segment stream, filling the state",
+    "params": {
+      "st": "out:接收解析结果 / Receives the parsed state",
+      "br": "inout:已定位到 SOI 的读取器 / Reader positioned at the SOI"
+    },
+    "return": "完整解析返回 1，出错返回 0 / 1 on a complete parse, 0 on error"
+  },
+  "jpeg_reconstruct": {
+    "brief": "IDCT、上采样并色彩转换到 RGBA / IDCT, upsample and colour-convert into RGBA",
+    "params": {
+      "st": "in:JPEG 状态 / JPEG state",
+      "out_pixels": "out:接收 RGBA 像素缓冲 / Receives the RGBA pixel buffer",
+      "planes": "inout:各分量平面 / The per-component planes",
+      "plane_w": "inout:各平面宽度 / Each plane's width"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "decode_jpeg": {
+    "brief": "解码 JPEG 图像 / Decode a JPEG image",
+    "params": {
+      "br": "inout:已定位到文件头的读取器 / Reader positioned at the file start",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure"
+  },
+  "hpe_image_scale": {
+    "brief": "把图像缩放为指定尺寸 / Scale an image to a given size",
+    "params": {
+      "src": "in:源图像 / Source image",
+      "w": "目标宽度 / Target width",
+      "h": "目标高度 / Target height",
+      "out": "out:接收缩放结果 / Receives the scaled image"
+    },
+    "return": "成功返回 1，参数非法或分配失败返回 0 / 1 on success, 0 on invalid arguments or allocation failure",
+    "note": "按像素中心双线性采样，并保留源图像格式与帧数 / Samples bilinearly at pixel centres and preserves the source format and frame count"
+  },
+  "hpe_image_free": {
+    "brief": "释放解码图像持有的像素 / Release the pixels owned by a decoded image",
+    "params": {
+      "img": "inout:待释放的图像，可为 NULL / Image to release, may be NULL"
+    },
+    "note": "只释放 owned 的像素并把结构重置为空 / Only owned pixels are freed and the struct is reset to empty"
+  },
+  "decode_any": {
+    "brief": "按嗅探到的魔数分派解码器 / Dispatch on the sniffed magic to the matching decoder",
+    "params": {
+      "data": "in:图像字节 / Image bytes",
+      "len": "字节数 / Byte count",
+      "hint": "字节不可判定时的格式提示 / Format hint used when the bytes are inconclusive",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，失败或格式未知返回 0 / 1 on success, 0 on failure or an unknown format"
+  },
+  "hpe_image_decode": {
+    "brief": "从内存解码一张图像 / Decode an image from memory",
+    "params": {
+      "data": "in:图像字节 / Image bytes",
+      "len": "字节数 / Byte count",
+      "hint": "格式提示 / Format hint",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，参数非法或解码失败返回 0 / 1 on success, 0 on invalid arguments or a decode failure"
+  },
+  "hpe_image_load_file": {
+    "brief": "从文件加载并解码图像 / Load and decode an image from a file",
+    "params": {
+      "path": "文件路径 / File path",
+      "hint": "格式提示 / Format hint",
+      "out": "out:接收解码结果 / Receives the decoded image"
+    },
+    "return": "成功返回 1，失败返回 0 / 1 on success, 0 on failure",
+    "note": "`hint` 为 HPE_IMG_UNKNOWN 时按扩展名推断 / The format is inferred from the extension when `hint` is HPE_IMG_UNKNOWN"
+  },
+  "hpe_image_cache_new": {
+    "brief": "创建一个解码图像缓存 / Create a decoded-image cache",
+    "return": "新建的空缓存；分配失败返回 NULL / The new empty cache, or NULL on allocation failure"
+  },
+  "hpe_image_cache_free": {
+    "brief": "释放缓存及其内所有图像 / Free a cache and every image it holds",
+    "params": {
+      "cache": "待释放的缓存，可为 NULL / Cache to free, may be NULL"
+    }
+  },
+  "hpe_image_cache_count": {
+    "brief": "返回缓存中的图像个数 / Return the number of images in the cache",
+    "params": {
+      "cache": "in:缓存 / The cache"
+    },
+    "return": "条目数；`cache` 为 NULL 时返回 0 / The entry count, or 0 when `cache` is NULL"
+  },
+  "hpe_image_cache_get": {
+    "brief": "按路径取得解码图像，未命中则解码并缓存 / Get a decoded image by path, decoding and caching it on a miss",
+    "params": {
+      "cache": "inout:缓存 / The cache",
+      "path": "文件路径 / File path",
+      "hint": "格式提示 / Format hint",
+      "want_w": "期望宽度，<=0 表示原宽 / Desired width, <=0 for the intrinsic one",
+      "want_h": "期望高度，<=0 表示原高 / Desired height, <=0 for the intrinsic one"
+    },
+    "return": "缓存内的图像指针；失败返回 NULL / A pointer to the cached image, or NULL on failure",
+    "note": "缓存键保存调用方的原始 hint，且需宽高同时给定才会缩放 / The cache key keeps the caller's original hint and scaling needs both width and height given"
+  },
+  "hpe_image_set_base_dir": {
+    "brief": "设置解析相对图像 URL 的基准目录 / Set the base directory for resolving relative image URLs",
+    "params": {
+      "dir": "基准目录，NULL 视为空 / Base directory, NULL becomes empty"
+    }
+  },
+  "hpe_image_base_dir": {
+    "brief": "返回当前的图像基准目录 / Return the current image base directory",
+    "return": "以 NUL 结尾的基准目录 / The NUL-terminated base directory"
+  },
+  "hpe_image_resolve_url": {
+    "brief": "把图像 URL 解析为可加载的路径 / Resolve an image URL to a loadable path",
+    "params": {
+      "src": "in:源 URL / Source URL",
+      "out": "out:接收解析结果 / Receives the resolved path",
+      "out_size": "输出缓冲容量 / Output buffer capacity"
+    },
+    "return": "解析出路径返回 1，否则 0 / 1 when a path was produced, otherwise 0",
+    "note": "支持绝对路径、相对路径与 `file:` URL；其它 scheme 不支持，纯片段引用返回 0 / Handles absolute paths, relative paths and `file:` URLs, rejects every other scheme and returns 0 for a fragment-only reference"
+  },
+  "hpe_image_shared_cache": {
+    "brief": "返回进程共享的图像缓存，必要时创建 / Return the process-shared image cache, creating it on demand",
+    "return": "共享缓存指针 / Pointer to the shared cache"
+  },
+  "hpe_image_shutdown": {
+    "brief": "释放共享缓存并清空基准目录 / Free the shared cache and clear the base directory"
+  }
+}

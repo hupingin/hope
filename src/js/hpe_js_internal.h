@@ -227,6 +227,23 @@ void hpe_js_fiber_leave(HpeJs *js, HpeJsFiberCtx *ctx);
  */
 
 void *hpe_js_alloc(HpeJs *js, size_t size);
+
+/**
+ * @brief 从 arena 分配 8 字节对齐的已清零内存并打标签 / Allocate tagged, 8-byte-aligned zeroed memory from the arena
+ *
+ * @details 若空闲链表中有足够大的块则复用（过大时切出尾部还回空闲链表），否则在当前块尾部新开一块；载荷之前写入 `JsChunkHdr` 头部供 GC 遍历。
+ *          A chunk large enough is reused from the free list (an oversized one is split and the tail returned), otherwise a fresh chunk is carved from the current block; a `JsChunkHdr` header is written ahead of the payload for the GC to walk.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     size 请求字节数，向上对齐到 8 的倍数 / Requested byte count, rounded up to a multiple of 8
+ * @param[in]     tag GC 分配器提示标签（`GC_T_*`）/ GC allocator hint tag (`GC_T_*`)
+ *
+ * @return 指向已清零载荷的指针 / Pointer to the zeroed payload
+ *
+ * @note 分配的内存不能单独释放，随解释器销毁整体回收 / Allocations cannot be freed individually and are reclaimed when the interpreter is destroyed
+ *
+ * @see hpe_js_alloc hpe_js_gen_gc_scan hpe_js_async_gc_scan
+ */
 void *hpe_js_alloc_typed(HpeJs *js, size_t size, int tag);
 
 /**
@@ -720,7 +737,6 @@ JsValue js_invoke(HpeJs *js, JsValue fn, JsValue thisv, JsValue *args, int argc,
  */
 JsValue js_construct(HpeJs *js, JsValue fn, JsValue *args, int argc, int line);
 
-/* ---------------- environments ---------------- */
 
 typedef struct JsVar {
     char *name;
@@ -828,7 +844,6 @@ JsValue js_get_prop(HpeJs *js, JsEnv *env, JsValue base, const char *prop, int l
  */
 void js_set_prop(HpeJs *js, JsEnv *env, JsValue base, const char *prop, JsValue value, int line);
 
-/* ---------------- ast ---------------- */
 
 typedef struct JsNode {
     int kind;
@@ -937,7 +952,6 @@ JsNode *js_parse_module(HpeJs *js, const char *source);
  */
 JsNode *js_parse_expression(HpeJs *js, const char *source);
 
-/* ---------------- interpreter state ---------------- */
 
 struct JsModule {
     char *path;
@@ -1065,7 +1079,6 @@ struct JsBlock {
     char *mem;
 };
 
-/* ---------------- conservative GC ---------------- */
 
 /* every arena allocation starts with this header so the GC can walk blocks
  * chunk by chunk and reclaim unreachable ones into a free list */
@@ -1079,13 +1092,83 @@ typedef struct JsChunkHdr {
 enum { GC_T_PLAIN = 0, GC_T_GEN = 1, GC_T_ASYNC = 2 };
 #define GC_CHUNK_MAGIC 0x31484347u /* "1HCG" */
 
-/* conservative GC (hpe_js_gc.c) */
+/**
+ * @brief 把一段内存当作 GC 根扫描 / Scan a memory range as a GC root
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] lo 低端地址（含）/ Low address (inclusive)
+ * @param[in,out] hi 高端地址（不含）/ High address (exclusive)
+ *
+ * @note 保守扫描：区间内任何看似指向块载荷的机器字都会被标记并推入扫描队列 / Conservative: any machine word in the range that looks like a chunk payload is marked and pushed onto the scan worklist
+ *
+ * @see hpe_js_gc_collect
+ */
 void hpe_js_gc_scan_range(HpeJs *js, void *lo, void *hi);
+
+/**
+ * @brief 执行一次完整的保守 GC / Run one full conservative collection
+ *
+ * @details 先清空标记并暂时摘掉空闲链表（避免被当作根），用 `setjmp`/`longjmp` 保护后收集根，交替排空扫描队列与协程栈扫描直至收敛，最后清扫并回收不可达块。
+ *          Marks are cleared and the free list temporarily detached (so it is not treated as a root); under `setjmp`/`longjmp` protection the roots are gathered, the worklist drain and coroutine-stack scan alternate until convergence, and a final sweep reclaims unreachable chunks.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @return 本次收集后存活（可达）的块数 / The number of chunks live (reachable) after this collection
+ *
+ * @note 存活数记录在 `js->gc_last_live`，供下次触发阈值判断 / The live count is stored in `js->gc_last_live` for the next trigger decision
+ *
+ * @see hpe_js_gc_scan_range hpe_js_gc_maybe
+ */
 size_t hpe_js_gc_collect(HpeJs *js);
+
+/**
+ * @brief 按阈值判断是否需要执行一次 GC，需要则执行 / Run a collection when the arena has grown past the threshold
+ *
+ * @details 栈基线未知、正处在生成器或 async 上下文中、arena 总量低于 `GC_MIN_ARENA`、或尚不足上次存活数的两倍时，都不触发。
+ *          It declines when the stack baseline is unknown, a generator or async context is active, the arena total is below `GC_MIN_ARENA`, or the total has not yet reached twice the last live count.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @return 本次确实执行了收集返回 1，否则 0 / 1 when a collection actually ran, 0 otherwise
+ *
+ * @see hpe_js_gc_collect
+ */
 int hpe_js_gc_maybe(HpeJs *js);
+
+/**
+ * @brief 安装 GC：记录栈基线并注册 `__gc` 与 `__gcStats` / Install the GC: record the stack baseline and register `__gc` and `__gcStats`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ *
+ * @note 由 `hpe_js_create` 在主栈顶层调用，此时取局部变量地址即得栈基线 / Called by `hpe_js_create` at the top of the main stack, so taking a local's address yields the baseline
+ *
+ * @see hpe_js_gc_collect
+ */
 void hpe_js_gc_install(HpeJs *js);
 void hpe_js_timers_gc_scan(HpeJs *js); /* timer table as a GC root (timers.c) */
+
+/**
+ * @brief 供 GC 扫描一个挂起生成器的协程栈 / GC hook: scan a suspended generator's coroutine stack
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] state 生成器状态块指针（`GC_T_GEN` 块的载荷）/ The generator state pointer (payload of a `GC_T_GEN` chunk)
+ *
+ * @note 状态为空或协程没有可取栈区间时不做任何事 / Does nothing when the state is empty or the coroutine exposes no stack range
+ *
+ * @see hpe_js_gc_collect hpe_js_gc_scan_range
+ */
 void hpe_js_gen_gc_scan(HpeJs *js, void *state);
+
+/**
+ * @brief 供 GC 扫描一个挂起 async 的协程栈 / GC hook: scan a suspended async coroutine's stack
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] state async 状态块指针（`GC_T_ASYNC` 块的载荷）/ The async state pointer (payload of a `GC_T_ASYNC` chunk)
+ *
+ * @note 状态为空或协程没有可取栈区间时不做任何事 / Does nothing when the state is empty or the coroutine exposes no stack range
+ *
+ * @see hpe_js_gc_collect hpe_js_gc_scan_range
+ */
 void hpe_js_async_gc_scan(HpeJs *js, void *state);
 
 
@@ -1364,8 +1447,9 @@ JsValue js_iter_at(HpeJs *js, JsValue v, int i);
  * @see js_iter_at
  */
 JsValue js_iter_source_item(HpeJs *js, JsValue src, int i, int mode);
-
 /* ---------------- BigInt ---------------- */
+
+
 
 /**
  * @brief 判断一个值是否为 BigInt 原语 / Test whether a value is a BigInt primitive
@@ -1580,8 +1664,9 @@ void hpe_js_buffer_install(HpeJs *js);
  * @note `Array.isArray` 与 `js_values_equal` 用它排除 TypedArray / `Array.isArray` and `js_values_equal` use this to exclude typed arrays
  */
 int hpe_js_is_typed_array(JsValue v);
-
 /* ---------------- real Symbol primitive ---------------- */
+
+
 
 /**
  * @brief 新建一个唯一符号 / Create a fresh unique symbol
@@ -1592,6 +1677,19 @@ int hpe_js_is_typed_array(JsValue v);
  * @return 类型为 `JS_SYMBOL` 的值 / A value of type `JS_SYMBOL`
  */
 JsValue js_symbol_new(HpeJs *js, const char *desc);
+
+/**
+ * @brief 新建一个知名符号（well-known symbol）/ Create a well-known symbol
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     desc 描述文本，可为 `NULL` / Description, may be `NULL`
+ *
+ * @return 类型为 `JS_SYMBOL` 且已标记为 well-known 的值 / A `JS_SYMBOL` value flagged as well-known
+ *
+ * @note 与 `Symbol()` 新建的唯一符号区别在于 `well_known` 标志被置 1 / It differs from a fresh `Symbol()` in that the `well_known` flag is set
+ *
+ * @see js_symbol_new
+ */
 JsValue js_symbol_well_known(HpeJs *js, const char *desc);
 
 /**
@@ -1677,7 +1775,6 @@ JsValue js_symbol_key_for(HpeJs *js, JsValue v);
  */
 void hpe_js_symbol_install(HpeJs *js);
 
-/* ---------------- lazy generators (hpe_js_gen.c) ---------------- */
 
 typedef struct HpeJsGen HpeJsGen;
 

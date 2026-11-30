@@ -35,8 +35,9 @@ static int css_is_digit(char c)
 {
     return c >= '0' && c <= '9';
 }
-
 /* ---------------- defaults ---------------- */
+
+
 
 /**
  * @brief 写入盒模型相关长属性的非零初值 / Write the non-zero initial values of the box-model longhands
@@ -231,7 +232,17 @@ static int parse_plain_number(const char *s, float *out)
     return 1;
 }
 
-static void set_sides(HpeStyle *d, const char *value, int is_margin){
+/**
+ * @brief 把一至四个长度值展开成上下左右四边 / Expand one to four length values onto the four sides
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 以空白分隔的一至四个长度值 / One to four whitespace-separated length values
+ * @param[in]     is_margin 非 0 写入 `margin`、为 0 写入 `padding` / Non-zero writes `margin`, zero writes `padding`
+ *
+ * @note 1/2/3 个值按 CSS 简写规则复制成 4 边；缺省值按 `0` 处理 / One, two or three values are expanded to four sides following the CSS shorthand rules; a missing value is treated as `0`
+ */
+static void set_sides(HpeStyle *d, const char *value, int is_margin)
+{
     char buf[256];
     char *parts[4];
     int n, i;
@@ -270,8 +281,9 @@ static void set_sides(HpeStyle *d, const char *value, int is_margin){
         d->set |= bits[is_margin ? 0 : 1][i];
     }
 }
-
 /* ---------------- gradient / shadow / transform helpers ---------------- */
+
+
 
 /* defined further down with the other background longhands, but reused by the
  * radial-gradient prelude parser above them */
@@ -2910,8 +2922,17 @@ static void apply_border_left_color(HpeStyle *d, const char *v) { apply_border_s
  *
  * @see apply_gen_content pseudo_content_for
  */
-/* A quoted string in `content`, with the CSS `\\n` / `\\t` / escaped-quote
- * handling. Returns the position just past the closing quote. */
+/**
+ * @brief 解析 `content` 中的引号字符串 / Parse a quoted string inside `content`
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     p 指向起始引号的游标 / Cursor pointing at the opening quote
+ * @param[in,out] n 已写入的字符数 / Number of characters written so far
+ *
+ * @return 返回闭合引号之后的位置 / The position just past the closing quote
+ *
+ * @note 解码 `\n`/`\t` 与转义字符；达到 `HPE_CONTENT_MAX` 上限即停 / Decodes `\n`, `\t` and escaped characters; stops at the `HPE_CONTENT_MAX` limit
+ */
 static const char *content_parse_string(HpeStyle *d, const char *p, int *n)
 {
     char quote = *p++;
@@ -2934,9 +2955,16 @@ static const char *content_parse_string(HpeStyle *d, const char *p, int *n)
     return p;
 }
 
-/* An `attr(name)` token: the name is stored for later resolution against the
- * node. Returns the position past the closing parenthesis, or NULL on a
- * malformed argument. */
+/**
+ * @brief 解析 `content: attr(name)` 的参数 / Parse the argument of `content: attr(name)`
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     p 指向 `attr(` 之后的游标 / Cursor just past `attr(`
+ *
+ * @return 返回右括号之后的位置；参数非法时返回 `NULL` / The position past the closing parenthesis, or `NULL` when malformed
+ *
+ * @note 属性名去空白后存入 `attr_content`，供后续对节点解析 / The trimmed name is stored in `attr_content` for later resolution against the node
+ */
 static const char *content_parse_attr(HpeStyle *d, const char *p)
 {
     const char *close = strchr(p + 5, ')');
@@ -2955,6 +2983,19 @@ static const char *content_parse_attr(HpeStyle *d, const char *p)
     return close + 1;
 }
 
+/**
+ * @brief 解析 `content` 声明并存入样式 / Parse a `content` declaration into the style
+ *
+ * @details 支持 `none`/`normal`（清除）、字符串字面量、`attr(name)` 以及 `open-quote`/`close-quote` 关键字；多个字面量按出现顺序拼接，`counter()` 被跳过。
+ *          Accepts `none`/`normal` (clear), a string literal, `attr(name)` and the `open-quote`/`close-quote` keywords; consecutive literals concatenate in order and `counter()` is skipped.
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @note 仅在伪元素上有可见效果；普通元素的 `content` 被记录但不生成盒 / Only visible on pseudo-elements; on a regular element the value is recorded but no box is generated
+ *
+ * @see content_parse_string content_parse_attr
+ */
 static void apply_content(HpeStyle *d, const char *value)
 {
     const char *p = value;
@@ -3208,8 +3249,16 @@ static void grid_push_track(HpeGridSpec *spec, const char *tok, size_t ln)
     }
 }
 
-/* Expand `repeat(N, <track list>)` by pushing the inner list N times. Returns
- * the position just past the `)`, or NULL when the token is malformed. */
+/**
+ * @brief 展开 `repeat(N, <track list>)` / Expand `repeat(N, <track list>)`
+ *
+ * @param[in]     p 指向 `repeat(` 的游标 / Cursor pointing at `repeat(`
+ * @param[in,out] spec 网格轨道规格，内层列表被追加到尾部 / Grid track spec; the inner list is appended to it
+ *
+ * @return 返回右括号之后的位置；语法非法时返回 `NULL` / The position past the closing parenthesis, or `NULL` when the token is malformed
+ *
+ * @note 内层轨道列表重复推送 N 次，受 `HPE_GRID_MAX_TRACKS` 上限约束 / The inner list is pushed N times, bounded by `HPE_GRID_MAX_TRACKS`
+ */
 static const char *grid_expand_repeat(const char *p, HpeGridSpec *spec)
 {
     const char *open = p + 7;
@@ -3247,6 +3296,16 @@ static const char *grid_expand_repeat(const char *p, HpeGridSpec *spec)
     }
 }
 
+/**
+ * @brief 解析 `grid-template-*` 的轨道列表 / Parse a `grid-template-*` track list
+ *
+ * @param[in]     value 声明值 / Declaration value
+ * @param[out]    spec 接收填充的网格规格 / Receives the filled grid spec
+ *
+ * @note 先清零 `spec`；`none` 跳过，`repeat()` 交给 grid_expand_repeat / `spec` is cleared first; `none` is skipped and `repeat()` goes to grid_expand_repeat
+ *
+ * @see grid_expand_repeat
+ */
 static void parse_grid_tracks(const char *value, HpeGridSpec *spec)
 {
     const char *p = value;
@@ -4327,8 +4386,15 @@ static int parse_class_or_id(HpeCompound *out, const char **pp, const char *end,
  *
  * @see nth_matches parse_pseudo
  */
-/* Parse the optional `+b` / `-b` tail that follows an `an` term. Fills *b and
- * *has_b; advances *q past the sign and digits. */
+/**
+ * @brief 解析 `an+b` 中的可选 `±b` 尾部 / Parse the optional `±b` tail of an `an+b`
+ *
+ * @param[in,out] qq 解析游标指针 / Parse cursor pointer
+ * @param[out]    b 解析出的 b 值 / The parsed b value
+ * @param[out]    has_b 置 1 表示存在 b / Set to 1 when a b term is present
+ *
+ * @note 无正负号则不消费输入，`has_b` 保持不变 / Without a sign no input is consumed and `has_b` is left untouched
+ */
 static void nth_parse_b(const char **qq, int *b, int *has_b)
 {
     const char *q = *qq;
@@ -4345,8 +4411,19 @@ static void nth_parse_b(const char **qq, int *b, int *has_b)
     *qq = q;
 }
 
-/* Parse the `an` (or bare integer / the `odd` / `even` keywords) head of an
- * `:nth-*()` argument into *a / *b / *has_a / *has_b. */
+/**
+ * @brief 解析 `an` 项或裸整数 / Parse the `an` term or a bare integer
+ *
+ * @param[in,out] qq 解析游标指针 / Parse cursor pointer
+ * @param[out]    a 系数 a / Coefficient a
+ * @param[out]    b 常数项 b / Constant term b
+ * @param[out]    has_a 置 1 表示存在 a / Set to 1 when an a term is present
+ * @param[out]    has_b 置 1 表示存在裸整数 / Set to 1 when a bare integer is present
+ *
+ * @note `n`/`N` 前的数字作为 a，其后的 `±b` 交给 nth_parse_b 解析 / Digits before `n`/`N` become a and the following `±b` is left to nth_parse_b
+ *
+ * @see nth_parse_b parse_nth_arg
+ */
 static void nth_parse_head(const char **qq, int *a, int *b, int *has_a, int *has_b)
 {
     const char *q = *qq;
@@ -4373,6 +4450,21 @@ static void nth_parse_head(const char **qq, int *a, int *b, int *has_a, int *has
     *qq = q;
 }
 
+/**
+ * @brief 解析 `:nth-*()` 的括号参数 / Parse the parenthesised argument of `:nth-*()`
+ *
+ * @details 接受 `odd`/`even` 或 `an+b` 形式；若最终未得到 a 也未得到 b，则忽略该伪类并打印诊断信息。
+ *          Accepts `odd`/`even` or an `an+b` form; when neither a nor b ends up set, the pseudo-class is ignored and a diagnostic is printed.
+ *
+ * @param[in,out] pp 解析游标指针，指向 `(` / Parse cursor pointing at `(`
+ * @param[in]     end 输入缓冲区末尾 / End of the input buffer
+ * @param[in]     name 伪类名，仅用于诊断信息 / Pseudo-class name, used for the diagnostic only
+ * @param[out]    out 接收解析出的 an+b / Receives the parsed an+b
+ *
+ * @return 成功返回 1，缺少括号返回 0 / 1 on success, 0 when the parenthesis is missing
+ *
+ * @note 参数非法但仍消费输入时返回 1，且 `out->present` 保持 0 / A malformed-but-consumed argument returns 1 with `out->present` still 0
+ */
 static int parse_nth_arg(const char **pp, const char *end, const char *name, HpeNth *out)
 {
     const char *p = *pp;
@@ -4441,8 +4533,16 @@ static int parse_nth_arg(const char **pp, const char *end, const char *name, Hpe
  *
  * @see parse_one_selector parse_pseudo
  */
-/* Find the `)` that closes the `(` at p, honouring nesting. Returns NULL when
- * the parenthesis is unbalanced. */
+/**
+ * @brief 找到与 `(` 配对且考虑嵌套的 `)` / Find the `)` matching a `(`, honouring nesting
+ *
+ * @param[in]     p 指向左括号的游标 / Cursor pointing at the `(`
+ * @param[in]     end 输入缓冲区末尾 / End of the input buffer
+ *
+ * @return 返回配对右括号的位置；不配对时返回 `NULL` / The position of the matching `)`, or `NULL` when unbalanced
+ *
+ * @see parse_sel_arg parse_sel_arg_list
+ */
 static const char *find_matching_paren(const char *p, const char *end)
 {
     const char *close = p + 1;
@@ -4459,7 +4559,17 @@ static const char *find_matching_paren(const char *p, const char *end)
     return close >= end ? NULL : close;
 }
 
-/* Parse the comma-separated selector list in `body` into a fresh array. */
+/**
+ * @brief 解析逗号分隔的选择器列表 / Parse a comma-separated selector list
+ *
+ * @param[in]     body 选择器列表文本 / Selector list text
+ * @param[out]    arr 接收新分配的选择器数组 / Receives the freshly allocated selector array
+ * @param[out]    cnt 选择器个数 / Number of selectors
+ *
+ * @note 数组由 `hpe_calloc` 分配，调用方负责释放 / The array is allocated with `hpe_calloc` and the caller owns it
+ *
+ * @see parse_selector_list parse_sel_arg
+ */
 static void parse_sel_arg_list(const char *body, HpeSelector **arr, int *cnt)
 {
     HpeRule tmp;
@@ -4476,6 +4586,21 @@ static void parse_sel_arg_list(const char *body, HpeSelector **arr, int *cnt)
         hpe_free(tmp.selectors);
 }
 
+/**
+ * @brief 解析 `:not()` / `:is()` / `:where()` 的括号参数 / Parse the parenthesised argument of `:not()` / `:is()` / `:where()`
+ *
+ * @details `not` 存入 `not_list`，其余存入 `is_list`；`where` 额外置 `is_where`。
+ *          `not` fills `not_list` and everything else fills `is_list`; `where` additionally sets `is_where`.
+ *
+ * @param[in,out] out 目标复合选择器 / Target compound selector
+ * @param[in,out] pp 解析游标指针，指向 `(` / Parse cursor pointing at `(`
+ * @param[in]     end 输入缓冲区末尾 / End of the input buffer
+ * @param[in]     name 伪类名 / Pseudo-class name
+ *
+ * @return 成功返回 1，缺少括号返回 0 / 1 on success, 0 when the parenthesis is missing
+ *
+ * @see find_matching_paren parse_sel_arg_list
+ */
 static int parse_sel_arg(HpeCompound *out, const char **pp, const char *end, const char *name)
 {
     const char *p = *pp;
@@ -4521,8 +4646,16 @@ static int parse_sel_arg(HpeCompound *out, const char **pp, const char *end, con
  *
  * @see read_ident parse_compound parse_nth_arg parse_sel_arg
  */
-/* The `:hover` / `:focus` / `:active` / `:visited` / `:link` / `:target` state
- * bits. Returns 1 when the identifier was recognised. */
+/**
+ * @brief 解析交互状态伪类并置对应状态位 / Parse an interaction state pseudo-class and set its bit
+ *
+ * @param[in,out] out 目标复合选择器 / Target compound selector
+ * @param[in]     ident 伪类标识符 / Pseudo-class identifier
+ *
+ * @return 识别成功返回 1，否则 0 / 1 when recognised, 0 otherwise
+ *
+ * @note 涵盖 `hover`、`focus`（含 `-visible`/`-within`）、`active`、`visited`、`link`（含 `any-link`）与 `target` / Covers `hover`, `focus` (with `-visible`/`-within`), `active`, `visited`, `link` (and `any-link`) and `target`
+ */
 static int pseudo_state_bit(HpeCompound *out, const char *ident)
 {
     if (hpe_str_ieq(ident, "hover"))
@@ -4543,8 +4676,16 @@ static int pseudo_state_bit(HpeCompound *out, const char *ident)
     return 1;
 }
 
-/* The `:first-child` family and `:empty` / `:checked` / `:disabled` / `:enabled`
- * structural bits. Returns 1 when recognised. */
+/**
+ * @brief 解析结构伪类并置对应结构位 / Parse a structural pseudo-class and set its bit
+ *
+ * @param[in,out] out 目标复合选择器 / Target compound selector
+ * @param[in]     ident 伪类标识符 / Pseudo-class identifier
+ *
+ * @return 识别成功返回 1，否则 0 / 1 when recognised, 0 otherwise
+ *
+ * @note 涵盖 `:first-child` 一族与 `:empty`/`:checked`/`:disabled`/`:enabled` / Covers the `:first-child` family and `:empty`/`:checked`/`:disabled`/`:enabled`
+ */
 static int pseudo_structural_bit(HpeCompound *out, const char *ident)
 {
     if (hpe_str_ieq(ident, "first-child"))
@@ -4572,8 +4713,20 @@ static int pseudo_structural_bit(HpeCompound *out, const char *ident)
     return 1;
 }
 
-/* The `:nth-*()` family: pick the target slot and parse the `an+b` argument.
- * Returns 1 on success, 0 when the argument is malformed. */
+/**
+ * @brief 按 `:nth-*` 名选中槽位并解析参数 / Pick the `:nth-*` slot by name and parse its argument
+ *
+ * @param[in,out] out 目标复合选择器 / Target compound selector
+ * @param[in,out] pp 解析游标指针 / Parse cursor pointer
+ * @param[in]     end 输入缓冲区末尾 / End of the input buffer
+ * @param[in]     ident 伪类名（`nth-child` / `nth-last-child` / `nth-of-type`）/ Pseudo-class name
+ *
+ * @return 成功返回 1，参数非法返回 0 / 1 on success, 0 when the argument is malformed
+ *
+ * @note 未识别的标识符回落到 `nth-last-of-type` 槽 / An unrecognised identifier falls back to the `nth-last-of-type` slot
+ *
+ * @see parse_nth_arg
+ */
 static int pseudo_nth_arg(HpeCompound *out, const char **pp, const char *end, const char *ident)
 {
     HpeNth *dst = &out->nth_last_of_type;
@@ -5281,7 +5434,16 @@ static int element_is_empty(const HpeDomNode *node)
  *
  * @see attr_op_matches class_list_contains nth_matches hpe_css_sel_matches_node
  */
-/* State pseudo-classes driven by the node's interaction flags and attributes. */
+/**
+ * @brief 校验交互状态伪类是否匹配节点 / Test the interaction-state pseudo-classes against a node
+ *
+ * @param[in]     c 复合选择器 / The compound selector
+ * @param[in]     node 待测试的 DOM 节点 / DOM node to test
+ *
+ * @return 全部满足返回 1，否则 0 / 1 when every condition passes, 0 otherwise
+ *
+ * @note `link` 要求 `<a>`/`<area>` 且带 `href`；`enabled` 要求表单控件且无 `disabled` / `link` requires an `a`/`area` carrying `href`; `enabled` requires a form control without `disabled`
+ */
 static int compound_state_matches(const HpeCompound *c, const HpeDomNode *node)
 {
     if ((c->pseudo & HPE_PS_HOVER) && !node->hovered)
@@ -5317,7 +5479,16 @@ static int compound_state_matches(const HpeCompound *c, const HpeDomNode *node)
     return 1;
 }
 
-/* Positional pseudo-classes: the `:first-child` family, `:empty`, and `an+b`. */
+/**
+ * @brief 校验结构/位置伪类是否匹配节点 / Test the structural and positional pseudo-classes against a node
+ *
+ * @param[in]     c 复合选择器 / The compound selector
+ * @param[in]     node 待测试的 DOM 节点 / DOM node to test
+ *
+ * @return 全部满足返回 1，否则 0 / 1 when every condition passes, 0 otherwise
+ *
+ * @note `:first-child` 一族按元素序号与总数判断，`an+b` 同时作用于 child 与 of-type 两组槽位 / The `:first-child` family uses the element index and total count; the `an+b` forms apply to both the child and of-type slots
+ */
 static int compound_positional_matches(const HpeCompound *c, const HpeDomNode *node)
 {
     if (c->pseudo & (HPE_PS_FIRST_CHILD | HPE_PS_LAST_CHILD | HPE_PS_ONLY_CHILD |
@@ -5357,7 +5528,18 @@ static int compound_positional_matches(const HpeCompound *c, const HpeDomNode *n
     return 1;
 }
 
-/* The id, class list and attribute selectors. */
+/**
+ * @brief 校验 id、类与属性选择器是否匹配 / Test the id, class and attribute selectors
+ *
+ * @param[in]     c 复合选择器 / The compound selector
+ * @param[in]     node 待测试的 DOM 节点 / DOM node to test
+ *
+ * @return 全部满足返回 1，否则 0 / 1 when every condition passes, 0 otherwise
+ *
+ * @note 每个类名都必须在 `class` 属性中以独立词出现 / Every class name must appear as a separate word in the `class` attribute
+ *
+ * @see class_list_contains attr_op_matches
+ */
 static int compound_ident_matches(const HpeCompound *c, const HpeDomNode *node)
 {
     int i;
@@ -5383,7 +5565,16 @@ static int compound_ident_matches(const HpeCompound *c, const HpeDomNode *node)
     return 1;
 }
 
-/* `:not(...)` fails on any hit; `:is(...)` needs at least one. */
+/**
+ * @brief 校验 `:not()` 与 `:is()` 的参数 / Test the `:not()` and `:is()` arguments
+ *
+ * @param[in]     c 复合选择器 / The compound selector
+ * @param[in]     node 待测试的 DOM 节点 / DOM node to test
+ *
+ * @return 满足返回 1，否则 0 / 1 when satisfied, 0 otherwise
+ *
+ * @note `:not()` 任一命中即失败，`:is()` 至少一个命中才通过 / Any `:not()` hit fails the match, while `:is()` needs at least one hit
+ */
 static int compound_logical_matches(const HpeCompound *c, const HpeDomNode *node)
 {
     int i;
@@ -5525,8 +5716,9 @@ static int selector_matches(const HpeSelector *sel, const HpeDomNode *node)
     }
     return 1;
 }
-
 /* ---------------- media queries ---------------- */
+
+
 
 /**
  * @brief 把媒体特性名映射为 `HPE_MF_*` 编号 / Map a media feature name to its `HPE_MF_*` id
@@ -5936,8 +6128,17 @@ static void sheet_add_rule(HpeStylesheet *sheet, HpeRule *rule,
  *
  * @see supports_condition_ok
  */
-/* The enumerated value set for a property, or NULL when the property accepts
- * any value. */
+/**
+ * @brief 返回属性的可枚举取值集合 / Return a property's enumerable value set
+ *
+ * @param[in]     name 属性名（小写）/ Property name in lower case
+ *
+ * @return 以 `NULL` 结尾的取值表；属性接受任意值时返回 `NULL` / The NULL-terminated value table, or `NULL` when the property accepts any value
+ *
+ * @note 仅覆盖 `display`/`position`/`overflow*`/`float`/`text-align`/`flex-direction`/`flex-wrap`/`box-sizing`/`visibility`/`scrollbar-width` / Only the listed properties are covered
+ *
+ * @see supports_value_ok supports_condition_ok
+ */
 static const char *const *supports_value_set(const char *name)
 {
     static const char *const display_vals[] = {"none", "inline", "block", "inline-block", "flex",
@@ -5980,6 +6181,18 @@ static const char *const *supports_value_set(const char *name)
     return NULL;
 }
 
+/**
+ * @brief 判断属性取值是否受支持 / Test whether a property value is supported
+ *
+ * @param[in]     name 属性名 / Property name
+ * @param[in]     value 属性值 / Property value
+ *
+ * @return 支持返回 1，否则 0 / 1 when supported, 0 otherwise
+ *
+ * @note 属性不在取值表中即视为支持；`scrollbar-width` 另接受非负长度 / A property absent from the value table counts as supported, and `scrollbar-width` also accepts any non-negative length
+ *
+ * @see supports_value_set
+ */
 static int supports_value_ok(const char *name, const char *value)
 {
     const char *const *tbl = supports_value_set(name);
@@ -6077,9 +6290,18 @@ static int supports_condition_ok(const char *text, size_t len)
  *
  * @see supports_condition_ok parse_at_rule
  */
-/* When the whole condition is wrapped in one matching pair of parentheses,
- * unwrap it so `and`/`or`/`not` inside become visible. Returns 1 when the
- * caller should recurse into `buf + 1 .. len - 2`. */
+/**
+ * @brief 判断整条条件是否被一对外层括号包裹 / Test whether the whole condition is wrapped in one outer parenthesis pair
+ *
+ * @param[in]     buf 已去首尾空白的条件文本 / Condition text with outer spaces removed
+ * @param[in]     len 文本长度 / Text length
+ *
+ * @return 应递归剥去外层括号返回 1，裸 `(prop: value)` 组返回 2，否则 0 / 1 to recurse past the outer pair, 2 for a bare `(prop: value)` group, 0 otherwise
+ *
+ * @note 仅当第一对括号覆盖整段条件时才返回非 0 / A non-zero result requires the first pair to span the whole condition
+ *
+ * @see eval_supports supports_condition_ok
+ */
 static int supports_unwrap_parens(const char *buf, size_t len)
 {
     int depth = 0;
@@ -6106,9 +6328,18 @@ static int supports_unwrap_parens(const char *buf, size_t len)
 
 static int eval_supports(const char *text, size_t len);
 
-/* Split at the first top-level ` and ` / ` or ` outside parentheses and
- * evaluate both sides. Returns -1 when no top-level operator is present, else
- * 0 or 1 for the combined result. */
+/**
+ * @brief 在顶层 ` and `/` or ` 处切分并求值 / Split at the first top-level ` and `/` or ` and evaluate both sides
+ *
+ * @param[in]     buf 已去首尾空白的条件文本 / Condition text with outer spaces removed
+ * @param[in]     len 文本长度 / Text length
+ *
+ * @return 无顶层运算符返回 -1，否则返回合并后的 0/1 / -1 when no top-level operator is present, otherwise the combined 0/1
+ *
+ * @note 括号内的运算符不算顶层 / Operators inside parentheses are not top-level
+ *
+ * @see eval_supports
+ */
 static int supports_eval_split(const char *buf, size_t len)
 {
     int depth = 0;
@@ -6142,6 +6373,21 @@ static int supports_eval_split(const char *buf, size_t len)
            eval_supports(op + 4, len - (size_t)(op - buf) - 4);
 }
 
+/**
+ * @brief 求值 `@supports` 条件 / Evaluate a `@supports` condition
+ *
+ * @details 支持 `(prop: value)`、`not <cond>`、`<cond> and <cond>` 与 `<cond> or <cond>`；先剥外层括号，再处理 `not`，然后按顶层 `and`/`or` 递归求值，剩余交给 supports_condition_ok。
+ *          Supports `(prop: value)`, `not <cond>`, `<cond> and <cond>` and `<cond> or <cond>`; it unwraps the outer parentheses, then handles `not`, then recurses over a top-level `and`/`or`, leaving the rest to supports_condition_ok.
+ *
+ * @param[in]     text 条件文本 / Condition text
+ * @param[in]     len 文本长度 / Text length
+ *
+ * @return 条件成立返回 1，否则 0 / 1 when the condition holds, 0 otherwise
+ *
+ * @note 空白条件或超出内部缓冲长度时保守返回 0 / A blank condition or one longer than the internal buffer conservatively returns 0
+ *
+ * @see supports_condition_ok supports_unwrap_parens supports_eval_split
+ */
 static int eval_supports(const char *text, size_t len)
 {
     char buf[256];
@@ -6171,8 +6417,9 @@ static int eval_supports(const char *text, size_t len)
         return split;
     return supports_condition_ok(buf, len);
 }
-
 /* ---------------- @keyframes ---------------- */
+
+
 
 /**
  * @brief 把一个 keyframe 选择器换算成百分比 / Convert one keyframe selector into a percentage
@@ -6657,8 +6904,9 @@ void hpe_css_free(HpeStylesheet *sheet)
         hpe_free(sheet->props);
     memset(sheet, 0, sizeof(*sheet));
 }
-
 /* ---------------- cascade ---------------- */
+
+
 
 /**
  * @brief 按掩码拷贝四边的 margin/padding/边框宽/inset / Copy the four-sided margin, padding, border-width and inset longhands selected by a mask
@@ -7520,6 +7768,22 @@ static void collect_pseudo_matches(const HpeStylesheet *sheet, const HpeDomNode 
     }
 }
 
+/**
+ * @brief 计算 `::before` / `::after` 伪元素的计算样式 / Compute a `::before` / `::after` pseudo-element's computed style
+ *
+ * @details 以宿主元素的计算样式为基底继承可继承属性并拷贝颜色/字体等关键标量，套用末段带同向伪元素的选择器命中规则，最后解析 `var()`；结果保留「已声明」位。
+ *          Starting from the host element's computed style it inherits the inheritable properties and copies key scalars such as colour and font, applies the rules whose final compound carries the matching pseudo-element, resolves `var()`, and keeps the declared bits.
+ *
+ * @param[in,out] sheet 样式表；为 `NULL` 时只用宿主样式 / Stylesheet; when `NULL` only the host style is used
+ * @param[in]     node 宿主元素 / Host element
+ * @param[in]     host_style 宿主元素的计算样式；可为 `NULL` / The host element's computed style; may be `NULL`
+ * @param[in]     which `HPE_PE_BEFORE` 或 `HPE_PE_AFTER` / `HPE_PE_BEFORE` or `HPE_PE_AFTER`
+ * @param[out]    out 接收计算后的样式 / Receives the computed style
+ *
+ * @note 只有末段复合选择器带有同向伪元素的选择器才参与匹配 / Only selectors whose final compound carries the matching pseudo-element take part
+ *
+ * @see hpe_css_compute collect_pseudo_matches
+ */
 void hpe_css_compute_pseudo(HpeStylesheet *sheet, const HpeDomNode *node, const HpeStyle *host_style,
                             int which, HpeStyle *out)
 {
@@ -7557,6 +7821,18 @@ void hpe_css_compute_pseudo(HpeStylesheet *sheet, const HpeDomNode *node, const 
     *out = style;
 }
 
+/**
+ * @brief 读取计算样式中的自定义属性值 / Read a custom property from a computed style
+ *
+ * @param[in]     style 计算样式 / Computed style
+ * @param[in]     name 属性名（可带或不带 `--`）/ Property name, with or without `--`
+ * @param[out]    out 接收值的缓冲 / Buffer receiving the value
+ * @param[in]     n 缓冲容量（字节）/ Capacity of the buffer in bytes
+ *
+ * @return 找到返回 1，否则 0 / 1 when found, 0 otherwise
+ *
+ * @warning 任一参数为 `NULL` 或 `n` 为 0 时返回 0 / Returns 0 when any argument is `NULL` or `n` is 0
+ */
 int hpe_css_style_custom_value(const HpeStyle *style, const char *name, char *out, size_t n)
 {
     int i;

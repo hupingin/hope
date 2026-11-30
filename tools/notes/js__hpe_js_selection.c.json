@@ -1,0 +1,17 @@
+{
+  "hpe_js_sel_set_api": {
+    "brief": "注册引擎侧的选区读写接口 / Register the engine-side selection access interface",
+    "params": {
+      "api": "in:指向接口虚表的指针；传 `NULL` 表示清空注册 / Pointer to the interface vtable; `NULL` clears the registration"
+    },
+    "note": "接口被拷贝到文件级静态变量 `g_sel_api`，调用方无需保留生命周期 / The interface is copied into the file-static `g_sel_api`, so the caller need not keep it alive",
+    "see": "hpe_js_sel_install"
+  },
+  "hpe_js_sel_install": {
+    "brief": "安装 `document.createRange()` 与 `window.getSelection()` / Install `document.createRange()` and `window.getSelection()`",
+    "params": {
+      "js": "JS 运行时上下文 / JS runtime context"
+    },
+    "note": "仅当全局 `document` 存在时才挂 `createRange`；`getSelection` 总是挂到全局对象上 / `createRange` is attached only when a global `document` exists; `getSelection` is always attached to the global object"
+  }
+}
