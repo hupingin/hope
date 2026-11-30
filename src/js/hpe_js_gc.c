@@ -124,7 +124,7 @@ static JsChunkHdr *chunk_of(HpeJs *js, void *p)
     if (!p)
         return NULL;
     for (b = js->blocks; b; b = b->next) {
-        JsChunkHdr *h;
+        JsChunkHdr *h = NULL;
         if (c < b->mem || c >= b->mem + b->used)
             continue;
         if (((uintptr_t)c - (uintptr_t)b->mem) % 8 != 0)
@@ -189,7 +189,7 @@ static void scan_range_internal(HpeJs *js, void *lo, void *hi)
         return;
     for (p = (char *)(((uintptr_t)lo + 7u) & ~(uintptr_t)7u);
          p + sizeof(void *) <= (char *)hi; p += sizeof(void *)) {
-        void *cand;
+        void *cand = NULL;
         memcpy(&cand, p, sizeof(cand));
         chunk_mark(js, chunk_of(js, cand));
     }
@@ -287,7 +287,7 @@ static void scan_dom_node(HpeJs *js, HpeDomNode *node)
 static void gather_roots(HpeJs *js, jmp_buf *regs)
 {
     char sp_local;
-    JsModule *m;
+    JsModule *m = NULL;
     /* registers first (callee-saved registers can hold the only reference) */
     scan_range_internal(js, regs, (char *)regs + sizeof(*regs));
     /* the HpeJs struct itself: global env/obj, job queue heads, module
@@ -363,7 +363,7 @@ static size_t sweep(HpeJs *js)
 {
     size_t live = 0;
     size_t freed = 0;
-    JsBlock *b;
+    JsBlock *b = NULL;
     js->gc_free = NULL;
     for (b = js->blocks; b; b = b->next) {
         char *cursor = b->mem;
@@ -410,7 +410,7 @@ size_t hpe_js_gc_collect(HpeJs *js)
 {
     jmp_buf regs;
     void *saved_free = js->gc_free;
-    size_t live;
+    size_t live = 0;
     /* the free list must NOT act as a root: sweep rebuilds it from scratch,
      * and marking it would retain every freed chunk (each holds the next
      * pointer of the chain) */

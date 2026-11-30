@@ -79,7 +79,7 @@ void hpe_fill_rect(HpePixmap *pm, HpeRect rect, HpeColor color)
 void hpe_fill_rect_i(HpePixmap *pm, int x, int y, int w, int h, HpeColor color)
 {
     int row, col;
-    uint32_t src;
+    uint32_t src = 0;
 
     if (!pm || !pm->pixels || color.a == 0 || w <= 0 || h <= 0)
         return;
@@ -104,7 +104,7 @@ void hpe_fill_rect_i(HpePixmap *pm, int x, int y, int w, int h, HpeColor color)
     src = hpe_argb(color);
     if (color.a == 255) {
         uint32_t *row_ptr;
-        int i;
+        int i = 0;
         for (row = y; row < y + h; row++) {
             row_ptr = pm->pixels + (size_t)row * (size_t)pm->width + x;
             for (i = 0; i < w; i++)
@@ -137,8 +137,8 @@ void hpe_fill_rect_i(HpePixmap *pm, int x, int y, int w, int h, HpeColor color)
 void hpe_draw_text_mask(HpePixmap *pm, int x, int y, const HpeTextMask *mask, HpeColor color)
 {
     int row, col;
-    int top;
-    uint32_t src;
+    int top = 0;
+    uint32_t src = 0;
 
     if (!pm || !pm->pixels || !mask || !mask->coverage || color.a == 0)
         return;
@@ -148,15 +148,15 @@ void hpe_draw_text_mask(HpePixmap *pm, int x, int y, const HpeTextMask *mask, Hp
 
     for (row = 0; row < mask->height; row++) {
         int dy = top + row;
-        const unsigned char *cov_row;
-        uint32_t *dst_row;
+        const unsigned char *cov_row = NULL;
+        uint32_t *dst_row = NULL;
         if (dy < pm->clip_y0 || dy >= pm->clip_y1)
             continue;
         cov_row = mask->coverage + (size_t)row * (size_t)mask->width;
         dst_row = pm->pixels + (size_t)dy * (size_t)pm->width;
         for (col = 0; col < mask->width; col++) {
             int dx = x + col;
-            uint32_t a;
+            uint32_t a = 0;
             if (dx < pm->clip_x0 || dx >= pm->clip_x1)
                 continue;
             if (!cov_row[col])
@@ -184,7 +184,7 @@ void hpe_draw_text_mask(HpePixmap *pm, int x, int y, const HpeTextMask *mask, Hp
 static void blend_px_pm(HpePixmap *pm, int x, int y, HpeColor c, float cov)
 {
     uint32_t *dst, d;
-    float a, ia, dr, dg, db;
+    float a = 0, ia = 0, dr = 0, dg = 0, db = 0;
 
     if (!pm || !pm->pixels)
         return;
@@ -359,7 +359,7 @@ void hpe_stroke_round_rect(HpePixmap *pm, HpeRect rect, float radius, float widt
 static void stop_sample(const HpeRasterStop *stops, int n, float t, HpeColor *out)
 {
     int i;
-    float prev_pos, span;
+    float prev_pos = 0, span = 0;
     if (n <= 0) {
         *out = hpe_rgba(0, 0, 0, 0);
         return;
@@ -465,7 +465,7 @@ void hpe_fill_linear_gradient(HpePixmap *pm, HpeRect rect, float angle_deg,
         for (px = x0; px < x1; px++) {
             float proj = ((float)px + 0.5f) * dx + ((float)py + 0.5f) * dy;
             float t = (proj - t0) / len;
-            HpeColor c;
+            HpeColor c = {0};
             if (t < 0.0f)
                 t = 0.0f;
             if (t > 1.0f)
@@ -499,13 +499,13 @@ static void gradient_fill_scratch(HpePixmap *local, float dx, float dy, const Hp
     float cx = (float)w * 0.5f, cy = (float)h * 0.5f;
     float len = fabsf((float)w * dx) + fabsf((float)h * dy);
     float t0 = cx * dx + cy * dy - len * 0.5f;
-    int px, py;
+    int px = 0, py = 0;
     for (py = 0; py < h; py++) {
         uint32_t *row = local->pixels + (size_t)py * (size_t)w;
         for (px = 0; px < w; px++) {
             float proj = ((float)px + 0.5f) * dx + ((float)py + 0.5f) * dy;
             float t = len > 0.0f ? (proj - t0) / len : 0.0f;
-            HpeColor c;
+            HpeColor c = {0};
             if (t < 0.0f)
                 t = 0.0f;
             if (t > 1.0f)
@@ -535,7 +535,7 @@ static void gradient_composite_rrect(HpePixmap *pm, const HpePixmap *local, HpeR
     float hw = rect.w * 0.5f, hh = rect.h * 0.5f;
     float rcx = rect.x + hw, rcy = rect.y + hh;
     float r = radius;
-    int x0, y0, x1, y1, px, py;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0, px = 0, py = 0;
     if (r > hw)
         r = hw;
     if (r > hh)
@@ -548,9 +548,9 @@ static void gradient_composite_rrect(HpePixmap *pm, const HpePixmap *local, HpeR
         for (px = x0; px < x1; px++) {
             float d = rrect_sdf((float)px + 0.5f, (float)py + 0.5f, rcx, rcy, hw, hh, r);
             float cov = 0.5f - d;
-            int sx, sy;
-            HpeColor c;
-            uint32_t p;
+            int sx = 0, sy = 0;
+            HpeColor c = {0};
+            uint32_t p = 0;
             if (cov <= 0.0f)
                 continue;
             if (cov > 1.0f)
@@ -622,7 +622,7 @@ static void grad_fill_sampled(HpePixmap *local, GradSampler fn, void *ud)
     for (py = 0; py < h; py++) {
         uint32_t *row = local->pixels + (size_t)py * (size_t)w;
         for (px = 0; px < w; px++) {
-            HpeColor c;
+            HpeColor c = {0};
             fn(ud, (float)px + 0.5f, (float)py + 0.5f, &c);
             row[px] = hpe_argb(c);
         }
@@ -771,7 +771,7 @@ void hpe_fill_radial_gradient(HpePixmap *pm, HpeRect rect, float radius, float c
                               float rx, float ry, const HpeRasterStop *stops, int stop_count)
 {
     HpePixmap local;
-    GradRadialUd ud;
+    GradRadialUd ud = {0};
 
     if (!pm || !pm->pixels || stop_count <= 0 || rx <= 0.0f || ry <= 0.0f)
         return;
@@ -814,7 +814,7 @@ void hpe_fill_conic_gradient(HpePixmap *pm, HpeRect rect, float radius, float cx
                              float from_deg, const HpeRasterStop *stops, int stop_count)
 {
     HpePixmap local;
-    GradConicUd ud;
+    GradConicUd ud = {0};
 
     if (!pm || !pm->pixels || stop_count <= 0)
         return;

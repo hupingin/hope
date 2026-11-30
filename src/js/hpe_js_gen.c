@@ -169,7 +169,7 @@ static void gen_body(void *ud)
 {
     HpeJsGen *g = gen_of(ud);
     HpeJs *js = g->js;
-    JsValue out;
+    JsValue out = {0};
 
     if (setjmp(js->jmp) == 0) {
         out = js_run_generator_body(js, g->fn, g->closure, g->this_v, g->args, g->argc);
@@ -210,8 +210,8 @@ static void gen_body(void *ud)
 static int gen_resume(HpeJsGen *g)
 {
     HpeJs *js = g->js;
-    HpeJsGen *prev;
-    int r;
+    HpeJsGen *prev = NULL;
+    int r = 0;
 
     if (!g->coro)
         return 0;
@@ -391,7 +391,7 @@ JsValue hpe_js_gen_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, 
 {
     HpeJsGen *g = (HpeJsGen *)hpe_js_alloc_typed(js, sizeof(*g), GC_T_GEN);
     JsObj *o = js_object_raw(js);
-    int i;
+    int i = 0;
 
     if (!js->gc_scan_gen)
         js->gc_scan_gen = hpe_js_gen_gc_scan;
@@ -608,7 +608,7 @@ void *hpe_js_gen_coro(HpeJs *js, HpeJsGen *g)
 void hpe_js_gen_gc_scan(HpeJs *js, void *state)
 {
     HpeJsGen *g = (HpeJsGen *)state;
-    void *lo, *hi;
+    void *lo = NULL, *hi = NULL;
     if (g && g->coro && hpe_coro_stack_range(g->coro, &lo, &hi))
         hpe_js_gc_scan_range(js, lo, hi);
 }

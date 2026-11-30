@@ -86,7 +86,7 @@ static unsigned node_mask(HpeDomNode *n)
 static int filter_code(HpeJs *js, JsValue filter, HpeDomNode *n)
 {
     JsValue fn = filter;
-    JsValue arg, r;
+    JsValue arg = {0}, r = {0};
     if (filter.t == JS_OBJ && filter.obj && !js_is_callable(fn))
         fn = js_obj_get(js, filter.obj, "acceptNode");
     if (!js_is_callable(fn))
@@ -113,7 +113,7 @@ static int node_accept(HpeJs *js, JsObj *self, HpeDomNode *n, int *reject)
     JsValue what = js_obj_get(js, self, "whatToShow");
     JsValue filter = js_obj_get(js, self, "filter");
     unsigned mask = (unsigned)js_to_number(js, what);
-    int code;
+    int code = 0;
     *reject = 0;
     if (!(node_mask(n) & mask))
         return 0;
@@ -287,7 +287,7 @@ static HpeDomNode *ancestor_visible(HpeJs *js, JsObj *self, HpeDomNode *root,
                                     HpeDomNode *cur)
 {
     HpeDomNode *p = cur ? cur->parent : NULL;
-    int reject;
+    int reject = 0;
     while (p) {
         if (node_accept(js, self, p, &reject))
             return p;
@@ -343,7 +343,7 @@ static HpeDomNode *last_child_visible(HpeJs *js, JsObj *self, HpeDomNode *root,
         return NULL;
     while (guard++ < 100000) {
         HpeDomNode *nx = tree_next(root, n);
-        int reject;
+        int reject = 0;
         if (!nx || !is_under(nx, cur))
             break;
         n = nx;
@@ -375,7 +375,7 @@ static HpeDomNode *sibling_visible(HpeJs *js, JsObj *self, HpeDomNode *root,
         return NULL;
     while (guard++ < 100000) {
         HpeDomNode *nx = dir > 0 ? tree_next(root, n) : tree_prev(root, n);
-        int reject;
+        int reject = 0;
         if (!nx)
             return NULL;
         n = nx;
@@ -485,7 +485,7 @@ static JsValue iter_step(HpeJs *js, JsObj *self, int dir)
 static JsValue walker_method(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     int mode = (int)(intptr_t)ud;
-    JsObj *self;
+    JsObj *self = NULL;
     HpeDomNode *root, *cur, *found = NULL;
     HPE_UNUSED(args);
     HPE_UNUSED(argc);

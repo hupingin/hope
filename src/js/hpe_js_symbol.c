@@ -39,7 +39,7 @@ static long long g_sym_next = 1;
 JsValue js_symbol_new(HpeJs *js, const char *desc)
 {
     HpeSymbol *s = (HpeSymbol *)hpe_js_alloc(js, sizeof(HpeSymbol));
-    JsValue v;
+    JsValue v = {0};
     s->id = g_sym_next++;
     s->desc = desc ? hpe_js_strdup(js, desc) : NULL;
     s->well_known = 0;
@@ -404,14 +404,14 @@ static void def_fn(HpeJs *js, JsObj *target, const char *name, JsNativeFn fn, in
 void hpe_js_symbol_install(HpeJs *js)
 {
     JsObj *proto = js_object_raw(js);
-    JsObj *ctor;
-    JsValue desc_getter;
+    JsObj *ctor = NULL;
+    JsValue desc_getter = {0};
     static const char *const names[] = {
         "iterator", "asyncIterator", "toStringTag", "hasInstance", "isConcatSpreadable",
         "species",  "match",         "matchAll",    "replace",     "search",
         "split",    "toPrimitive",   "unscopables",
     };
-    size_t i;
+    size_t i = 0;
     proto->proto = js->object_proto;
     proto->class_name = "Symbol";
     js->symbol_proto = proto;
@@ -429,7 +429,7 @@ void hpe_js_symbol_install(HpeJs *js)
     js_obj_set_accessor(js, proto, "description", desc_getter, js_undef());
     js_obj_set(js, js->global_obj, "Symbol", js_objval(ctor));
     for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        char buf[40];
+        char buf[40] = {0};
         snprintf(buf, sizeof(buf), "Symbol.%s", names[i]);
         js_obj_set(js, ctor, names[i], js_symbol_well_known(js, buf));
     }

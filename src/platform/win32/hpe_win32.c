@@ -82,7 +82,7 @@ static int cp_to_wchars(uint32_t cp, wchar_t out[2]); /* defined in the font sec
 static int hope_register_class(HINSTANCE inst)
 {
     static int registered = 0;
-    WNDCLASSEXW wc;
+    WNDCLASSEXW wc = {0};
     if (registered)
         return 1;
     ZeroMemory(&wc, sizeof(wc));
@@ -120,7 +120,7 @@ static HWND hope_create_hwnd(HINSTANCE inst, const char *title, int width, int h
                              HpeWindow *win)
 {
     wchar_t wtitle[512];
-    RECT rc;
+    RECT rc = {0};
     utf8_to_wide(title ? title : "Hope", wtitle, 512);
     rc.left = 0;
     rc.top = 0;
@@ -287,8 +287,8 @@ static int hope_mods(void)
 static void hope_blit(HpeWindow *win)
 {
     HDC hdc;
-    BITMAPINFO bmi;
-    PAINTSTRUCT ps;
+    BITMAPINFO bmi = {0};
+    PAINTSTRUCT ps = {0};
 
     if (!win || !win->hwnd)
         return;
@@ -383,12 +383,12 @@ static LRESULT hope_on_mouse(HpeWindow *win, HWND hwnd, LPARAM lparam, int butto
 static LRESULT hope_on_drop_files(HpeWindow *win, HDROP drop)
 {
     POINT pt;
-    UINT n, i, len;
+    UINT n = {0}, i = {0}, len = {0};
     int count = 0, bytes;
     const char **paths;
     char **owned;
-    wchar_t wpath[MAX_PATH];
-    char utf8[MAX_PATH * 4];
+    wchar_t wpath[MAX_PATH] = {0};
+    char utf8[MAX_PATH * 4] = {0};
 
     if (win->cb.on_drop_files) {
         n = DragQueryFileW(drop, 0xFFFFFFFF, NULL, 0);
@@ -460,7 +460,7 @@ static LRESULT hope_on_char(HpeWindow *win, WPARAM wparam)
 static int ime_get_string_w(HIMC imc, DWORD index, char *utf8, size_t n)
 {
     LONG wlen = ImmGetCompositionStringW(imc, index, NULL, 0);
-    wchar_t *w;
+    wchar_t *w = NULL;
     int ok = 0;
     if (wlen <= 0)
         return 0;
@@ -500,7 +500,7 @@ static int ime_get_string_w(HIMC imc, DWORD index, char *utf8, size_t n)
 static LRESULT hope_on_ime_composition(HpeWindow *win, HWND hwnd, LPARAM lparam)
 {
     HIMC imc = ImmGetContext(hwnd);
-    char utf8[1024];
+    char utf8[1024] = {0};
     if (!imc)
         return 0;
     if ((lparam & GCS_COMPSTR) && win->cb.on_ime_compose) {
@@ -766,7 +766,7 @@ void hpe_window_destroy(HpeWindow *win)
 double hpe_time_seconds(void)
 {
     static LARGE_INTEGER freq;
-    LARGE_INTEGER now;
+    LARGE_INTEGER now = {0};
     if (freq.QuadPart == 0)
         QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&now);
@@ -786,7 +786,7 @@ double hpe_time_epoch_ms(void)
 {
     /* FILETIME counts 100 ns ticks since 1601-01-01 UTC; shift to the Unix epoch */
     FILETIME ft;
-    ULARGE_INTEGER u;
+    ULARGE_INTEGER u = {0};
     GetSystemTimeAsFileTime(&ft);
     u.LowPart = ft.dwLowDateTime;
     u.HighPart = ft.dwHighDateTime;
@@ -825,9 +825,9 @@ static void tz_name_utf8(const WCHAR *w, char *out, int cap)
 static int tz_offset_for(const TIME_ZONE_INFORMATION *tzi, const SYSTEMTIME *utc, int *out_dst)
 {
     SYSTEMTIME loc;
-    FILETIME fa, fb;
-    ULARGE_INTEGER ua, ub;
-    double diff;
+    FILETIME fa = {0}, fb = {0};
+    ULARGE_INTEGER ua = {0}, ub = {0};
+    double diff = 0;
     if (!SystemTimeToTzSpecificLocalTime(tzi, utc, &loc))
         return 0;
     SystemTimeToFileTime(utc, &fa);
@@ -857,10 +857,10 @@ static int tz_offset_for(const TIME_ZONE_INFORMATION *tzi, const SYSTEMTIME *utc
 int hpe_time_utc_offset_minutes(double epoch_ms, char *out_name, size_t cap, int *out_dst)
 {
     DYNAMIC_TIME_ZONE_INFORMATION dyn;
-    TIME_ZONE_INFORMATION tzi;
-    ULARGE_INTEGER u;
-    SYSTEMTIME utc;
-    int ok;
+    TIME_ZONE_INFORMATION tzi = {0};
+    ULARGE_INTEGER u = {0};
+    SYSTEMTIME utc = {0};
+    int ok = 0;
 
     ZeroMemory(&dyn, sizeof(dyn));
     GetDynamicTimeZoneInformation(&dyn);
@@ -1065,9 +1065,9 @@ void hpe_coro_destroy(HpeCoro *coro)
 char *hpe_read_file(const char *path, size_t *out_size)
 {
     FILE *f;
-    long size;
-    char *buf;
-    size_t got;
+    long size = 0;
+    char *buf = NULL;
+    size_t got = 0;
 
     if (out_size)
         *out_size = 0;
@@ -1184,7 +1184,7 @@ void hpe_path_join(char *out, size_t out_size, const char *dir, const char *rel)
 void hpe_path_absolute(char *out, size_t out_size, const char *path)
 {
     char full[MAX_PATH * 2];
-    DWORD n;
+    DWORD n = {0};
 
     if (!out || out_size == 0)
         return;
@@ -1216,7 +1216,7 @@ void hpe_path_absolute(char *out, size_t out_size, const char *path)
 static char *wide_to_utf8_dup(const wchar_t *w, int len)
 {
     int n;
-    char *out;
+    char *out = NULL;
 
     if (!w)
         return NULL;
@@ -1299,8 +1299,8 @@ char *hpe_clipboard_get_text(void)
 int hpe_clipboard_set_text(const char *utf8)
 {
     wchar_t *w;
-    HGLOBAL mem;
-    SIZE_T bytes;
+    HGLOBAL mem = {0};
+    SIZE_T bytes = {0};
     int wlen, ok = 0;
 
     if (!utf8)
@@ -1386,7 +1386,7 @@ static const wchar_t *face_for_family(HpeFontFamily family)
 static HpePlatFont *plat_font_create_named(float pixel_size, int weight, const wchar_t *face)
 {
     HpePlatFont *font;
-    TEXTMETRICW tm;
+    TEXTMETRICW tm = {0};
     int px = (int)(pixel_size + 0.5f);
 
     if (px < 6)
@@ -1479,7 +1479,7 @@ int hpe_plat_font_covers(HpePlatFont *font, uint32_t codepoint)
 {
     wchar_t buf[2];
     WORD glyph = 0xFFFF;
-    int n;
+    int n = 0;
     if (!font)
         return 0;
     n = cp_to_wchars(codepoint, buf);
@@ -1581,8 +1581,8 @@ static int cp_to_wchars(uint32_t cp, wchar_t out[2])
 float hpe_plat_font_advance(HpePlatFont *font, uint32_t codepoint)
 {
     wchar_t buf[2];
-    int n;
-    SIZE sz;
+    int n = 0;
+    SIZE sz = {0};
     if (!font)
         return 0.0f;
     n = cp_to_wchars(codepoint, buf);
@@ -1628,9 +1628,9 @@ static void *mask_render(HpePlatFont *font, const wchar_t *wbuf, int wlen, float
 {
     BITMAPINFO bmi;
     void *bits = NULL;
-    HBITMAP hbm;
-    HDC memdc;
-    HGDIOBJ old_bm, old_font;
+    HBITMAP hbm = {0};
+    HDC memdc = {0};
+    HGDIOBJ old_bm = {0}, old_font = {0};
 
     ZeroMemory(&bmi, sizeof(bmi));
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -1690,7 +1690,7 @@ static void *mask_render(HpePlatFont *font, const wchar_t *wbuf, int wlen, float
 static unsigned char *mask_coverage(const void *bits, int count)
 {
     unsigned char *cov = (unsigned char *)hpe_alloc((size_t)count);
-    int i;
+    int i = 0;
     for (i = 0; i < count; i++) {
         const unsigned char *px = (const unsigned char *)bits + (size_t)i * 4;
         unsigned char v = px[0] > px[1] ? px[0] : px[1];
@@ -1721,9 +1721,9 @@ static unsigned char *mask_coverage(const void *bits, int count)
 int hpe_plat_font_mask(HpePlatFont *font, const char *utf8, int len, float dx, HpeTextMask *out)
 {
     wchar_t wbuf[8192];
-    int wlen, w, h;
-    SIZE sz;
-    void *bits;
+    int wlen = 0, w = 0, h = 0;
+    SIZE sz = {0};
+    void *bits = NULL;
     HBITMAP hbm = NULL;
 
     if (!out)
@@ -1797,7 +1797,7 @@ struct HpePlatEmojiFont {
 HpePlatEmojiFont *hpe_plat_emoji_font_create(float pixel_size)
 {
     HpePlatEmojiFont *ef;
-    WCHAR face[64];
+    WCHAR face[64] = {0};
     int px = (int)(pixel_size + 0.5f);
     if (px < 6)
         px = 6;
@@ -1846,8 +1846,8 @@ int hpe_plat_emoji_glyph(HpePlatEmojiFont *font, uint32_t glyph_id, HpeGlyphOutl
     GLYPHMETRICS gm;
     /* identity MAT2: each FIXED is {fract, value} / 单位 MAT2：FIXED 为 {小数, 整数} */
     MAT2 mat = {{0, 1}, {0, 0}, {0, 0}, {0, 1}};
-    DWORD size;
-    unsigned char *buf, *cov;
+    DWORD size = {0};
+    unsigned char *buf = NULL, *cov = NULL;
 
     if (!out)
         return 0;

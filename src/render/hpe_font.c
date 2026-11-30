@@ -131,7 +131,7 @@ HpeFont *hpe_font_get(float pixel_size, int weight, HpeFontFamily family)
 {
     int i;
     int px = (int)(pixel_size + 0.5f);
-    HpeFont *font;
+    HpeFont *font = NULL;
 
     if (px < 6)
         px = 6;
@@ -335,7 +335,7 @@ HpeFont *hpe_font_resolve(HpeFont *font, uint32_t codepoint)
 float hpe_font_advance(HpeFont *font, uint32_t codepoint)
 {
     HpeAdvEntry *e;
-    HpeFont *src;
+    HpeFont *src = NULL;
     if (!font)
         return 0.0f;
     src = hpe_font_resolve(font, codepoint);
@@ -398,7 +398,7 @@ float hpe_font_measure(HpeFont *font, const char *text, int len)
 static uint64_t mask_hash(const char *text, int len)
 {
     uint64_t h = 1469598103934665603ULL;
-    int i;
+    int i = 0;
     for (i = 0; i < len; i++) {
         h ^= (unsigned char)text[i];
         h *= 1099511628211ULL;
@@ -424,7 +424,7 @@ static void mask_slot(HpeFont *font, uint64_t key, HpeMaskEntry **out_empty, Hpe
 {
     size_t mask = HPE_MASK_CACHE_SIZE - 1;
     size_t idx = (size_t)((key ^ (key >> 32)) * 2654435761u) & mask;
-    size_t i;
+    size_t i = 0;
     *out_empty = NULL;
     *out_hit = NULL;
     for (i = 0; i < HPE_MASK_CACHE_SIZE; i++) {
@@ -502,7 +502,7 @@ static int run_is_simple(HpeFont *font, const char *text, int len)
         return 0;
     while (p < end) {
         uint32_t cp;
-        int n;
+        int n = 0;
         if (hpe_emoji_seq_len(p, (int)(end - p)) > 0)
             return 0;
         n = hpe_utf8_next(p, &cp);
@@ -605,7 +605,7 @@ static void mask_blit(unsigned char *dst, int dw, int dh, int dx0, int dy0, cons
             continue;
         for (x = 0; x < m->width; x++) {
             int tx = dx0 + x;
-            unsigned char v;
+            unsigned char v = 0;
             if (tx < 0 || tx >= dw)
                 continue;
             v = m->coverage[(size_t)y * m->width + x];
@@ -636,8 +636,8 @@ static int mask_compose(HpeFont *font, const char *text, int len, float dx, HpeT
 {
     HpeFontSeg *segs = (HpeFontSeg *)hpe_alloc(sizeof(HpeFontSeg) * (size_t)(len + 1));
     float acc, max_asc = 0.0f, max_desc = 0.0f;
-    unsigned char *cov;
-    int n, i, w, h, dest_baseline;
+    unsigned char *cov = NULL;
+    int n = 0, i = 0, w = 0, h = 0, dest_baseline = 0;
     if (!segs)
         return 0;
     memset(out, 0, sizeof(*out));
@@ -656,7 +656,7 @@ static int mask_compose(HpeFont *font, const char *text, int len, float dx, HpeT
         h = 1;
     cov = (unsigned char *)hpe_calloc((size_t)w * h, 1);
     for (i = 0; i < n; i++) {
-        HpeTextMask m;
+        HpeTextMask m = {0};
         if (!segs[i].font)
             continue;
         if (hpe_plat_font_mask(segs[i].font->plat, segs[i].text, segs[i].len, dx, &m)) {
@@ -755,9 +755,9 @@ static const HpeTextMask *mask_build_uncached(HpeFont *font, const char *text, i
 const HpeTextMask *hpe_font_mask_phase(HpeFont *font, const char *text, int len, float frac_x)
 {
     HpeMaskEntry *empty, *hit;
-    uint64_t key;
-    int phase, composed;
-    static HpeTextMask uncached;
+    uint64_t key = 0;
+    int phase = 0, composed = 0;
+    static HpeTextMask uncached = {0};
 
     if (!font || !font->plat || !text || len <= 0)
         return NULL;

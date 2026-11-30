@@ -169,8 +169,8 @@ typedef struct SvgCtx {
 static void blend_px(HpePixmap *pm, int x, int y, HpeColor c, float cov)
 {
     uint32_t *dst;
-    float a, ia, dr, dg, db, sr, sg, sb;
-    uint32_t d;
+    float a = 0, ia = 0, dr = 0, dg = 0, db = 0, sr = 0, sg = 0, sb = 0;
+    uint32_t d = 0;
 
     if (!pm || !pm->pixels)
         return;
@@ -199,7 +199,7 @@ static void blend_px(HpePixmap *pm, int x, int y, HpeColor c, float cov)
          * the compositor can weight the whole group by clip/mask factors */
         float da = (float)((d >> 24) & 0xFF) / 255.0f;
         float oa = a + da * ia;
-        int r, g, b;
+        int r = 0, g = 0, b = 0;
         if (oa <= 0.0f)
             return;
         r = (int)((sr * a + dr * da * ia) / oa + 0.5f);
@@ -288,7 +288,7 @@ static void stroke_capsule(HpePixmap *pm, float x0, float y0, float x1, float y1
     int bx1 = (int)ceilf(fmaxf(x0, x1) + hw) + 1;
     int by0 = (int)floorf(fminf(y0, y1) - hw) - 1;
     int by1 = (int)ceilf(fmaxf(y0, y1) + hw) + 1;
-    int px, py;
+    int px = 0, py = 0;
 
     if (width <= 0.0f)
         return;
@@ -297,7 +297,7 @@ static void stroke_capsule(HpePixmap *pm, float x0, float y0, float x1, float y1
             float wx = (float)px + 0.5f - x0;
             float wy = (float)py + 0.5f - y0;
             float t = len2 > 0.0f ? (wx * vx + wy * vy) / len2 : 0.0f;
-            float dx, dy, d;
+            float dx = 0, dy = 0, d = 0;
             if (t < 0.0f)
                 t = 0.0f;
             if (t > 1.0f)
@@ -396,7 +396,7 @@ static void polys_free(Polys *p)
 static void add_span(float *cov, int x0, int x1, float a, float b, float w)
 {
     int ia = (int)floorf(a), ib = (int)ceilf(b);
-    int i;
+    int i = 0;
     if (b <= a)
         return;
     for (i = ia; i < ib; i++) {
@@ -427,10 +427,10 @@ static void polys_bbox_clipped(Polys *p, HpePixmap *pm, float bx0, float by0, fl
                                int *ox0, int *oy0, int *ox1, int *oy1)
 {
     float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
-    int i;
+    int i = 0;
     for (i = 0; i < p->count; i++) {
         SubPath *sp = &p->subs[i];
-        int k;
+        int k = 0;
         for (k = 0; k < sp->count; k++) {
             float x = sp->pts[k * 2], y = sp->pts[k * 2 + 1];
             if (x < minx)
@@ -576,7 +576,7 @@ static HpeColor fill_grad_color(const SvgGrad *grad, HpeColor color, float dcx, 
                                 const float *lin, float len2, float rcx, float rcy, float rr)
 {
     HpeColor c;
-    float t;
+    float t = 0;
     if (grad && grad->kind == 1) {
         t = len2 > 1e-6f ? ((dcx - lin[0]) * lin[2] + (dcy - lin[1]) * lin[3]) / len2 : 0.0f;
         if (t < 0.0f)
@@ -616,10 +616,10 @@ static void fill_polys(SvgCtx *ctx, Polys *p, HpeColor color, const SvgGrad *gra
                        float bx0, float by0, float bx1, float by1)
 {
     HpePixmap *pm = ctx->pm;
-    int x0, y0, x1, y1, py;
-    float *cov;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0, py = 0;
+    float *cov = NULL;
     float lin[4] = {0, 0, 0, 0}, len2 = 0.0f, rcx = 0.0f, rcy = 0.0f, rr = 0.0f;
-    int i, s;
+    int i = 0, s = 0;
 
     if (p->count == 0)
         return;
@@ -638,7 +638,7 @@ static void fill_polys(SvgCtx *ctx, Polys *p, HpeColor color, const SvgGrad *gra
         grad_radial_proj(ctm, grad, &rcx, &rcy, &rr);
 
     for (py = y0; py < y1; py++) {
-        int px;
+        int px = 0;
         float *xs = NULL;
         int nx = 0, ncap = 0;
         memset(cov, 0, (size_t)(x1 - x0) * sizeof(float));
@@ -652,7 +652,7 @@ static void fill_polys(SvgCtx *ctx, Polys *p, HpeColor color, const SvgGrad *gra
         hpe_free(xs);
         for (px = 0; px < x1 - x0; px++) {
             float cvg = cov[px];
-            HpeColor c;
+            HpeColor c = {0};
             if (cvg <= 0.002f)
                 continue;
             if (cvg > 1.0f)
@@ -720,7 +720,7 @@ static int attr_num(HpeDomNode *n, const char *name, float *out)
 {
     const char *v = attr(n, name);
     char *end = NULL;
-    double d;
+    double d = 0;
     if (!v)
         return 0;
     d = strtod(v, &end);
@@ -768,7 +768,7 @@ static int attr_color(HpeDomNode *n, const char *name, HpeColor *out)
 static void ctx_apply_style(SvgCtx *ctx, HpeDomNode *n)
 {
     HpeColor c;
-    float f;
+    float f = 0;
     if (attr_color(n, "fill", &c)) {
         ctx->fill = c;
         ctx->has_fill = c.a > 0;
@@ -900,7 +900,7 @@ static int transform_read_args(const char **pp, float *v, int cap)
     int vn = 0;
     while (*p && *p != ')' && vn < cap) {
         char *end = NULL;
-        double d;
+        double d = 0;
         while (*p == ' ' || *p == ',' || *p == '\t' || *p == '\n' || *p == '\r')
             p++;
         if (*p == ')')
@@ -953,8 +953,8 @@ static Mat parse_transform(const char *s)
         return acc;
     while (*p) {
         char name[16];
-        float v[6];
-        int vn;
+        float v[6] = {0};
+        int vn = 0;
         while (*p == ' ' || *p == '\t' || *p == ',' || *p == '\n' || *p == '\r')
             p++;
         if (!*p)
@@ -986,7 +986,7 @@ static Mat parse_transform(const char *s)
 static HpeDomNode *find_by_id(HpeDomNode *root, const char *id)
 {
     HpeDomNode *c;
-    const char *v;
+    const char *v = NULL;
     if (!root)
         return NULL;
     v = hpe_dom_attr(root, "id");
@@ -1085,7 +1085,7 @@ static void parse_gradient_stop(HpeDomNode *c, SvgGrad *g)
 static int parse_gradient(HpeDomNode *n, SvgGrad *g)
 {
     HpeDomNode *c;
-    const char *units;
+    const char *units = NULL;
     memset(g, 0, sizeof(*g));
     if (hpe_str_ieq(n->tag, "linearGradient")) {
         g->kind = 1;
@@ -1202,10 +1202,10 @@ static int resolve_gradient(SvgCtx *ctx, HpeDomNode *n, const char *which, SvgGr
                             float ux0, float uy0, float ux1, float uy1)
 {
     const char *v = attr(n, which);
-    const char *hash;
-    char id[128];
-    HpeDomNode *def;
-    size_t len;
+    const char *hash = NULL;
+    char id[128] = {0};
+    HpeDomNode *def = NULL;
+    size_t len = 0;
 
     if (!v || strncmp(v, "url(", 4) != 0)
         return 0;
@@ -1250,7 +1250,7 @@ static int resolve_gradient(SvgCtx *ctx, HpeDomNode *n, const char *which, SvgGr
 static void dev_move(Polys *p, SvgCtx *ctx, float ux, float uy)
 {
     SubPath *sp = polys_new(p);
-    float dx, dy;
+    float dx = 0, dy = 0;
     mat_apply(ctx->ctm, ux, uy, &dx, &dy);
     sub_push(sp, dx, dy);
 }
@@ -1268,7 +1268,7 @@ static void dev_move(Polys *p, SvgCtx *ctx, float ux, float uy)
 static void dev_line(Polys *p, SvgCtx *ctx, float ux, float uy)
 {
     SubPath *sp;
-    float dx, dy;
+    float dx = 0, dy = 0;
     if (p->count == 0)
         dev_move(p, ctx, ux, uy);
     sp = &p->subs[p->count - 1];
@@ -1299,7 +1299,7 @@ static void flatten_cubic(Polys *p, SvgCtx *ctx, float x0, float y0, float x1, f
                    sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) +
                    sqrtf((x3 - x2) * (x3 - x2) + (y3 - y2) * (y3 - y2));
     int steps = (int)(approx * mat_scale(ctx->ctm) / 4.0f) + 6;
-    int s;
+    int s = 0;
     if (steps > 200)
         steps = 200;
     for (s = 1; s <= steps; s++) {
@@ -1330,7 +1330,7 @@ static void flatten_quad(Polys *p, SvgCtx *ctx, float x0, float y0, float x1, fl
     float approx = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) +
                    sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
     int steps = (int)(approx * mat_scale(ctx->ctm) / 4.0f) + 6;
-    int s;
+    int s = 0;
     if (steps > 200)
         steps = 200;
     for (s = 1; s <= steps; s++) {
@@ -1372,7 +1372,7 @@ static void arc_center_params(float x0, float y0, float *rx, float *ry, float ph
     float y1p = -sinp * dx2 + cosp * dy2;
     float rx2 = *rx * *rx, ry2 = *ry * *ry;
     float lam = (x1p * x1p) / rx2 + (y1p * y1p) / ry2;
-    float cx1, cy1, ux, uy, vx, vy, dot, len, ang;
+    float cx1 = 0, cy1 = 0, ux = 0, uy = 0, vx = 0, vy = 0, dot = 0, len = 0, ang = 0;
 
     if (lam > 1.0f) {
         float sc = sqrtf(lam);
@@ -1427,7 +1427,7 @@ static void flatten_arc(Polys *p, SvgCtx *ctx, float x0, float y0, float rx, flo
                         int large, int sweep, float x1, float y1)
 {
     float trig[2], cx, cy, theta1, dtheta, t;
-    int steps, i;
+    int steps = 0, i = 0;
 
     if (rx == 0.0f || ry == 0.0f) {
         dev_line(p, ctx, x1, y1);
@@ -1442,7 +1442,7 @@ static void flatten_arc(Polys *p, SvgCtx *ctx, float x0, float y0, float rx, flo
     if (steps > 200)
         steps = 200;
     for (i = 1; i <= steps; i++) {
-        float ex, ey, px, py;
+        float ex = 0, ey = 0, px = 0, py = 0;
         t = theta1 + dtheta * (float)i / (float)steps;
         ex = rx * cosf(t);
         ey = ry * sinf(t);
@@ -1481,7 +1481,7 @@ static int path_cmd_argc(char upper)
         {'M', 2}, {'L', 2}, {'T', 2}, {'H', 1}, {'V', 1},
         {'C', 6}, {'S', 4}, {'Q', 4}, {'A', 7}, {'Z', 0},
     };
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(table) / sizeof(table[0]); i++)
         if (table[i].cmd == upper)
             return table[i].argc;
@@ -1525,7 +1525,7 @@ static int path_read_args(PathBuild *pb, float *a, int want)
     int i, n = 0;
     for (i = 0; i < want; i++) {
         char *end = NULL;
-        double v;
+        double v = 0;
         path_skip_sep(pb);
         v = strtod(pb->q, &end);
         if (end == pb->q)
@@ -1795,8 +1795,8 @@ static void path_run_command(PathBuild *pb)
     char upper = (char)(pb->cmd >= 'a' && pb->cmd <= 'z' ? pb->cmd - 'a' + 'A' : pb->cmd);
     int rel = pb->cmd >= 'a' && pb->cmd <= 'z';
     int want = path_cmd_argc(upper);
-    float a[7];
-    int n;
+    float a[7] = {0};
+    int n = 0;
 
     if (want < 0) {
         path_skip_unknown(pb);
@@ -1890,7 +1890,7 @@ static void text_read_rotate(HpeDomNode *n, TextDraw *dt)
         return;
     while (*v && dt->rot_count < 64) {
         char *end = NULL;
-        double a;
+        double a = 0;
         while (*v == ' ' || *v == ',' || *v == '\t' || *v == '\n')
             v++;
         if (!*v)
@@ -1917,8 +1917,8 @@ static void text_read_rotate(HpeDomNode *n, TextDraw *dt)
 static void text_read_attrs(HpeDomNode *n, TextDraw *dt)
 {
     const char *anchor, *baseline, *adjust;
-    float fw;
-    HpeColor c;
+    float fw = 0;
+    HpeColor c = {0};
 
     text_fill_defaults(dt);
     attr_num(n, "x", &dt->x);
@@ -2000,7 +2000,7 @@ static const HpeTextMask *mask_hstretch(const HpeTextMask *src, float ratio)
 {
     HpeTextMask *out;
     int nw = (int)(src->width * ratio + 0.5f);
-    int x, y;
+    int x = 0, y = 0;
     if (nw < 1)
         nw = 1;
     out = gt_reserve(nw, src->height);
@@ -2039,8 +2039,8 @@ static const HpeTextMask *mask_rotate(const HpeTextMask *src, float deg)
                    (float)(src->height - src->baseline),
                    (float)(src->height - src->baseline)};
     float minx = 0.0f, miny = 0.0f, maxx = 0.0f, maxy = 0.0f;
-    HpeTextMask *out;
-    int i, x, y;
+    HpeTextMask *out = NULL;
+    int i = 0, x = 0, y = 0;
     for (i = 0; i < 4; i++) {
         float rx = vx[i] * cs - vy[i] * sn;
         float ry = vx[i] * sn + vy[i] * cs;
@@ -2099,8 +2099,8 @@ static void draw_text_stretched(SvgCtx *ctx, HpeFont *font, const char *buf, int
     while ((int)(p - buf) < (int)len && *p) {
         uint32_t cp = 0;
         int adv = hpe_utf8_next(p, &cp);
-        const HpeTextMask *mask;
-        float cw;
+        const HpeTextMask *mask = NULL;
+        float cw = 0;
         if (adv <= 0)
             break;
         mask = hpe_font_mask(font, p, adv);
@@ -2155,8 +2155,8 @@ static void draw_text_glyphs_rot(SvgCtx *ctx, HpeFont *font, const char *buf, in
     while ((int)(p - buf) < len && *p) {
         uint32_t cp = 0;
         int adv = hpe_utf8_next(p, &cp);
-        const HpeTextMask *mask;
-        float ang;
+        const HpeTextMask *mask = NULL;
+        float ang = 0;
         if (adv <= 0)
             break;
         mask = hpe_font_mask(font, p, adv);
@@ -2190,7 +2190,7 @@ static float draw_text_run(SvgCtx *ctx, const TextDraw *dt, const char *buf, siz
 {
     float scale = mat_scale(ctx->ctm);
     HpeFont *font = hpe_font_get(dt->size * scale, dt->weight, HPE_FONT_SANS);
-    float w_dev, dev_x, dev_y;
+    float w_dev = 0, dev_x = 0, dev_y = 0;
     if (!font || !len || !buf[0])
         return 0.0f;
     w_dev = hpe_font_measure(font, buf, (int)len);
@@ -2255,10 +2255,10 @@ static void seg_append(char *seg, size_t cap, size_t *len, const char *text)
 static void draw_text(SvgCtx *ctx, HpeDomNode *n)
 {
     TextDraw dt;
-    HpeDomNode *c;
-    char seg[1024];
+    HpeDomNode *c = NULL;
+    char seg[1024] = {0};
     size_t seg_len = 0;
-    float pen_x, pen_y;
+    float pen_x = 0, pen_y = 0;
 
     text_read_attrs(n, &dt);
     pen_x = dt.x;
@@ -2311,14 +2311,14 @@ static void draw_text(SvgCtx *ctx, HpeDomNode *n)
 static void ellipse_path(Polys *p, SvgCtx *ctx, float cx, float cy, float rx, float ry)
 {
     int k, n = 64;
-    SubPath *sp;
+    SubPath *sp = NULL;
     dev_move(p, ctx, cx + rx, cy);
     sp = &p->subs[p->count - 1];
     for (k = 1; k <= n; k++) {
         float ang = (float)k / n * 6.2831853f;
         float ux = cx + cosf(ang) * rx;
         float uy = cy + sinf(ang) * ry;
-        float dx, dy;
+        float dx = 0, dy = 0;
         mat_apply(ctx->ctm, ux, uy, &dx, &dy);
         sub_push(sp, dx, dy);
     }
@@ -2341,7 +2341,7 @@ static void ellipse_path(Polys *p, SvgCtx *ctx, float cx, float cy, float rx, fl
 static void round_rect_path(Polys *p, SvgCtx *ctx, float x, float y, float w, float h, float r)
 {
     SubPath *sp;
-    int c;
+    int c = 0;
     if (r > w * 0.5f)
         r = w * 0.5f;
     if (r > h * 0.5f)
@@ -2393,7 +2393,7 @@ static void points_path(Polys *p, SvgCtx *ctx, const char *pts, int closed)
         return;
     while (*q) {
         char *end = NULL;
-        double vx, vy;
+        double vx = 0, vy = 0;
         while (*q == ' ' || *q == ',' || *q == '\t' || *q == '\n' || *q == '\r')
             q++;
         if (!*q)
@@ -2440,7 +2440,7 @@ static void points_bbox(const char *pts, float *x0, float *y0, float *x1, float 
         return;
     while (*q) {
         char *end = NULL;
-        double vx, vy;
+        double vx = 0, vy = 0;
         while (*q == ' ' || *q == ',' || *q == '\t' || *q == '\n' || *q == '\r')
             q++;
         if (!*q)
@@ -2486,8 +2486,8 @@ static void points_bbox(const char *pts, float *x0, float *y0, float *x1, float 
 static void path_bbox(const char *d, float *x0, float *y0, float *x1, float *y1)
 {
     Polys p;
-    SvgCtx tmp;
-    int i, k;
+    SvgCtx tmp = {0};
+    int i = 0, k = 0;
     *x0 = *y0 = 1e9f;
     *x1 = *y1 = -1e9f;
     if (!d)
@@ -2577,7 +2577,7 @@ static void paint_shape_stroke(SvgCtx *ctx, HpeDomNode *n, Polys *p, HpeColor st
                                float ux0, float uy0, float ux1, float uy1)
 {
     float width = ctx->stroke_w * mat_scale(ctx->ctm);
-    SvgGrad sgrad;
+    SvgGrad sgrad = {0};
     int have_sgrad = resolve_gradient(ctx, n, "stroke", &sgrad, ux0, uy0, ux1, uy1);
     if (have_sgrad) {
         grad_scale_alpha(&sgrad, sop);
@@ -2701,8 +2701,8 @@ typedef struct {
 static HpeDomNode *svg_ref_target(SvgCtx *ctx, const char *v, const char *tag)
 {
     char id[128];
-    HpeDomNode *def;
-    const char *hash;
+    HpeDomNode *def = NULL;
+    const char *hash = NULL;
     size_t len = 0;
     if (!v || strncmp(v, "url(", 4) != 0)
         return NULL;
@@ -2797,7 +2797,7 @@ static void svg_render_factor(SvgCtx *ctx, const SvgGroup *g, HpeDomNode *def,
     for (i = 0; i < n; i++) {
         uint32_t s = cov.pixels[i];
         float al = (float)(s >> 24) / 255.0f;
-        float f;
+        float f = 0;
         if (luminance) {
             float lum = 0.299f * (float)((s >> 16) & 0xFF) +
                         0.587f * (float)((s >> 8) & 0xFF) +
@@ -2824,7 +2824,7 @@ static uint8_t *svg_group_factor(SvgCtx *ctx, const SvgGroup *g, HpeDomNode *n)
 {
     HpeDomNode *clip = svg_ref_target(ctx, attr(n, "clip-path"), "clipPath");
     HpeDomNode *mask = svg_ref_target(ctx, attr(n, "mask"), "mask");
-    uint8_t *fact;
+    uint8_t *fact = NULL;
     if (!clip && !mask)
         return NULL;
     fact = (uint8_t *)hpe_calloc((size_t)g->w * (size_t)g->h, 1);
@@ -2856,7 +2856,7 @@ static void box_blur_dir(float *p, float *tmp, int w, int h, int r, int along_x)
     int len = along_x ? w : h;
     int st = along_x ? 1 : w;
     int lo = along_x ? w : 1;
-    int i, j;
+    int i = 0, j = 0;
     for (i = 0; i < outer; i++) {
         const float *src = p + i * lo;
         float *dst = tmp + i * lo;
@@ -2916,12 +2916,12 @@ static int svg_filter_params(SvgCtx *ctx, HpeDomNode *n, float *sx, float *sy,
                              int *pdx, int *pdy)
 {
     HpeDomNode *f = svg_ref_target(ctx, attr(n, "filter"), "filter");
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
     float us = 0.0f, vs = 0.0f, dx = 0.0f, dy = 0.0f;
     if (!f)
         return 0;
     for (c = f->first_child; c; c = c->next_sibling) {
-        const char *v;
+        const char *v = NULL;
         if (c->type != HPE_NODE_ELEMENT)
             continue;
         if (hpe_str_ieq(c->tag, "feGaussianBlur")) {
@@ -3015,7 +3015,7 @@ static void svg_group_composite(SvgCtx *ctx, const SvgGroup *g, const uint8_t *f
                                 int odx, int ody)
 {
     HpePixmap *dst = ctx->pm;
-    int x, y;
+    int x = 0, y = 0;
     for (y = 0; y < g->h; y++) {
         int ty = g->y0 + y + ody;
         if (ty < dst->clip_y0 || ty >= dst->clip_y1 || ty < 0 || ty >= dst->height)
@@ -3026,7 +3026,7 @@ static void svg_group_composite(SvgCtx *ctx, const SvgGroup *g, const uint8_t *f
             float sa = (float)(s >> 24) / 255.0f;
             float f = fact ? (float)fact[y * g->w + x] / 255.0f : 1.0f;
             float m = sa * f;
-            uint32_t d, r, gg, b;
+            uint32_t d = 0, r = 0, gg = 0, b = 0;
             if (m <= 0.002f)
                 continue;
             if (tx < dst->clip_x0 || tx >= dst->clip_x1 || tx < 0 || tx >= dst->width)
@@ -3056,10 +3056,10 @@ static void svg_group_composite(SvgCtx *ctx, const SvgGroup *g, const uint8_t *f
 static void svg_draw_with_effects(SvgCtx *ctx, HpeDomNode *n, Mat ctm)
 {
     SvgGroup g;
-    HpePixmap *dst_pm;
-    float *keep_scratch;
-    int keep_cap;
-    uint8_t *fact;
+    HpePixmap *dst_pm = NULL;
+    float *keep_scratch = NULL;
+    int keep_cap = 0;
+    uint8_t *fact = NULL;
     float sx = 0.0f, sy = 0.0f;
     int odx = 0, ody = 0, filt;
     if (!svg_group_begin(ctx, &g))
@@ -3099,7 +3099,7 @@ static void svg_draw_with_effects(SvgCtx *ctx, HpeDomNode *n, Mat ctm)
 static float svg_marker_angle(float ix, float iy, float ox, float oy)
 {
     float il = sqrtf(ix * ix + iy * iy), ol = sqrtf(ox * ox + oy * oy);
-    float bx, by, l;
+    float bx = 0, by = 0, l = 0;
     if (il > 1e-6f && ol > 1e-6f) {
         bx = ix / il + ox / ol;
         by = iy / il + oy / ol;
@@ -3130,7 +3130,7 @@ static float svg_marker_angle(float ix, float iy, float ox, float oy)
 static void svg_marker_at(SvgCtx *ctx, HpeDomNode *m, float vx, float vy, float ang)
 {
     SvgCtx sub = *ctx;
-    Mat t, rot, sc, tr;
+    Mat t = {0}, rot = {0}, sc = {0}, tr = {0};
     float refx = 0.0f, refy = 0.0f, mw = 3.0f, mh = 3.0f, k = 1.0f, dummy = 0.0f;
     const char *units = attr(m, "markerUnits");
     const char *orient = attr(m, "orient");
@@ -3224,9 +3224,9 @@ static void svg_draw_markers(SvgCtx *sub, HpeDomNode *n, Polys *p)
 static void draw_use_ref(SvgCtx *ctx, SvgCtx *sub, HpeDomNode *n, Mat ctm)
 {
     HpeDomNode *ref;
-    char id[128];
+    char id[128] = {0};
     float x = 0.0f, y = 0.0f;
-    Mat t;
+    Mat t = {0};
     if (!use_ref_id(n, id, sizeof(id)))
         return;
     ref = find_by_id(ctx->root, id);
@@ -3286,7 +3286,7 @@ static void draw_container(SvgCtx *ctx, SvgCtx *sub, HpeDomNode *n, Mat ctm, con
 static void draw_rect_node(SvgCtx *sub, HpeDomNode *n)
 {
     float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f, r = 0.0f;
-    Polys p;
+    Polys p = {0};
     attr_num(n, "x", &x);
     attr_num(n, "y", &y);
     attr_num(n, "width", &w);
@@ -3314,7 +3314,7 @@ static void draw_rect_node(SvgCtx *sub, HpeDomNode *n)
 static void draw_ellipse_node(SvgCtx *sub, HpeDomNode *n, const char *tag)
 {
     float cx = 0.0f, cy = 0.0f, rx = 0.0f, ry = 0.0f;
-    Polys p;
+    Polys p = {0};
     attr_num(n, "cx", &cx);
     attr_num(n, "cy", &cy);
     if (!strcmp(tag, "circle")) {
@@ -3343,9 +3343,9 @@ static void draw_ellipse_node(SvgCtx *sub, HpeDomNode *n, const char *tag)
 static void draw_line_node(SvgCtx *sub, HpeDomNode *n)
 {
     float x1 = 0.0f, y1 = 0.0f, x2 = 0.0f, y2 = 0.0f;
-    Polys p;
-    SubPath *sp;
-    float ddx, ddy;
+    Polys p = {0};
+    SubPath *sp = NULL;
+    float ddx = 0, ddy = 0;
     attr_num(n, "x1", &x1);
     attr_num(n, "y1", &y1);
     attr_num(n, "x2", &x2);
@@ -3396,7 +3396,7 @@ static void draw_poly_node(SvgCtx *sub, HpeDomNode *n, const char *tag)
 static void draw_path_node(SvgCtx *sub, HpeDomNode *n)
 {
     Polys p;
-    float bx0, by0, bx1, by1;
+    float bx0 = 0, by0 = 0, bx1 = 0, by1 = 0;
     memset(&p, 0, sizeof(p));
     build_path(&p, sub, attr(n, "d"));
     path_bbox(attr(n, "d"), &bx0, &by0, &bx1, &by1);
@@ -3450,7 +3450,7 @@ static void draw_shape(SvgCtx *ctx, HpeDomNode *n, Mat ctm, const char *tag)
 static void svg_element_dispatch(SvgCtx *ctx, HpeDomNode *n, Mat ctm)
 {
     const char *tag = n->tag;
-    SvgCtx sub;
+    SvgCtx sub = {0};
     if (!strcmp(tag, "g") || !strcmp(tag, "svg")) {
         draw_container(ctx, &sub, n, ctm, tag);
         return;
@@ -3527,7 +3527,7 @@ static void svg_ctx_init(SvgCtx *ctx, HpePixmap *pm, HpeBox *box, HpeDomNode *no
 static void svg_apply_viewbox(SvgCtx *ctx, HpeDomNode *node, float *vw, float *vh)
 {
     const char *vbs = attr(node, "viewBox");
-    float a, b, c, d, sx, sy, scale;
+    float a = 0, b = 0, c = 0, d = 0, sx = 0, sy = 0, scale = 0;
     if (!vbs)
         return;
     if (sscanf(vbs, "%f %f %f %f", &a, &b, &c, &d) != 4 || c <= 0.0f || d <= 0.0f)
@@ -3557,10 +3557,10 @@ static void svg_apply_viewbox(SvgCtx *ctx, HpeDomNode *node, float *vw, float *v
 void hpe_svg_paint(HpePixmap *pm, HpeBox *box, float y_dev)
 {
     SvgCtx ctx;
-    HpeDomNode *node;
+    HpeDomNode *node = NULL;
     float vw = 0.0f, vh = 0.0f;
-    HpeRect vp;
-    int sx0, sy0, sx1, sy1;
+    HpeRect vp = {0};
+    int sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0;
 
     if (!pm || !pm->pixels || !box || !box->node)
         return;
@@ -3634,7 +3634,7 @@ static int point_in_polys(Polys *p, float x, float y)
         int n = sp->count;
         for (k = 0; k < n; k++) {
             int k2 = sp->closed ? (k + 1) % n : k + 1;
-            float ax, ay, bx, by;
+            float ax = 0, ay = 0, bx = 0, by = 0;
             if (k2 >= n)
                 break;
             ax = sp->pts[k * 2];
@@ -3662,7 +3662,7 @@ static HpeDomNode *hit_walk(SvgCtx *ctx, HpeDomNode *node, float dx, float dy);
 static int use_ref_id(HpeDomNode *node, char *id, size_t cap)
 {
     const char *href = attr(node, "href");
-    const char *hash;
+    const char *hash = NULL;
     size_t len = 0;
     if (!href)
         href = attr(node, "xlink:href");
@@ -3735,7 +3735,7 @@ static HpeDomNode *hit_rect(HpeDomNode *n, float ux, float uy)
 static HpeDomNode *hit_ellipse(HpeDomNode *n, float ux, float uy)
 {
     float cx = attr_f(n, "cx", 0.0f), cy = attr_f(n, "cy", 0.0f);
-    float rx, ry, nx, ny;
+    float rx = 0, ry = 0, nx = 0, ny = 0;
     if (!strcmp(n->tag, "circle"))
         rx = ry = attr_f(n, "r", 0.0f);
     else
@@ -3765,7 +3765,7 @@ static HpeDomNode *hit_line(HpeDomNode *n, float ux, float uy)
     float vx = x2 - x1, vy = y2 - y1;
     float len2 = vx * vx + vy * vy;
     float t = len2 > 0.0f ? ((ux - x1) * vx + (uy - y1) * vy) / len2 : 0.0f;
-    float px, py;
+    float px = 0, py = 0;
     if (t < 0.0f)
         t = 0.0f;
     if (t > 1.0f)
@@ -3791,7 +3791,7 @@ static HpeDomNode *hit_points(SvgCtx *ctx, HpeDomNode *n, float ux, float uy)
 {
     Polys pp;
     SvgCtx tmp = *ctx;
-    int hit;
+    int hit = 0;
     memset(&pp, 0, sizeof(pp));
     tmp.cov_scratch = NULL;
     tmp.cov_cap = 0;
@@ -3818,7 +3818,7 @@ static HpeDomNode *hit_path(SvgCtx *ctx, HpeDomNode *n, float ux, float uy)
 {
     Polys pp;
     SvgCtx tmp = *ctx;
-    int hit;
+    int hit = 0;
     memset(&pp, 0, sizeof(pp));
     tmp.cov_scratch = NULL;
     tmp.cov_cap = 0;
@@ -3865,7 +3865,7 @@ static HpeDomNode *hit_text(HpeDomNode *n, float ux, float uy)
 static HpeDomNode *hit_shape(SvgCtx *ctx, HpeDomNode *node, const char *tag, float dx, float dy)
 {
     Mat inv;
-    float ux, uy;
+    float ux = 0, uy = 0;
     ctx->ctm = mat_mul(ctx->ctm, parse_transform(attr(node, "transform")));
     inv = mat_invert(ctx->ctm);
     mat_apply(inv, dx, dy, &ux, &uy);
@@ -3899,7 +3899,7 @@ static HpeDomNode *hit_shape(SvgCtx *ctx, HpeDomNode *node, const char *tag, flo
 static HpeDomNode *hit_use(SvgCtx *ctx, HpeDomNode *node, float dx, float dy)
 {
     HpeDomNode *ref, *best;
-    char id[128];
+    char id[128] = {0};
     Mat saved = ctx->ctm, t;
     if (!use_ref_id(node, id, sizeof(id)))
         return NULL;
@@ -3931,7 +3931,7 @@ static HpeDomNode *hit_use(SvgCtx *ctx, HpeDomNode *node, float dx, float dy)
 static HpeDomNode *hit_walk(SvgCtx *ctx, HpeDomNode *node, float dx, float dy)
 {
     const char *tag;
-    Mat saved;
+    Mat saved = {0};
     if (!node || node->type != HPE_NODE_ELEMENT || !node->tag)
         return NULL;
     tag = node->tag;
@@ -3963,8 +3963,8 @@ static HpeDomNode *hit_walk(SvgCtx *ctx, HpeDomNode *node, float dx, float dy)
 HpeDomNode *hpe_svg_hit_test(HpeBox *box, float x, float y)
 {
     SvgCtx ctx;
-    HpeDomNode *node;
-    Mat m;
+    HpeDomNode *node = NULL;
+    Mat m = {0};
 
     if (!box || !box->node)
         return NULL;

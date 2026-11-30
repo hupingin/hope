@@ -61,7 +61,7 @@ static uint64_t anim_prop_bit(int prop, int *word2)
 static int stop_declares(const HpeStyle *s, int prop)
 {
     uint64_t bit;
-    int w2;
+    int w2 = 0;
     bit = anim_prop_bit(prop, &w2);
     if (!bit)
         return 0;
@@ -80,7 +80,7 @@ static float run_progress_u(const HpeAnimDecl *decl, double local, float dur, do
 {
     double k = dur > 0.0f ? floor(local / (double)dur) : 0.0;
     float u = dur > 0.0f ? (float)(local / (double)dur - k) : 1.0f;
-    int reverse;
+    int reverse = 0;
 
     if (k < 0.0)
         k = 0.0;
@@ -120,7 +120,7 @@ static HpeAnimNodeState *anim_state_find(HpeAnimWorld *w, const HpeDomNode *node
 static HpeAnimNodeState *anim_state_get(HpeEngine *engine, const HpeDomNode *node, int create)
 {
     HpeAnimWorld *w = &engine->anim;
-    HpeAnimNodeState *st;
+    HpeAnimNodeState *st = NULL;
 
     st = anim_state_find(w, node);
     if (st)
@@ -158,7 +158,7 @@ static double run_total_time(const HpeAnimRun *run)
 static void anim_prune_detached(HpeEngine *engine)
 {
     HpeAnimWorld *w = &engine->anim;
-    int i;
+    int i = 0;
 
     for (i = 0; i < w->count; i++) {
         HpeAnimNodeState *st = &w->nodes[i];
@@ -187,7 +187,7 @@ static void anim_evaluate_active(HpeEngine *engine, double dt)
 {
     HpeAnimWorld *w = &engine->anim;
     double since = w->clock - dt;
-    int i, j;
+    int i = 0, j = 0;
     int active = 0;
     int need = HPE_REFLOW_NONE;
 
@@ -234,7 +234,7 @@ static void anim_evaluate_active(HpeEngine *engine, double dt)
 static const HpeTransition *trans_for(const HpeStyle *s, int prop)
 {
     const HpeTransition *all = NULL;
-    int i;
+    int i = 0;
 
     for (i = 0; i < s->transition_count && i < HPE_TRANS_MAX; i++) {
         if (s->transitions[i].prop == prop)
@@ -284,12 +284,12 @@ static void anim_start_transitions(HpeEngine *engine, HpeAnimNodeState *st, cons
                                    const HpeAnimValue *target)
 {
     HpeAnimWorld *w = &engine->anim;
-    int prop;
+    int prop = 0;
 
     for (prop = 1; prop < HPE_AP_COUNT; prop++) {
         const HpeTransition *t = trans_for(style, prop);
         HpeAnimTransRun *run = NULL;
-        HpeAnimValue probe;
+        HpeAnimValue probe = {0};
         int i, slot = -1;
 
         if (!t)
@@ -335,7 +335,7 @@ static void anim_start_transitions(HpeEngine *engine, HpeAnimNodeState *st, cons
 static void anim_sync_runs(HpeEngine *engine, HpeAnimNodeState *st, const HpeStyle *style)
 {
     HpeAnimWorld *w = &engine->anim;
-    int i, j;
+    int i = 0, j = 0;
 
     for (i = 0; i < style->anim_count && i < HPE_ANIM_MAX; i++) {
         const HpeAnimDecl *decl = &style->anims[i];
@@ -411,7 +411,7 @@ static void kf_lerp(const HpeStyle *lo, const HpeStyle *hi, float lo_pct, float 
                     const HpeEasing *ease, float u, int prop, HpeAnimValue *out)
 {
     HpeAnimValue a, b, res;
-    float t;
+    float t = 0;
 
     hpe_anim_value_get(lo, prop, &a);
     hpe_anim_value_get(hi, prop, &b);
@@ -469,12 +469,12 @@ static void anim_apply_run(HpeEngine *engine, const HpeAnimRun *run, HpeStyle *s
     float dur = run->decl.duration;
     double iters = run->decl.iter_infinite ? 1e18 : (double)run->decl.iter_count;
     double k = 0.0;
-    float u;
+    float u = 0;
     int backwards = run->decl.fill == HPE_ANIM_FILL_BACKWARDS ||
                     run->decl.fill == HPE_ANIM_FILL_BOTH;
     int forwards = run->decl.fill == HPE_ANIM_FILL_FORWARDS ||
                    run->decl.fill == HPE_ANIM_FILL_BOTH;
-    int prop;
+    int prop = 0;
 
     if (local < 0.0) {
         if (!backwards)
@@ -489,7 +489,7 @@ static void anim_apply_run(HpeEngine *engine, const HpeAnimRun *run, HpeStyle *s
         u = run_progress_u(&run->decl, local, dur, &k);
     }
     for (prop = 1; prop < HPE_AP_COUNT; prop++) {
-        HpeAnimValue v;
+        HpeAnimValue v = {0};
         if (!anim_eval_kf_prop(engine, run, prop, u, &v))
             continue;
         if (!v.valid)
@@ -525,13 +525,13 @@ static int anim_apply_trans(HpeEngine *engine, HpeAnimNodeState *st, HpeStyle *s
 {
     HpeAnimWorld *w = &engine->anim;
     int layout_hit = 0;
-    int i;
+    int i = 0;
 
     for (i = 0; i < HPE_TRANS_MAX; i++) {
         HpeAnimTransRun *run = &st->trans[i];
-        HpeAnimValue v;
-        double local;
-        float p;
+        HpeAnimValue v = {0};
+        double local = 0;
+        float p = 0;
         if (!run->used)
             continue;
         local = w->clock - run->start;
@@ -561,10 +561,10 @@ static void anim_apply(void *ud, const HpeDomNode *node, HpeStyle *style)
 {
     HpeEngine *engine = (HpeEngine *)ud;
     HpeAnimWorld *w = &engine->anim;
-    HpeAnimNodeState *st;
-    HpeAnimValue target[HPE_AP_COUNT];
+    HpeAnimNodeState *st = NULL;
+    HpeAnimValue target[HPE_AP_COUNT] = {0};
     int layout_hit = 0;
-    int i;
+    int i = 0;
 
     if (!engine->doc || !node)
         return;
@@ -612,8 +612,8 @@ void hpe_anim_install(HpeEngine *engine)
 int hpe_anim_tick(HpeEngine *engine)
 {
     HpeAnimWorld *w;
-    const char *step;
-    double dt;
+    const char *step = NULL;
+    double dt = 0;
 
     if (!engine || !engine->doc)
         return 0;
@@ -670,7 +670,7 @@ static HpeDomNode *anim_find_by_id(HpeDomNode *node, const char *id)
 {
     HpeDomNode *child;
     for (child = node; child; child = child->next_sibling) {
-        HpeDomNode *sub;
+        HpeDomNode *sub = NULL;
         if (child->type == HPE_NODE_ELEMENT) {
             const char *v = hpe_dom_attr(child, "id");
             if (v && !strcmp(v, id))
@@ -722,7 +722,7 @@ static void anim_trace_boxes(HpeBox *box)
 void hpe_anim_snapshot_dump(HpeEngine *engine, const char *id)
 {
     HpeDomNode *node;
-    HpeBox *box;
+    HpeBox *box = NULL;
 
     if (!engine || !id || !*id)
         return;

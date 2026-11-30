@@ -85,7 +85,7 @@ void hpe_pixmap_free(HpePixmap *pm)
 void hpe_pixmap_clear(HpePixmap *pm, HpeColor color)
 {
     uint32_t c;
-    size_t count, i;
+    size_t count = 0, i = 0;
     if (!pm || !pm->pixels)
         return;
     c = hpe_argb(color);
@@ -220,8 +220,8 @@ int hpe_pixmap_shift_v(HpePixmap *pm, int dy)
 int hpe_pixmap_shift_v_rect(HpePixmap *pm, int dy, int y0, int y1)
 {
     size_t row_bytes;
-    int rows;
-    unsigned char *base;
+    int rows = 0;
+    unsigned char *base = NULL;
 
     if (!pm || !pm->pixels || dy == 0)
         return 0;

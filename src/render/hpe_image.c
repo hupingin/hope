@@ -442,7 +442,7 @@ static int bmp_read_palette(ByteReader *br, int bpp, uint32_t dib_size, uint32_t
 {
     int entries = colors_used ? (int)colors_used : (1 << bpp);
     int entry_size = (dib_size == 12) ? 3 : 4;
-    int i;
+    int i = 0;
     if (entries > 256)
         entries = 256;
     for (i = 0; i < entries; i++) {
@@ -483,8 +483,8 @@ static void bmp_decode_row(const uint8_t *row, int width, int bpp,
 {
     int i;
     for (i = 0; i < width; i++) {
-        int idx, pi;
-        uint32_t v, a;
+        int idx = 0, pi = 0;
+        uint32_t v = 0, a = 0;
         switch (bpp) {
         case 1:
             idx = (row[i >> 3] >> (7 - (i & 7))) & 1;
@@ -564,7 +564,7 @@ static int bmp_decode_pixels(const ByteReader *br, const BmpHeader *hdr,
                              const uint8_t palette[256][4], int palette_entries, uint32_t *pixels)
 {
     size_t row_pad = ((((size_t)hdr->width * (size_t)hdr->bpp + 7u) / 8u) + 3u) & ~(size_t)3u;
-    int y;
+    int y = 0;
     if (row_pad == 0)
         return 0;
     if ((size_t)hdr->height > ((size_t)-1) / row_pad)
@@ -595,7 +595,7 @@ static int decode_bmp(ByteReader *br, HpeImage *out)
     BmpHeader hdr;
     uint8_t palette[256][4];
     int palette_entries = 0;
-    uint32_t *pixels;
+    uint32_t *pixels = NULL;
 
     if (!bmp_parse_header(br, &hdr))
         return 0;
@@ -782,9 +782,9 @@ static size_t gif_lzw_decode(const uint8_t *data, size_t len, int min_code_size,
                              size_t out_cap)
 {
     GifLzw lzw;
-    GifBits gb;
+    GifBits gb = {0};
     size_t written = 0;
-    uint8_t stack[GIF_MAX_CODES + 2];
+    uint8_t stack[GIF_MAX_CODES + 2] = {0};
     int prev = -1, cap = (int)sizeof(stack);
 
     if (min_code_size < 2 || min_code_size > 8)
@@ -797,8 +797,8 @@ static size_t gif_lzw_decode(const uint8_t *data, size_t len, int min_code_size,
     gif_lzw_reset(&lzw, min_code_size);
 
     for (;;) {
-        uint32_t code;
-        int sp, first_byte;
+        uint32_t code = 0;
+        int sp = 0, first_byte = 0;
         if (!gif_bits(&gb, lzw.code_size, &code))
             break;
         if ((int)code == lzw.clear_code) {
@@ -899,7 +899,7 @@ typedef struct GifState {
 static int gif_read_header(ByteReader *br, GifState *st)
 {
     char sig[6];
-    int packed, gct_size, i;
+    int packed = 0, gct_size = 0, i = 0;
     br->pos = 0;
     if (!br_bytes(br, sig, 6))
         return 0;
@@ -1012,7 +1012,7 @@ static uint8_t *gif_read_subblocks(ByteReader *br, size_t *out_len)
             break;
         if (data_len + (size_t)sz > data_cap) {
             size_t ncap = data_cap ? data_cap : 4096;
-            uint8_t *nb;
+            uint8_t *nb = NULL;
             while (ncap < data_len + (size_t)sz)
                 ncap *= 2;
             nb = (uint8_t *)hpe_realloc(data, ncap);
@@ -1081,7 +1081,7 @@ static int gif_render_frame(ByteReader *br, const GifState *st, uint8_t *canvas)
     int interlaced = (ipacked & 0x40) != 0;
     int palette_entries = 0, min_code_size, i;
     uint8_t palette[256][4];
-    uint8_t *data, *indices;
+    uint8_t *data = NULL, *indices = NULL;
     size_t data_len = 0;
 
     if (br->error)
@@ -1165,9 +1165,9 @@ static int gif_scan_blocks(ByteReader *br, const GifState *st, uint8_t *canvas)
 static int decode_gif(ByteReader *br, HpeImage *out)
 {
     GifState st;
-    uint8_t *canvas;
-    uint32_t *pixels;
-    uint32_t i, n;
+    uint8_t *canvas = NULL;
+    uint32_t *pixels = NULL;
+    uint32_t i = 0, n = 0;
 
     if (!gif_read_header(br, &st))
         return 0;
@@ -1220,7 +1220,7 @@ typedef struct HuffTable {
 static int huff_build(HuffTable *t, const uint8_t *lengths, int n)
 {
     int i, left;
-    uint16_t offs[16];
+    uint16_t offs[16] = {0};
     memset(t->count, 0, sizeof(t->count));
     for (i = 0; i < n; i++)
         t->count[lengths[i]]++;
@@ -1290,7 +1290,7 @@ static int inf_decode(InflateState *s, const HuffTable *t)
     int code = 0, first = 0, index = 0, len;
     for (len = 1; len < 16; len++) {
         int b = inf_bits(s, 1);
-        int count;
+        int count = 0;
         if (s->error)
             return -1;
         code |= b;
@@ -1383,7 +1383,7 @@ static const uint8_t k_dist_extra[30] = {0, 0, 0,  0,  1,  1,  2,  2,  3,  3,  4
 static int inf_copy_match(InflateState *s, OutBuf *o, int lsym, const HuffTable *dist)
 {
     int length, dsym, distval, i;
-    size_t from;
+    size_t from = 0;
     if (lsym >= 29) {
         s->error = 1;
         return 0;
@@ -1460,8 +1460,8 @@ static int inf_codes(InflateState *s, OutBuf *o, const HuffTable *lit, const Huf
 static int inf_fixed(InflateState *s, OutBuf *o)
 {
     HuffTable lit, dist;
-    uint8_t ll[288], dl[30];
-    int i;
+    uint8_t ll[288] = {0}, dl[30] = {0};
+    int i = 0;
     for (i = 0; i < 144; i++)
         ll[i] = 8;
     for (; i < 256; i++)
@@ -1494,8 +1494,8 @@ static int inf_read_clen(InflateState *s, HuffTable *cl, int hclen)
 {
     static const uint16_t order[19] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14,
                                        1, 15};
-    uint8_t clen[19];
-    int i;
+    uint8_t clen[19] = {0};
+    int i = 0;
     memset(clen, 0, sizeof(clen));
     for (i = 0; i < hclen; i++) {
         int v = inf_bits(s, 3);
@@ -1590,8 +1590,8 @@ static int inf_read_lens(InflateState *s, const HuffTable *cl, uint8_t *lens, in
 static int inf_dynamic(InflateState *s, OutBuf *o)
 {
     uint8_t lens[320];
-    HuffTable cl, lit, dist;
-    int hlit, hdist, hclen;
+    HuffTable cl = {0}, lit = {0}, dist = {0};
+    int hlit = 0, hdist = 0, hclen = 0;
 
     hlit = inf_bits(s, 5);
     hdist = inf_bits(s, 5);
@@ -1677,8 +1677,8 @@ static int inf_one_block(InflateState *s, OutBuf *o, int type)
 static int zlib_inflate(const uint8_t *data, size_t len, size_t expected, OutBuf *o)
 {
     ByteReader br;
-    InflateState s;
-    int cmf, flg, final;
+    InflateState s = {0};
+    int cmf = 0, flg = 0, final = 0;
 
     br_init(&br, data, len);
     cmf = br_u8(&br);
@@ -1922,7 +1922,7 @@ static void png_expand_gray_alpha(const uint8_t *src, int width, int bit_depth, 
 {
     int x;
     for (x = 0; x < width; x++) {
-        uint32_t v, a;
+        uint32_t v = 0, a = 0;
         if (bit_depth == 16) {
             v = src[x * 4];
             a = src[x * 4 + 2];
@@ -1946,7 +1946,7 @@ static void png_expand_rgba(const uint8_t *src, int width, int bit_depth, uint32
 {
     int x;
     for (x = 0; x < width; x++) {
-        uint32_t r, g, b, a;
+        uint32_t r = 0, g = 0, b = 0, a = 0;
         if (bit_depth == 16) {
             r = src[x * 8];
             g = src[x * 8 + 2];
@@ -2167,8 +2167,8 @@ static int png_read_chunks(ByteReader *br, PngInfo *pi)
     br->pos = 8; /* skip the signature, already validated by the sniffer */
     for (;;) {
         uint32_t clen = br_u32be(br);
-        char type[5];
-        size_t chunk_start;
+        char type[5] = {0};
+        size_t chunk_start = 0;
         int ok = 1;
         if (br->error)
             return 0;
@@ -2209,7 +2209,7 @@ static int png_read_chunks(ByteReader *br, PngInfo *pi)
 static size_t png_expected_size(const PngInfo *pi, int channels, size_t raw_row1)
 {
     size_t expected = 0;
-    int p;
+    int p = 0;
     if (pi->interlace) {
         for (p = 0; p < 7; p++) {
             int pw = ((int)pi->width - k_png_adam7_xs[p] + k_png_adam7_xd[p] - 1) /
@@ -2243,9 +2243,9 @@ static int png_place_none(const PngInfo *pi, const OutBuf *inflated, size_t raw_
     uint8_t *raw = inflated->data;
     uint8_t *prev = NULL;
     size_t off = 0;
-    int y;
+    int y = 0;
     for (y = 0; y < (int)pi->height; y++) {
-        uint8_t *cur;
+        uint8_t *cur = NULL;
         if (off + raw_row1 + 1 > inflated->len)
             return 0;
         cur = raw + off + 1;
@@ -2277,7 +2277,7 @@ static int png_place_adam7(const PngInfo *pi, const OutBuf *inflated, int channe
     uint32_t *tmp = (uint32_t *)hpe_alloc((size_t)pi->width * sizeof(uint32_t));
     uint8_t *raw = inflated->data;
     size_t off = 0;
-    int p;
+    int p = 0;
     if (!tmp)
         return 0;
     for (p = 0; p < 7; p++) {
@@ -2287,12 +2287,12 @@ static int png_place_adam7(const PngInfo *pi, const OutBuf *inflated, int channe
         int bpp = png_filter_bpp(pi->color_type, pi->bit_depth);
         size_t pass_row = ((size_t)pw * channels * pi->bit_depth + 7u) / 8u;
         uint8_t *prev = NULL;
-        int py;
+        int py = 0;
         if (pw <= 0 || ph <= 0)
             continue;
         for (py = 0; py < ph; py++) {
-            uint8_t *cur;
-            int px;
+            uint8_t *cur = NULL;
+            int px = 0;
             if (off + pass_row + 1 > inflated->len)
                 goto fail;
             cur = raw + off + 1;
@@ -2330,9 +2330,9 @@ static int decode_png(ByteReader *br, HpeImage *out)
     PngInfo pi;
     uint8_t *raw = NULL;
     uint32_t *pixels = NULL;
-    int channels;
-    size_t raw_row1, expected;
-    OutBuf inflated;
+    int channels = 0;
+    size_t raw_row1 = 0, expected = 0;
+    OutBuf inflated = {0};
 
     memset(&pi, 0, sizeof(pi));
     if (!png_read_chunks(br, &pi) || !pi.seen_ihdr || pi.idat.len == 0)
@@ -2582,7 +2582,7 @@ static const float k_jpeg_idct_m[8][8] = {
 static void jpeg_idct(const int *in, uint8_t *out, int stride, const int *quant)
 {
     float blk[64], tmp[64];
-    int i, k, x, y;
+    int i = 0, k = 0, x = 0, y = 0;
 
     for (i = 0; i < 64; i++)
         blk[i] = (float)(in[i] * (quant ? quant[i] : 1));
@@ -2765,7 +2765,7 @@ static void jpeg_parse_dqt(JpegState *st, ByteReader *br, size_t seg_end)
         int pq = br_u8(br);
         int tq = pq & 0x0F;
         int prec = (pq >> 4) & 0x0F;
-        int k;
+        int k = 0;
         if (tq > 3)
             break;
         for (k = 0; k < 64; k++) {
@@ -2791,8 +2791,8 @@ static void jpeg_parse_dht(JpegState *st, ByteReader *br, size_t seg_end)
         int tc_th = br_u8(br);
         int tc = (tc_th >> 4) & 0x0F;
         int th = tc_th & 0x0F;
-        uint8_t counts[17];
-        uint8_t values[256];
+        uint8_t counts[17] = {0};
+        uint8_t values[256] = {0};
         int total = 0, k;
         if (th > 3 || tc > 1)
             break;
@@ -2828,7 +2828,7 @@ static int jpeg_init_grids(JpegState *st)
 {
     int mcx = (st->width + st->max_h * 8 - 1) / (st->max_h * 8);
     int mcy = (st->height + st->max_v * 8 - 1) / (st->max_v * 8);
-    int i;
+    int i = 0;
     for (i = 0; i < st->ncomp; i++) {
         /* Samples this component actually covers, then blocks. The true count
          * is *not* MCU-aligned: for a 4:2:0 24-pixel-wide image the luma has 3
@@ -2950,7 +2950,7 @@ static int jpeg_decode_block_seq(JpegState *st, const JpegScan *sc, JpegBits *bi
     blk[0] = st->comps[cc].dc_pred;
     for (k = 1; k < 64;) {
         int rs = jpeg_huff_decode(bits, &st->huff_ac[sc->ac[ci]]);
-        int r, sz;
+        int r = 0, sz = 0;
         if (rs < 0)
             return 0;
         r = (rs >> 4) & 0x0F;
@@ -3030,7 +3030,7 @@ static int jpeg_decode_block_ac_first(JpegState *st, JpegScan *sc, JpegBits *bit
     }
     for (kk = sc->ss; kk <= sc->se && !bits->eof;) {
         int rs = jpeg_huff_decode(bits, &st->huff_ac[sc->ac[ci]]);
-        int r, sz;
+        int r = 0, sz = 0;
         if (rs < 0)
             return 0;
         r = (rs >> 4) & 0x0F;
@@ -3099,7 +3099,7 @@ static int jpeg_refine_walk(JpegBits *bits, int *blk, int *kkp, int se, int *rp,
 {
     int kk = *kkp, r = *rp;
     for (;;) {
-        int *coef;
+        int *coef = NULL;
         if (kk > se)
             break;
         coef = &blk[k_jpeg_zigzag[kk]];
@@ -3221,13 +3221,13 @@ static int jpeg_scan_component(JpegState *st, JpegScan *sc, JpegBits *bits, int 
     int cc = sc->comp[ci];
     int bh = sc->non_interleaved ? 1 : st->comps[cc].h;
     int bv = sc->non_interleaved ? 1 : st->comps[cc].v;
-    int byi;
+    int byi = 0;
     for (byi = 0; byi < bv && !bits->eof; byi++) {
-        int bxi;
+        int bxi = 0;
         for (bxi = 0; bxi < bh && !bits->eof; bxi++) {
             int bx = mx * bh + bxi;
             int by = my * bv + byi;
-            int *blk;
+            int *blk = NULL;
             /* A block beyond the component's true extent is part of an
              * interleaved MCU but was never written to the file... except that
              * it *was*: the encoder still emits h*v blocks per MCU. Decode it so
@@ -3283,7 +3283,7 @@ static void jpeg_scan_mcus(JpegState *st, JpegScan *sc, JpegBits *bits)
     int mx, my, mcu = 0;
     for (my = 0; my < sc->mcus_y; my++) {
         for (mx = 0; mx < sc->mcus_x; mx++, mcu++) {
-            int ci;
+            int ci = 0;
             if (st->restart_interval && mcu > 0 && (mcu % st->restart_interval) == 0)
                 jpeg_restart(st, sc, bits);
             for (ci = 0; ci < sc->nscan && !bits->eof; ci++) {
@@ -3306,7 +3306,7 @@ static void jpeg_scan_mcus(JpegState *st, JpegScan *sc, JpegBits *bits)
 static int jpeg_do_scan(JpegState *st, ByteReader *br, size_t *entropy_start)
 {
     JpegScan sc;
-    JpegBits bits;
+    JpegBits bits = {0};
     memset(&sc, 0, sizeof(sc));
     if (!jpeg_parse_scan_header(st, br, &sc))
         return 0;
@@ -3332,7 +3332,7 @@ static int jpeg_idct_planes(JpegState *st, uint8_t **planes, int *plane_w)
 {
     int c;
     for (c = 0; c < st->ncomp; c++) {
-        int cw, ch, bxi, byi;
+        int cw = 0, ch = 0, bxi = 0, byi = 0;
         if (!st->comps[c].coeff)
             return 0;
         cw = st->comps[c].bx * 8;
@@ -3412,7 +3412,7 @@ static void jpeg_upsample_h(const uint8_t *src, int src_w, int rows, int out_w, 
     for (y = 0; y < rows; y++) {
         const uint8_t *row = src + (size_t)y * src_w;
         for (x = 0; x < out_w; x++) {
-            int i, f;
+            int i = 0, f = 0;
             jpeg_lerp_pos(x, sh, src_w, &i, &f);
             hbuf[(size_t)y * out_w + x] = jpeg_lerp(row[i], f ? row[i + 1] : row[i], f);
         }
@@ -3434,8 +3434,8 @@ static void jpeg_upsample_v(const uint8_t *hbuf, int out_w, int src_h, int out_h
 {
     int x, y;
     for (y = 0; y < out_h; y++) {
-        int i, f;
-        const uint8_t *r0, *r1;
+        int i = 0, f = 0;
+        const uint8_t *r0 = NULL, *r1 = NULL;
         jpeg_lerp_pos(y, sv, src_h, &i, &f);
         r0 = hbuf + (size_t)i * out_w;
         r1 = f ? hbuf + (size_t)(i + 1) * out_w : r0;
@@ -3459,7 +3459,7 @@ static void jpeg_upsample_v(const uint8_t *hbuf, int out_w, int src_h, int out_h
 static int jpeg_upsample_component(JpegState *st, int c, uint8_t **planes, int *plane_w)
 {
     int sh, sv, ch;
-    uint8_t *hbuf, *dst;
+    uint8_t *hbuf = NULL, *dst = NULL;
     if (st->max_h % st->comps[c].h || st->max_v % st->comps[c].v)
         return 1; /* non-integer ratio: keep the plain nearest mapping */
     sh = st->max_h / st->comps[c].h;
@@ -3511,7 +3511,7 @@ static void jpeg_to_rgb(JpegState *st, uint8_t **planes, const int *plane_w, uin
         for (x = 0; x < st->width; x++) {
             int yy = planes[yc][(size_t)y * plane_w[yc] + x];
             int cb = 128, cr = 128;
-            int r, g, b;
+            int r = 0, g = 0, b = 0;
             if (cbc >= 0)
                 cb = planes[cbc][(size_t)y * plane_w[cbc] + x];
             if (crc >= 0)
@@ -3550,8 +3550,8 @@ static int jpeg_parse_segments(JpegState *st, ByteReader *br)
     br->pos = 2; /* skip SOI */
     for (;;) {
         int marker = jpeg_next_marker(br);
-        uint32_t seglen;
-        size_t seg_end;
+        uint32_t seglen = 0;
+        size_t seg_end = 0;
         if (marker < 0)
             return 0;
         if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7))
@@ -3612,7 +3612,7 @@ static int jpeg_parse_segments(JpegState *st, ByteReader *br)
 static int jpeg_reconstruct(JpegState *st, uint32_t **out_pixels, uint8_t **planes, int *plane_w)
 {
     uint32_t *pixels;
-    int c;
+    int c = 0;
     if (st->width == 0 || st->height == 0 || st->ncomp == 0)
         return 0;
     if (!st->quant_valid[0])
@@ -3643,9 +3643,9 @@ static int decode_jpeg(ByteReader *br, HpeImage *out)
 {
     JpegState st;
     uint32_t *pixels = NULL;
-    uint8_t *planes[JPEG_MAX_COMPONENTS];
-    int plane_w[JPEG_MAX_COMPONENTS];
-    int i, c;
+    uint8_t *planes[JPEG_MAX_COMPONENTS] = {0};
+    int plane_w[JPEG_MAX_COMPONENTS] = {0};
+    int i = 0, c = 0;
 
     memset(&st, 0, sizeof(st));
     memset(planes, 0, sizeof(planes));
@@ -3728,7 +3728,7 @@ static uint32_t scale_sample(const HpeImage *src, int x0, int y0, int x1, int y1
     float w01 = (1.0f - fx) * fy * (float)((p01 >> 24) & 0xFF);
     float w11 = fx * fy * (float)((p11 >> 24) & 0xFF);
     float wsum = w00 + w10 + w01 + w11;
-    float r, g, b, wa;
+    float r = 0, g = 0, b = 0, wa = 0;
 
     if (wsum <= 0.0f)
         return 0;
@@ -3758,7 +3758,7 @@ static uint32_t scale_sample(const HpeImage *src, int x0, int y0, int x1, int y1
 int hpe_image_scale(const HpeImage *src, int w, int h, HpeImage *out)
 {
     uint32_t *dst;
-    int x, y;
+    int x = 0, y = 0;
 
     if (!src || !src->pixels || !out || w <= 0 || h <= 0 || src->width <= 0 || src->height <= 0)
         return 0;
@@ -3881,8 +3881,8 @@ int hpe_image_decode(const uint8_t *data, size_t len, HpeImageFormat hint, HpeIm
 int hpe_image_load_file(const char *path, HpeImageFormat hint, HpeImage *out)
 {
     size_t size = 0;
-    char *buf;
-    int ok;
+    char *buf = NULL;
+    int ok = 0;
     if (!path || !out)
         return 0;
     buf = hpe_read_file(path, &size);
@@ -3972,8 +3972,8 @@ const HpeImage *hpe_image_cache_get(HpeImageCache *cache, const char *path, HpeI
                                     int want_w, int want_h)
 {
     ImageCacheEntry *e;
-    HpeImage decoded;
-    HpeImageFormat stored;
+    HpeImage decoded = {0};
+    HpeImageFormat stored = {0};
     if (!cache || !path)
         return NULL;
 
@@ -4068,7 +4068,7 @@ const char *hpe_image_base_dir(void)
 static size_t strip_url_noise(const char **src, size_t *out)
 {
     const char *s = *src;
-    size_t n;
+    size_t n = 0;
     while (*s && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r'))
         s++;
     n = strlen(s);
@@ -4098,7 +4098,7 @@ static size_t strip_url_noise(const char **src, size_t *out)
 static int url_scheme_colon(const char *buf, size_t n)
 {
     size_t i, j;
-    int is_drive;
+    int is_drive = 0;
     for (i = 0; i + 1 < n; i++)
         if (buf[i] == ':')
             break;
@@ -4158,8 +4158,8 @@ static int url_resolve_scheme(const char *buf, int colon, char *out, size_t out_
 int hpe_image_resolve_url(const char *src, char *out, size_t out_size)
 {
     char buf[1024];
-    size_t n;
-    int colon;
+    size_t n = 0;
+    int colon = 0;
 
     if (!src || !out || out_size == 0)
         return 0;

@@ -176,7 +176,7 @@ static int i_opt_flag(HpeJs *js, JsValue opts, const char *name, int dflt)
 static int i_append(char *buf, size_t cap, int len, const char *fmt, ...)
 {
     va_list ap;
-    int n;
+    int n = 0;
     if (len < 0 || (size_t)len >= cap)
         return len < 0 ? 0 : (int)cap - 1;
     va_start(ap, fmt);
@@ -202,7 +202,7 @@ static int i_append(char *buf, size_t cap, int len, const char *fmt, ...)
 static int i_locale_tag(const char *tag, char *out, size_t cap)
 {
     size_t i = 0, o = 0;
-    int alnum;
+    int alnum = 0;
     if (!tag || !*tag)
         return 0;
     while (tag[i] && tag[i] != '-' && tag[i] != '_') {
@@ -329,8 +329,8 @@ static void nf_group(const char *ip, char *out, size_t cap)
 static void nf_parts(double av, int minf, int maxf, char *ip, size_t icap, char *fp, size_t fcap)
 {
     char raw[96];
-    char *dot;
-    int flen;
+    char *dot = NULL;
+    int flen = 0;
     if (maxf < 0)
         maxf = 0;
     if (maxf > 20)
@@ -372,7 +372,7 @@ static const char *nf_currency_symbol(const char *code)
         { "RUB", "\xE2\x82\xBD" }, { "INR", "\xE2\x82\xB9" }, { "BRL", "R$" },
         { "AUD", "A$" }, { "CAD", "CA$" }, { "HKD", "HK$" }, { "CHF", "CHF " },
     };
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(tbl) / sizeof(tbl[0]); i++)
         if (!strcmp(tbl[i].code, code))
             return tbl[i].sym;
@@ -449,9 +449,9 @@ static int nf_get_int(HpeJs *js, JsObj *o, const char *name)
 static JsValue nf_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     char ip[64], fp[64], grp[96], out[192];
-    const char *sym;
-    JsObj *o;
-    double v;
+    const char *sym = NULL;
+    JsObj *o = NULL;
+    double v = 0;
     int minf, maxf, pct, len = 0;
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj)
@@ -749,9 +749,9 @@ static int dt_time_part(const HpeDateFields *f, JsObj *o, HpeJs *js, char *buf, 
 static JsValue dt_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     char buf[192];
-    HpeDateFields f;
+    HpeDateFields f = {0};
     JsValue arg = i_arg(a, argc, 0);
-    JsObj *o;
+    JsObj *o = NULL;
     int len = 0;
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj)
@@ -884,7 +884,7 @@ static JsValue co_compare(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
 {
     const char *x = js_to_string(js, i_arg(a, argc, 0));
     const char *y = js_to_string(js, i_arg(a, argc, 1));
-    int r;
+    int r = 0;
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj)
         js_throw_value(js, js_make_error(js, "TypeError",
@@ -949,7 +949,7 @@ static JsValue intl_supported_locales(HpeJs *js, JsValue thisv, JsValue *a, int 
     else if (in.t == JS_OBJ && in.obj)
         n = (int)js_to_number(js, js_obj_get(js, in.obj, "length"));
     for (i = 0; i < n; i++) {
-        char tag[48];
+        char tag[48] = {0};
         JsValue item = in.t == JS_STR ? in : js_obj_get(js, in.obj, js_num_to_string(js, (double)i));
         if (item.t != JS_STR || !item.str || !i_locale_tag(item.str, tag, sizeof(tag)))
             continue;
@@ -977,8 +977,8 @@ static JsValue intl_supported_locales(HpeJs *js, JsValue thisv, JsValue *a, int 
 static JsValue intl_canonical_locales(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     JsValue in = i_arg(a, argc, 0);
-    char tag[48];
-    JsObj *out;
+    char tag[48] = {0};
+    JsObj *out = NULL;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (in.t == JS_STR) {
@@ -1077,7 +1077,7 @@ static const char *rt_unit_word(const char *unit, const char *style)
                                         "hour", "minute", "second", NULL};
     static const char *const shorts[] = {"yr", "qtr", "mo", "wk", "d", "hr", "min", "s", NULL};
     static const char *const narrows[] = {"y", "q", "M", "w", "d", "h", "m", "s", NULL};
-    int i;
+    int i = 0;
     for (i = 0; longs[i]; i++)
         if (!strcmp(unit, longs[i]))
             return !strcmp(style, "short") ? shorts[i]
@@ -1105,7 +1105,7 @@ static JsValue rtf_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
     const char *numeric = (nv.t == JS_STR && nv.str) ? nv.str : "always";
     const char *style = (sv.t == JS_STR && sv.str) ? sv.str : "long";
     const char *word = rt_unit_word(unit, style);
-    char buf[96];
+    char buf[96] = {0};
     int len = 0;
     HPE_UNUSED(ud);
     if (!word)
@@ -1218,7 +1218,7 @@ static void intl_make_protos(HpeJs *js, JsObj **nfp, JsObj **dtp, JsObj **cop,
 void hpe_js_intl_install(HpeJs *js)
 {
     JsObj *intl = js_object_new(js);
-    JsObj *nfp, *dtp, *cop, *prp, *rtp;
+    JsObj *nfp = NULL, *dtp = NULL, *cop = NULL, *prp = NULL, *rtp = NULL;
     intl->class_name = "Intl";
     intl_make_protos(js, &nfp, &dtp, &cop, &prp, &rtp);
 

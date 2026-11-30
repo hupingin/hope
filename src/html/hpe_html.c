@@ -101,7 +101,7 @@ static const char *entity_named(const char *name)
         {"trade", "\xE2\x84\xA2"}, {"reg", "\xC2\xAE"}, {"ldquo", "\xE2\x80\x9C"},
         {"rdquo", "\xE2\x80\x9D"}, {"lsquo", "\xE2\x80\x98"}, {"rsquo", "\xE2\x80\x99"},
     };
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
         if (!strcmp(name, table[i].name))
             return table[i].value;
@@ -145,7 +145,7 @@ static int decode_one_entity(const char *s, size_t len, char out[4])
         if (!*p)
             return 0;
         for (; *p; p++) {
-            int d;
+            int d = 0;
             if (*p >= '0' && *p <= '9')
                 d = *p - '0';
             else if (base == 16 && hpe_ascii_lower((unsigned char)*p) >= 'a' &&
@@ -192,8 +192,8 @@ static char *decode_entities(const char *s, size_t len, size_t *out_len)
     while (i < len) {
         if (s[i] == '&') {
             size_t semi = i + 1;
-            char rep[4];
-            int rn;
+            char rep[4] = {0};
+            int rn = 0;
             while (semi < len && semi - i < 12 && s[semi] != ';')
                 semi++;
             rn = (semi < len && semi > i + 1)
@@ -416,9 +416,9 @@ static void insert_node(Parser *p, HpeDomNode *node, const char *tag)
 static void add_text(Parser *p, const char *begin, const char *end)
 {
     size_t declen = 0;
-    char *text;
-    HpeDomNode *node;
-    HpeDomNode *ctx;
+    char *text = NULL;
+    HpeDomNode *node = NULL;
+    HpeDomNode *ctx = NULL;
 
     if (end <= begin)
         return;
@@ -698,7 +698,7 @@ static void auto_close_for_start(Parser *p, const char *tag)
 static void synthesize_table_nodes(Parser *p, const char *tag)
 {
     HpeDomNode *top;
-    HpeDomNode *node;
+    HpeDomNode *node = NULL;
 
     if (!nearest_table(p))
         return;
@@ -743,7 +743,7 @@ static void synthesize_table_nodes(Parser *p, const char *tag)
 static int handle_implied_container(Parser *p, const char *tag, HpeDomNode *node)
 {
     HpeDomNode *target = NULL;
-    int i;
+    int i = 0;
 
     if (!strcmp(tag, "html"))
         target = p->html;
@@ -840,7 +840,7 @@ static void insert_empty_p(Parser *p)
 static void handle_end_tag(Parser *p, const char *tag)
 {
     HpeDomNode *sel;
-    int i;
+    int i = 0;
 
     if (!strcmp(tag, "html") || !strcmp(tag, "body")) {
         while (p->stack.count > 0 && stack_top(&p->stack) != p->html)
@@ -886,7 +886,7 @@ static void parse_attributes(Parser *p, HpeDomNode *node, int *self_closing)
 {
     while (p->pos < p->len) {
         char aname[64];
-        int an;
+        int an = 0;
         char *aval = NULL;
 
         skip_spaces(p);
@@ -943,7 +943,7 @@ static void parse_attributes(Parser *p, HpeDomNode *node, int *self_closing)
 static void parse_rawtext_body(Parser *p, HpeDomNode *node, const char *tag)
 {
     char close[80];
-    size_t cend;
+    size_t cend = 0;
 
     snprintf(close, sizeof(close), "</%s", tag);
     cend = find_ci(p->src, p->len, p->pos, close);
@@ -974,8 +974,8 @@ static void parse_rawtext_body(Parser *p, HpeDomNode *node, const char *tag)
 static int consume_end_tag(Parser *p)
 {
     char name[64];
-    size_t start;
-    int n;
+    size_t start = 0;
+    int n = 0;
 
     p->pos += 2; /* "</" */
     skip_spaces(p);
@@ -1003,8 +1003,8 @@ static int consume_start_tag(Parser *p)
 {
     char tag[64];
     int self_closing = 0;
-    HpeDomNode *node;
-    int n;
+    HpeDomNode *node = NULL;
+    int n = 0;
 
     p->pos++; /* '<' */
     n = read_name(p, tag, sizeof(tag));

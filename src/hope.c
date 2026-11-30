@@ -212,7 +212,7 @@ static void collect_styles(HpeEngine *engine, HpeDomNode *node, const char *dir)
             if (rel && href) {
                 if (rel_has_token(rel, "stylesheet")) {
                     char full[HPE_MAX_PATH];
-                    char *css;
+                    char *css = NULL;
                     resolve_url(engine, full, sizeof(full), dir, href);
                     css = hpe_read_file(full, NULL);
                     if (css) {
@@ -224,7 +224,7 @@ static void collect_styles(HpeEngine *engine, HpeDomNode *node, const char *dir)
                 } else if (engine->link_count < HPE_MAX_LINKS) {
                     /* record non-stylesheet resource hints (icon/preload/...) */
                     int idx = engine->link_count++;
-                    char tokens[24];
+                    char tokens[24] = {0};
                     normalize_rel(rel, tokens, sizeof(tokens));
                     snprintf(engine->links[idx].rel, sizeof(engine->links[idx].rel), "%s",
                              tokens);
@@ -543,8 +543,8 @@ static int refresh_styles(HpeEngine *engine)
 static void restyle_boxes(HpeBox *box, HpeStylesheet *sheet, const HpeStyle *parent)
 {
     HpeBox *child;
-    HpeStyle style;
-    HpeStyle child_parent;
+    HpeStyle style = {0};
+    HpeStyle child_parent = {0};
 
     if (!box)
         return;
@@ -685,7 +685,7 @@ void hpe_engine_flush(HpeEngine *engine, int force)
 static const char *path_basename(const char *path)
 {
     const char *base = path;
-    const char *p;
+    const char *p = NULL;
     if (!path)
         return "";
     for (p = path; *p; p++) {
@@ -746,7 +746,7 @@ int hpe_engine_view_height(HpeEngine *engine)
 static void dump_boxes(HpeBox *box, int depth)
 {
     HpeBox *child;
-    int i;
+    int i = 0;
     for (i = 0; i < depth; i++)
         fprintf(stderr, "  ");
     fprintf(stderr, "%s<%s> bb=(%.0f,%.0f %.0fx%.0f) cb=(%.0f,%.0f %.0fx%.0f) lines=%d fs=%.0f\n",
@@ -759,7 +759,7 @@ static void dump_boxes(HpeBox *box, int depth)
         fprintf(stderr, "        line y=%.0f h=%.0f w=%.0f runs=%d\n", box->lines[i].y,
                 box->lines[i].height, box->lines[i].width, box->lines[i].run_count);
     for (i = 0; i < box->line_count; i++) {
-        int ri;
+        int ri = 0;
         for (ri = 0; ri < box->lines[i].run_count; ri++) {
             HpeTextRun *run = &box->lines[i].runs[ri];
             if (run->atomic)
@@ -817,7 +817,7 @@ static int hope_module_load(void *ud, const char *spec, const char *from_dir, ch
 {
     char full[1024];
     const char *base = from_dir && *from_dir ? from_dir : (const char *)ud;
-    size_t n;
+    size_t n = 0;
 
     if (!spec || !*spec)
         return 0;
@@ -858,7 +858,7 @@ static char *script_source(HpeDomNode *node, const char *dir, const char **is_mo
     *is_module = type_attr && strcmp(type_attr, "module") == 0 ? "1" : NULL;
     if (src_attr && *src_attr) {
         char full[1024];
-        char *code;
+        char *code = NULL;
         hpe_path_join(full, sizeof(full), dir, src_attr);
         code = hpe_read_file(full, NULL);
         if (!code)
@@ -887,9 +887,9 @@ static char *script_source(HpeDomNode *node, const char *dir, const char **is_mo
 static void run_one_script(HpeEngine *engine, HpeDomNode *node, const char *dir)
 {
     const char *is_module = NULL;
-    char errbuf[256];
+    char errbuf[256] = {0};
     char *code = script_source(node, dir, &is_module);
-    int rc;
+    int rc = 0;
 
     if (!code)
         return;
@@ -898,7 +898,7 @@ static void run_one_script(HpeEngine *engine, HpeDomNode *node, const char *dir)
      * reports the document it came from */
     if (is_module) {
         const char *src = hpe_dom_attr(node, "src");
-        char full[1024];
+        char full[1024] = {0};
         if (src && *src) {
             hpe_path_join(full, sizeof(full), dir, src);
             hpe_js_set_entry_path(engine->js, full);
@@ -926,7 +926,7 @@ static void run_one_script(HpeEngine *engine, HpeDomNode *node, const char *dir)
 static void hope_write_hook(void *ud, const char *text)
 {
     HpeEngine *engine = (HpeEngine *)ud;
-    HpeDomNode *parsed, *src, *body, *frag, *child;
+    HpeDomNode *parsed = NULL, *src = NULL, *body = NULL, *frag = NULL, *child = NULL;
     if (!engine || !text || !*text)
         return;
     parsed = hpe_html_parse(text, strlen(text));
@@ -962,8 +962,8 @@ static void hope_write_hook(void *ud, const char *text)
 static void hope_fullscreen_hook(void *ud, HpeDomNode *node, int kind)
 {
     HpeEngine *engine = (HpeEngine *)ud;
-    char style[256];
-    const char *old;
+    char style[256] = {0};
+    const char *old = NULL;
     if (!engine || !node)
         return;
     if (kind == 0) {
@@ -1040,9 +1040,9 @@ static void run_scripts(HpeEngine *engine)
 {
     HpeDomNode *scripts[HPE_MAX_SCRIPTS];
     int count = 0;
-    int i;
-    char dir[1024];
-    HpeJsModuleLoader loader;
+    int i = 0;
+    char dir[1024] = {0};
+    HpeJsModuleLoader loader = {0};
 
     if (engine->js) {
         hpe_js_observers_reset(engine->js);
@@ -1087,7 +1087,7 @@ static void run_scripts(HpeEngine *engine)
 static void dump_dom(HpeDomNode *node, int depth)
 {
     HpeDomNode *child;
-    int i;
+    int i = 0;
     for (child = node->first_child; child; child = child->next_sibling) {
         for (i = 0; i < depth; i++)
             fprintf(stderr, "  ");
@@ -1248,7 +1248,7 @@ static void reset_document(HpeEngine *engine, const char *path)
 static void hope_form_hook(void *ud, HpeDomNode *form, int kind)
 {
     HpeEngine *engine = (HpeEngine *)ud;
-    const char *action;
+    const char *action = NULL;
 
     if (!engine || !form)
         return;
@@ -1282,7 +1282,7 @@ static void hope_canvas_invalidate(void)
 static void hope_dialog_hook(void *ud, HpeDomNode *dialog, int kind)
 {
     HpeEngine *engine = (HpeEngine *)ud;
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
 
     if (!engine || !dialog)
         return;
@@ -1344,7 +1344,7 @@ static void hope_page_scroll_to(HpeEngine *engine, float y)
 static void hope_element_scroll_to(HpeEngine *engine, HpeDomNode *node, float value)
 {
     HpeBox *box = hope_box_for_node(engine->root, node);
-    float before;
+    float before = 0;
     if (!box || !box->is_scroll_container)
         return;
     if (value < 0.0f)
@@ -1366,7 +1366,7 @@ static void hope_element_scroll_to(HpeEngine *engine, HpeDomNode *node, float va
 static void hope_scroll_into_view(HpeEngine *engine, HpeDomNode *node)
 {
     HpeBox *box = hope_box_for_node(engine->root, node);
-    float view_h, top, bottom;
+    float view_h = 0, top = 0, bottom = 0;
     if (!box)
         return;
     view_h = (float)hpe_engine_view_height(engine);
@@ -1413,7 +1413,7 @@ static void hope_scroll_hook(void *ud, HpeDomNode *node, int kind, float x, floa
 static float hope_scroll_getter(void *ud, HpeDomNode *node, int axis)
 {
     HpeEngine *engine = (HpeEngine *)ud;
-    HpeBox *box;
+    HpeBox *box = NULL;
     if (!engine)
         return 0.0f;
     if (!node)
@@ -1482,11 +1482,11 @@ static void hope_sel_clear(void *ud)
 static void parse_document(HpeEngine *engine, char *src, size_t size, const char *path)
 {
     char dir[HPE_MAX_PATH];
-    char *utf8;
+    char *utf8 = NULL;
     size_t declen = 0;
     HpeDocEncoding enc = HPE_ENC_UTF8;
     int from_meta = 0;
-    const char *base;
+    const char *base = NULL;
 
     utf8 = hpe_html_decode(src, size, &declen, &enc, &from_meta);
     hpe_free(src);
@@ -1555,12 +1555,12 @@ static void debug_dump_document(HpeEngine *engine)
     fprintf(stderr, "hope: %d css rules after UA+author\n", engine->sheet.rule_count);
     for (ri = 0; ri < engine->sheet.rule_count && ri < 40; ri++) {
         HpeRule *r = &engine->sheet.rules[ri];
-        int si, di;
+        int si = 0, di = 0;
         fprintf(stderr, "  rule %d: %d selectors, %d decls, spec=%d\n", ri, r->selector_count,
                 r->decl_count, r->selector_count ? r->selectors[0].specificity : -1);
         for (si = 0; si < r->selector_count; si++) {
             HpeSelector *s = &r->selectors[si];
-            int pi;
+            int pi = 0;
             fprintf(stderr, "    sel:");
             for (pi = 0; pi < s->count; pi++) {
                 HpeCompound *c = &s->parts[pi];
@@ -1592,7 +1592,7 @@ static void debug_dump_document(HpeEngine *engine)
 static void test_hook_pointer(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_POINTER");
-    int x, y;
+    int x = 0, y = 0;
     if (!spec || sscanf(spec, "%d,%d", &x, &y) < 2)
         return;
     hpe_engine_pointer_event(engine, x, y, 0, 0, 1, 1, "mouse", 0);
@@ -1622,7 +1622,7 @@ static void test_hook_contextmenu(HpeEngine *engine)
 static void test_hook_wheel_ex(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_WHEEL_EX");
-    int x, y, dx, dy, dz, mode;
+    int x = 0, y = 0, dx = 0, dy = 0, dz = 0, mode = 0;
     if (!spec || sscanf(spec, "%d,%d,%d,%d,%d,%d", &x, &y, &dx, &dy, &dz, &mode) < 6)
         return;
     hpe_engine_wheel_event_ex(engine, x, y, dx, dy, dz, mode, 0);
@@ -1647,7 +1647,7 @@ static void test_hook_body_ime(HpeEngine *engine)
 static void test_hook_drag(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_DRAG");
-    int x0, y0, x1, y1;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     if (!spec || sscanf(spec, "%d,%d,%d,%d", &x0, &y0, &x1, &y1) < 4)
         return;
     hpe_engine_mouse_event(engine, x0, y0, 0, 1);
@@ -1661,9 +1661,9 @@ static void test_hook_drag(HpeEngine *engine)
 static void test_hook_drop_files(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_DROP_FILES");
-    const char *paths[1];
-    char path[512];
-    int x, y;
+    const char *paths[1] = {0};
+    char path[512] = {0};
+    int x = 0, y = 0;
     if (!spec || sscanf(spec, "%d,%d,%511s", &x, &y, path) < 3)
         return;
     paths[0] = path;
@@ -1706,7 +1706,7 @@ static void run_test_hooks(HpeEngine *engine)
     if (test_click && *test_click) {
         /* one or more ids, semicolon-separated, clicked in order */
         char ids[512];
-        char *tok;
+        char *tok = NULL;
         snprintf(ids, sizeof(ids), "%s", test_click);
         for (tok = strtok(ids, ";"); tok; tok = strtok(NULL, ";"))
             click_element_by_id(engine, tok);
@@ -1725,7 +1725,7 @@ static void run_test_hooks(HpeEngine *engine)
         /* pump exactly N ticks: together with HOPE_TEST_ANIM_STEP this gives a
          * deterministic animation time for headless dumps and assertions */
         int n = atoi(test_ticks);
-        int i;
+        int i = 0;
         for (i = 0; i < n; i++)
             hpe_engine_tick(engine);
     }
@@ -1809,7 +1809,7 @@ int hpe_engine_load_file(HpeEngine *engine, const char *path)
     char *src;
     char *keep; /* `path` may alias `engine->path`, which reset_document frees */
     size_t size = 0;
-    char abs[2048];
+    char abs[2048] = {0};
 
     if (!engine || !path)
         return 0;
@@ -2081,7 +2081,7 @@ int hpe_engine_tab_new(HpeEngine *engine)
 int hpe_engine_tab_close(HpeEngine *engine, int index)
 {
     HpeTab *t;
-    int i;
+    int i = 0;
     if (!engine || index < 0 || index >= engine->tab_count)
         return 0;
     if (engine->tab_count == 1) {
@@ -2223,7 +2223,7 @@ static HpeBox *find_scroll_container(HpeBox *box, float x, float y_vp, float pag
                                      float elem_scroll, HpeBox *best)
 {
     HpeBox *child;
-    float ytest;
+    float ytest = 0;
     if (!box)
         return best;
     ytest = box->style.position == HPE_POS_FIXED ? y_vp + elem_scroll : y_vp + page_scroll;
@@ -2318,7 +2318,7 @@ int hpe_engine_wheel_event_ex(HpeEngine *engine, int x, int y, int delta_x, int 
                               int delta_z, int delta_mode, int mods)
 {
     HpeDomNode *node;
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
     if (!engine || !engine->js)
         return 0;
     node = node_from_hit(engine, x, y);
@@ -2386,7 +2386,7 @@ static int pointer_dispatch(HpeEngine *engine, const char *type, int x, int y,
                             int mods, int cancelable, int *prevented)
 {
     HpeDomNode *node;
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
     if (!engine || !engine->js)
         return 0;
     node = hpe_js_dom_capture_target(engine->js, pointer_id);
@@ -2469,8 +2469,8 @@ int hpe_engine_contextmenu(HpeEngine *engine, int x, int y, int button, int mods
 int hpe_engine_drag_event(HpeEngine *engine, int x, int y, int kind)
 {
     static const char *names[] = { "dragstart", "dragover", "drop", "dragend", NULL };
-    HpeDomNode *node;
-    HpeJsEventInit init;
+    HpeDomNode *node = NULL;
+    HpeJsEventInit init = {0};
     int fired = 0, prevented = 0;
     if (!engine || !engine->js || kind < 0 || kind > 3)
         return 0;
@@ -2534,7 +2534,7 @@ static int drop_suffix_is(const char *path, const char *suffix)
 static int drop_open_local_file(HpeEngine *engine, const char **paths, int count)
 {
     static int busy;
-    int opened;
+    int opened = 0;
     if (busy || count <= 0 || !paths || !paths[0])
         return 0;
     if (!drop_suffix_is(paths[0], ".html") && !drop_suffix_is(paths[0], ".htm"))
@@ -2606,7 +2606,7 @@ static void key_names_of(int vk, int printable, char *key, char *code, size_t n)
         {0x22, "PageDown", "PageDown"},   {0x20, " ", "Space"},
         {0, NULL, NULL},
     };
-    size_t i;
+    size_t i = 0;
     int c = printable;
     key[0] = '\0';
     code[0] = '\0';
@@ -2651,9 +2651,9 @@ int hpe_engine_key_event(HpeEngine *engine, int vk, int printable, int mods, int
                          int repeat)
 {
     static const char *names[] = {"keydown", "keyup", "keypress"};
-    HpeDomNode *node;
-    HpeJsEventInit init;
-    char key[32], code[32];
+    HpeDomNode *node = NULL;
+    HpeJsEventInit init = {0};
+    char key[32] = {0}, code[32] = {0};
     if (!engine || !engine->js || phase < 0 || phase > 2)
         return 0;
     node = engine->focus_node;
@@ -2823,7 +2823,7 @@ static void paint_page_scrollbar(HpeEngine *engine)
 static int page_scrollbar_thumb(HpeEngine *engine, float *out_thumb_h, float *out_thumb_y)
 {
     float view_h = (float)hpe_engine_view_height(engine);
-    float max_scroll, thumb_h, pos;
+    float max_scroll = 0, thumb_h = 0, pos = 0;
     if (!engine || engine->chrome_h <= 0 || !(view_h > 0.0f))
         return 0;
     if (!(engine->content_height > view_h))
@@ -2865,7 +2865,7 @@ static int page_scrollbar_thumb(HpeEngine *engine, float *out_thumb_h, float *ou
 static int page_scrollbar_mouse(HpeEngine *engine, int x, int y, int down)
 {
     float thumb_h, thumb_y;
-    int in_gutter;
+    int in_gutter = 0;
 
     if (!engine || engine->chrome_h <= 0)
         return 0;
@@ -2910,7 +2910,7 @@ static void page_scrollbar_seek(HpeEngine *engine, float pointer_y)
 {
     float view_h = (float)hpe_engine_view_height(engine);
     float max_scroll = engine->content_height - view_h;
-    float thumb_h, thumb_y, want;
+    float thumb_h = 0, thumb_y = 0, want = 0;
 
     if (!page_scrollbar_thumb(engine, &thumb_h, &thumb_y))
         return;
@@ -2955,7 +2955,7 @@ static void render_scrolled(HpeEngine *engine)
     int dyi = (int)(dy >= 0.0f ? dy + 0.5f : dy - 0.5f);
     int origin_y = engine->chrome_h;
     int view_h = hpe_engine_view_height(engine);
-    HpeOverlay fixed[64];
+    HpeOverlay fixed[64] = {0};
     int fc = 0, i;
 
     if (dyi == 0)
@@ -3343,7 +3343,7 @@ int hpe_engine_link_at(HpeEngine *engine, int index, const char **rel, const cha
 static HpeBox *hit_test_box(HpeBox *box, float x, float y_vp, float scroll)
 {
     HpeBox *child;
-    float ytest;
+    float ytest = 0;
     if (!box)
         return NULL;
     ytest = box->style.position == HPE_POS_FIXED ? y_vp : y_vp + scroll;
@@ -3375,7 +3375,7 @@ static HpeBox *hit_test_box(HpeBox *box, float x, float y_vp, float scroll)
 static HpeDomNode *node_from_hit(HpeEngine *engine, int x, int y)
 {
     HpeBox *hit;
-    HpeDomNode *node;
+    HpeDomNode *node = NULL;
     /* mouse coords are window coords: the page viewport starts below the chrome */
     int cy = y - engine->chrome_h;
     if (cy < 0)
@@ -3589,7 +3589,7 @@ int hpe_engine_mouse_move(HpeEngine *engine, int x, int y)
 int hpe_engine_caret_advance(HpeEngine *engine)
 {
     double now, dt;
-    int key, on;
+    int key = 0, on = 0;
 
     if (!engine)
         return 0;
@@ -3629,8 +3629,8 @@ int hpe_engine_caret_advance(HpeEngine *engine)
 int hpe_engine_tick(HpeEngine *engine)
 {
     int fired = 0;
-    int caret_repaint;
-    int anim_active;
+    int caret_repaint = 0;
+    int anim_active = 0;
     if (!engine)
         return 0;
     caret_repaint = hpe_engine_caret_advance(engine);
@@ -3731,7 +3731,7 @@ static int mouse_track_active(HpeEngine *engine, HpeDomNode *node, int down)
 static int details_click(HpeEngine *engine, HpeDomNode *node)
 {
     HpeDomNode *details = hpe_details_owner(node);
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
     int prevented = 0, was_open;
 
     if (!details || !engine->js)
@@ -3968,7 +3968,7 @@ static int click_element_by_id(HpeEngine *engine, const char *id)
     queue[qt++] = n;
     while (qh < qt) {
         HpeDomNode *cur = queue[qh++];
-        HpeDomNode *c;
+        HpeDomNode *c = NULL;
         for (c = cur->first_child; c; c = c->next_sibling) {
             if (c->type == HPE_NODE_ELEMENT) {
                 const char *aid = hpe_dom_attr(c, "id");
@@ -4016,7 +4016,7 @@ static HpeDomNode *find_element_by_id(HpeEngine *engine, const char *id)
     queue[qt++] = n;
     while (qh < qt) {
         HpeDomNode *cur = queue[qh++];
-        HpeDomNode *c;
+        HpeDomNode *c = NULL;
         for (c = cur->first_child; c; c = c->next_sibling) {
             if (c->type == HPE_NODE_ELEMENT) {
                 const char *aid = hpe_dom_attr(c, "id");
@@ -4049,9 +4049,9 @@ static HpeDomNode *find_element_by_id(HpeEngine *engine, const char *id)
 static void type_into_by_id(HpeEngine *engine, const char *spec)
 {
     char id[128];
-    const char *text;
-    HpeDomNode *node;
-    const char *p;
+    const char *text = NULL;
+    HpeDomNode *node = NULL;
+    const char *p = NULL;
 
     if (!engine->js || !spec || !(text = strchr(spec, ':')))
         return;
@@ -4061,7 +4061,7 @@ static void type_into_by_id(HpeEngine *engine, const char *spec)
         return;
     hpe_form_focus_notify(engine, node);
     for (p = text + 1; *p;) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int n = hpe_utf8_next(p, &cp);
         if (n <= 0)
             break;
@@ -4083,7 +4083,7 @@ static void type_into_by_id(HpeEngine *engine, const char *spec)
 static void form_snap_by_id(HpeEngine *engine, const char *id)
 {
     HpeDomNode *node = find_element_by_id(engine, id);
-    char val[256];
+    char val[256] = {0};
 
     if (!node)
         return;
@@ -4113,7 +4113,7 @@ static void print_text_by_id(HpeEngine *engine, const char *id)
     stack[sp++] = n;
     while (sp > 0) {
         HpeDomNode *cur = stack[--sp];
-        HpeDomNode *c;
+        HpeDomNode *c = NULL;
         if (cur->type == HPE_NODE_ELEMENT) {
             const char *aid = hpe_dom_attr(cur, "id");
             if (aid && strcmp(aid, id) == 0) {
@@ -4123,7 +4123,7 @@ static void print_text_by_id(HpeEngine *engine, const char *id)
                 tstack[tsp++] = cur;
                 while (tsp > 0) {
                     HpeDomNode *t = tstack[--tsp];
-                    HpeDomNode *tc;
+                    HpeDomNode *tc = NULL;
                     if (t->type == HPE_NODE_TEXT && t->text)
                         fprintf(stdout, "%s", t->text);
                     for (tc = t->first_child; tc; tc = tc->next_sibling)

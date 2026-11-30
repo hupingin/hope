@@ -322,7 +322,7 @@ void hpe_dom_append(HpeDomNode *parent, HpeDomNode *child)
 void hpe_dom_detach(HpeDomNode *node)
 {
     HpeDomNode *prev, *cur;
-    HpeDomNode *owner;
+    HpeDomNode *owner = NULL;
     if (!node || !node->parent)
         return;
     owner = node->parent;
@@ -455,7 +455,7 @@ HpeDomNode *hpe_dom_replace_child(HpeDomNode *parent, HpeDomNode *new_child,
 HpeDomNode *hpe_dom_clone(const HpeDomNode *node, int deep)
 {
     HpeDomNode *copy;
-    int i;
+    int i = 0;
     if (!node)
         return NULL;
     switch (node->type) {
@@ -579,7 +579,7 @@ void hpe_dom_remove_attr(HpeDomNode *node, const char *name)
     for (i = 0; i < node->attr_count; i++) {
         if (hpe_str_ieq(node->attrs[i].name, name)) {
             char *old = hpe_strdup(node->attrs[i].value);
-            int j;
+            int j = 0;
             hpe_free(node->attrs[i].name);
             hpe_free(node->attrs[i].value);
             for (j = i; j + 1 < node->attr_count; j++)
@@ -608,7 +608,7 @@ void hpe_dom_remove_attr(HpeDomNode *node, const char *name)
 void hpe_dom_set_text(HpeDomNode *node, const char *text)
 {
     const char *next = text ? text : "";
-    char *old;
+    char *old = NULL;
     if (!node || node->type != HPE_NODE_TEXT)
         return;
     if (node->text && !strcmp(node->text, next))
@@ -669,7 +669,7 @@ int hpe_dom_is_element(const HpeDomNode *node)
 void hpe_dom_free(HpeDomNode *node)
 {
     HpeDomNode *child, *next;
-    int i;
+    int i = 0;
     if (!node)
         return;
     /* a <template>'s content is a detached fragment; free it with the element */

@@ -278,8 +278,8 @@ static double parse_date_string(const char *s)
     int y = 0, mo = 1, d = 1, h = 0, mi = 0, se = 0, ms = 0;
     int tzh = 0, tzm = 0, sign = 0;
     const char *p = s;
-    long long days;
-    double t;
+    long long days = 0;
+    double t = 0;
 
     if (!p)
         return NAN;
@@ -483,7 +483,7 @@ static double local_to_utc(double local_ms)
 static int split_time(HpeJs *js, JsValue thisv, DateParts *p)
 {
     double ms;
-    TzInfo t;
+    TzInfo t = {0};
     if (!date_value(js, thisv, &ms))
         return 0;
     if (ms != ms) {
@@ -772,7 +772,7 @@ static JsValue date_get_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 static JsValue date_get_tz_offset(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     double ms;
-    TzInfo t;
+    TzInfo t = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -831,10 +831,10 @@ static JsValue date_set_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 static JsValue set_fields(HpeJs *js, JsValue thisv, JsValue *a, int argc, int first_field, int utc)
 {
     DateParts p;
-    double f[7];
-    long long yy;
-    int mm, i;
-    double t;
+    double f[7] = {0};
+    long long yy = 0;
+    int mm = 0, i = 0;
+    double t = 0;
     if (thisv.t != JS_OBJ || !thisv.obj || thisv.obj->kind != JS_OBJ_DATE) {
         js_error(js, 0, "Date.prototype setter called on a non-Date");
         return js_num(NAN);
@@ -1021,7 +1021,7 @@ static const char *const month_names[12] = { "Jan", "Feb", "Mar", "Apr", "May", 
 static JsValue date_to_iso(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     DateParts p;
-    char buf[64];
+    char buf[64] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -1092,8 +1092,8 @@ static void fmt_gmt_offset(char *buf, size_t cap, int offset_min)
 static JsValue date_to_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     DateParts p;
-    TzInfo t;
-    char buf[160], gmt[16];
+    TzInfo t = {0};
+    char buf[160] = {0}, gmt[16] = {0};
     double ms = 0;
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -1126,7 +1126,7 @@ static JsValue date_to_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
 static JsValue date_to_date_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     DateParts p;
-    char buf[64];
+    char buf[64] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -1149,8 +1149,8 @@ static JsValue date_to_date_string(HpeJs *js, JsValue thisv, JsValue *a, int arg
 static JsValue date_to_time_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     DateParts p;
-    TzInfo t;
-    char buf[48], gmt[16];
+    TzInfo t = {0};
+    char buf[48] = {0}, gmt[16] = {0};
     double ms = 0;
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -1202,7 +1202,7 @@ static JsValue date_value_of(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 static JsValue date_to_locale_date(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     DateParts p;
-    char buf[48];
+    char buf[48] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -1225,7 +1225,7 @@ static JsValue date_to_locale_date(HpeJs *js, JsValue thisv, JsValue *a, int arg
 static JsValue date_to_locale_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     DateParts p;
-    char buf[32];
+    char buf[32] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -1295,9 +1295,9 @@ static JsValue date_static_parse(HpeJs *js, JsValue thisv, JsValue *a, int argc,
 static JsValue date_static_utc(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     double yv, mv, dv, hv, miv, sv, msv;
-    long long yi;
-    int mm;
-    double t;
+    long long yi = 0;
+    int mm = 0;
+    double t = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (argc == 0)
@@ -1484,7 +1484,7 @@ static const char date_alias_pairs[][2][24] = {
 void hpe_js_date_install(HpeJs *js)
 {
     JsObj *p = js->date_proto;
-    JsValue ctor;
+    JsValue ctor = {0};
 
     date_def_methods(js, p, date_proto_methods);
     date_def_aliases(js, p, date_alias_pairs,

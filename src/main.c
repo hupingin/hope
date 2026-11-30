@@ -27,10 +27,10 @@
 static int run_js_file(const char *path, int as_module)
 {
     HpeJs *js = hpe_js_create();
-    char dir[1024];
-    char errbuf[256];
-    char *src;
-    int rc;
+    char dir[1024] = {0};
+    char errbuf[256] = {0};
+    char *src = NULL;
+    int rc = 0;
 
     if (!js) {
         fprintf(stderr, "hope: out of memory\n");
@@ -91,9 +91,9 @@ static void put_u32(unsigned char *p, uint32_t v)
 static int write_bmp(const char *path, const HpePixmap *pm)
 {
     FILE *f;
-    unsigned char header[54];
-    uint32_t image_size;
-    int y;
+    unsigned char header[54] = {0};
+    uint32_t image_size = 0;
+    int y = 0;
 
     if (!pm || !pm->pixels)
         return 0;
@@ -156,7 +156,7 @@ static void app_refresh_title(App *app)
 static void app_paint(void *user)
 {
     App *app = (App *)user;
-    const HpePixmap *pm;
+    const HpePixmap *pm = NULL;
 
     if (!app->window)
         return;
@@ -404,7 +404,7 @@ static void app_ime_commit(void *user, const char *utf8)
 static void app_mouse(void *user, int x, int y, int button, int down, int mods)
 {
     App *app = (App *)user;
-    int changed;
+    int changed = 0;
     app->mouse_x = x;
     app->mouse_y = y;
     if (button < 0)
@@ -665,7 +665,7 @@ static int key_named(const char *name, int *key, int *mods)
         {"CTRL_TAB", HPE_KEY_TAB_NEXT, HPE_MOD_CTRL},
         {"CTRL_SHIFT_TAB", HPE_KEY_TAB_PREV, HPE_MOD_CTRL | HPE_MOD_SHIFT},
     };
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
         if (!strcmp(name, table[i].name)) {
             *key = table[i].key;
@@ -689,7 +689,7 @@ static int key_named(const char *name, int *key, int *mods)
 static void synth_type(HpeEngine *engine, const char *s)
 {
     const char *p = s;
-    uint32_t cp;
+    uint32_t cp = 0;
     while (*p) {
         int n = hpe_utf8_next(p, &cp);
         if (n <= 0)
@@ -754,7 +754,7 @@ static void hook_test_clipboard(HpeEngine *engine)
 static void hook_addr_click(HpeEngine *engine, const char *click)
 {
     char buf[256];
-    char *tok;
+    char *tok = NULL;
     snprintf(buf, sizeof(buf), "%s", click);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
         int cx = 0, mods = 0;
@@ -814,7 +814,7 @@ static void hook_addr_drag(HpeEngine *engine, const char *drag)
 static void hook_addr_keys(HpeEngine *engine, const char *keys)
 {
     char buf[512];
-    char *tok;
+    char *tok = NULL;
     snprintf(buf, sizeof(buf), "%s", keys);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
         int key = 0, mods = 0;
@@ -864,8 +864,8 @@ static void hook_test_addr_editor(HpeEngine *engine)
 static void hook_test_click_at(HpeEngine *engine)
 {
     const char *click = getenv("HOPE_TEST_CLICK_AT");
-    char buf[256];
-    char *tok;
+    char buf[256] = {0};
+    char *tok = NULL;
     if (!click || !*click)
         return;
     snprintf(buf, sizeof(buf), "%s", click);
@@ -950,8 +950,8 @@ static void hook_test_events(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_EVENTS");
     const char *at = getenv("HOPE_TEST_EVENT_AT");
-    char buf[512];
-    char *tok;
+    char buf[512] = {0};
+    char *tok = NULL;
     int px = 100, py = 200;
     if (!spec || !*spec)
         return;
@@ -1043,8 +1043,8 @@ static void report_cursor(HpeEngine *engine)
                                   "ns-resize"};
     const char *spec = getenv("HOPE_TEST_CURSOR");
     const char *caret = getenv("HOPE_TEST_CARET");
-    char buf[512];
-    char *tok;
+    char buf[512] = {0};
+    char *tok = NULL;
     if (!spec || !*spec)
         return;
     snprintf(buf, sizeof(buf), "%s", spec);
@@ -1078,8 +1078,8 @@ static void report_cursor(HpeEngine *engine)
 static void hook_test_nav_click(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_NAV_CLICK");
-    char buf[128];
-    char *tok;
+    char buf[128] = {0};
+    char *tok = NULL;
     if (!spec || !*spec)
         return;
     snprintf(buf, sizeof(buf), "%s", spec);
@@ -1110,7 +1110,7 @@ static void hook_test_page_sel(HpeEngine *engine)
     if (drag && *drag) {
         /* "x0,y0;x1,y1(;x2,y2...)": press, move through each point, release */
         char buf[256];
-        char *tok;
+        char *tok = NULL;
         int first = 1;
         snprintf(buf, sizeof(buf), "%s", drag);
         for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
@@ -1157,13 +1157,13 @@ static void hook_test_page_sel(HpeEngine *engine)
 static void hook_test_tab(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_TAB");
-    char buf[128];
-    char *tok;
+    char buf[128] = {0};
+    char *tok = NULL;
     if (!spec || !*spec)
         return;
     snprintf(buf, sizeof(buf), "%s", spec);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
-        int key, mods, index;
+        int key = 0, mods = 0, index = 0;
         if (sscanf(tok, "switch:%d", &index) == 1) {
             if (!hpe_engine_tab_switch(engine, index))
                 fprintf(stderr, "hope: tab switch to %d was rejected\n", index);
@@ -1248,8 +1248,8 @@ static int run_headless(HpeEngine *engine, const Options *o)
     hpe_engine_render(engine);
     if (o->bench > 1) {
         double t0 = hpe_time_seconds();
-        double t_last, avg;
-        int n;
+        double t_last = 0, avg = 0;
+        int n = 0;
         for (n = 1; n < o->bench; n++)
             hpe_engine_render(engine);
         t_last = hpe_time_seconds();
@@ -1282,7 +1282,7 @@ static int run_headless(HpeEngine *engine, const Options *o)
 static int run_window(HpeEngine *engine, int width, int height)
 {
     HpeWindowCallbacks callbacks;
-    App app;
+    App app = {0};
 
     memset(&app, 0, sizeof(app));
     app.engine = engine;
@@ -1331,8 +1331,8 @@ static int run_window(HpeEngine *engine, int width, int height)
 int main(int argc, char **argv)
 {
     Options o;
-    HpeEngine *engine;
-    int rc;
+    HpeEngine *engine = NULL;
+    int rc = 0;
 
     hpe_js_gc_capture_main_base(); /* outermost frame = GC stack scan bound */
     memset(&o, 0, sizeof(o));

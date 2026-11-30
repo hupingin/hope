@@ -152,7 +152,7 @@ static uint32_t re_utf8(ReParser *rp)
     const unsigned char *s = (const unsigned char *)rp->p;
     size_t i = rp->i;
     unsigned char c = s[i];
-    int extra, k;
+    int extra = 0, k = 0;
 
     if (c < 0x80) {
         rp->i++;
@@ -195,10 +195,10 @@ static uint32_t re_utf8(ReParser *rp)
 static uint32_t re_hex(ReParser *rp, int digits)
 {
     uint32_t v = 0;
-    int k;
+    int k = 0;
     for (k = 0; k < digits && rp->i < rp->len; k++) {
         char h = rp->p[rp->i];
-        int d;
+        int d = 0;
         if (h >= '0' && h <= '9')
             d = h - '0';
         else if (h >= 'a' && h <= 'f')
@@ -413,7 +413,7 @@ static ReNode *re_parse_class(ReParser *rp)
     }
     while (rp->i < rp->len && rp->p[rp->i] != ']') {
         uint32_t lo, hi = 0;
-        int is_class_escape;
+        int is_class_escape = 0;
         if (rp->p[rp->i] == '\\') {
             rp->i++;
             is_class_escape = re_escape(rp, cls, &lo);
@@ -467,7 +467,7 @@ static int re_isdigit(char c)
 static int re_parse_braces(ReParser *rp, int *out_min, int *out_max)
 {
     size_t save = rp->i;
-    int lo, hi;
+    int lo = 0, hi = 0;
     if (rp->i >= rp->len || rp->p[rp->i] != '{')
         return 0;
     rp->i++;
@@ -573,7 +573,7 @@ static void re_parse_group_header(ReParser *rp, ReGroupHdr *h)
 static char *re_group_name(ReParser *rp, const ReGroupHdr *h)
 {
     int i;
-    char *name;
+    char *name = NULL;
     if (!h->name || h->name_len == 0)
         return "";
     for (i = 1; i <= rp->ngroups - 1; i++)
@@ -603,7 +603,7 @@ static char *re_group_name(ReParser *rp, const ReGroupHdr *h)
 static ReNode *re_parse_group(ReParser *rp)
 {
     ReGroupHdr h = {1, 0, 0, 0, NULL, 0};
-    ReNode *g;
+    ReNode *g = NULL;
 
     rp->i++; /* ( */
     re_parse_group_header(rp, &h);
@@ -638,9 +638,9 @@ static ReNode *re_parse_group(ReParser *rp)
 static ReNode *re_parse_backslash_atom(ReParser *rp)
 {
     uint32_t lit = 0;
-    ReNode tmp;
-    ReNode *n;
-    char e;
+    ReNode tmp = {0};
+    ReNode *n = NULL;
+    char e = 0;
 
     rp->i++; /* \ */
     e = rp->i < rp->len ? rp->p[rp->i] : '\0';
@@ -716,7 +716,7 @@ static ReNode *re_parse_anchor(ReParser *rp, char c)
 static ReNode *re_parse_atom(ReParser *rp)
 {
     char c = rp->i < rp->len ? rp->p[rp->i] : '\0';
-    ReNode *anchor;
+    ReNode *anchor = NULL;
 
     if (c == '(')
         return re_parse_group(rp);
@@ -908,8 +908,8 @@ static int re_is_word(uint32_t cp)
 static int re_decode_at(const char *s, size_t len, size_t pos, uint32_t *out)
 {
     const unsigned char *u = (const unsigned char *)s + pos;
-    uint32_t cp;
-    int extra, k;
+    uint32_t cp = 0;
+    int extra = 0, k = 0;
     if (pos >= len) {
         *out = 0;
         return 0;
@@ -955,7 +955,7 @@ static int re_decode_at(const char *s, size_t len, size_t pos, uint32_t *out)
 static uint32_t re_prev_cp(const char *s, size_t pos)
 {
     size_t i;
-    uint32_t cp;
+    uint32_t cp = 0;
     if (pos == 0)
         return 0;
     i = pos - 1;
@@ -993,7 +993,7 @@ static char re_lower(char a)
 static int re_single(ReNode *n, ReCtx *c, size_t pos, int *adv)
 {
     uint32_t cp;
-    int w;
+    int w = 0;
     if (pos >= c->len)
         return 0;
     w = re_decode_at(c->s, c->len, pos, &cp);
@@ -1098,7 +1098,7 @@ static int re_cont_seq(ReK *k, ReCtx *c, size_t pos)
 static int re_cont_group(ReK *k, ReCtx *c, size_t pos)
 {
     int g = k->group;
-    int os, oe;
+    int os = 0, oe = 0;
     int had = re_cap_get(c, g, &os, &oe);
 
     if (g > 0)
@@ -1257,7 +1257,7 @@ static int re_rep_simple(ReNode *rep, ReK *k, ReCtx *c, size_t pos)
 static int re_backref(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
     int s, e;
-    size_t sl, i;
+    size_t sl = 0, i = 0;
     if (!re_cap_get(c, n->ref, &s, &e))
         return re_cont(k, c, pos); /* unset group matches the empty string */
     sl = (size_t)(e - s);
@@ -1302,7 +1302,7 @@ static int re_assert(ReNode *n, ReCtx *c, size_t pos)
     } else {
         size_t start;
         for (start = 0; start <= pos; start++) {
-            ReK e;
+            ReK e = {0};
             re_k_init(&e, K_END, NULL);
             e.target = (int)pos;
             if (re_node(n->child, &e, c, start)) {
@@ -1376,7 +1376,7 @@ static int re_run_alt(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 static int re_run_rep(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
     ReNode *sub = n->child;
-    ReK rk;
+    ReK rk = {0};
 
     if (n->max == 0)
         return (n->min == 0) ? re_cont(k, c, pos) : 0;
@@ -1403,7 +1403,7 @@ static int re_run_rep(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 static int re_run_group(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
     int g = n->group;
-    ReK gk;
+    ReK gk = {0};
 
     if (g <= 0)
         return re_node(n->child, k, c, pos);
@@ -1430,7 +1430,7 @@ static int re_run_wordb(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
     uint32_t cp = 0;
     int before = re_is_word(re_prev_cp(c->s, pos));
-    int after;
+    int after = 0;
 
     if (pos < c->len)
         re_decode_at(c->s, c->len, pos, &cp);
@@ -1693,7 +1693,7 @@ HpeRegex *hpe_regex_compile(HpeJs *js, const char *pattern)
 static int re_try_at(HpeRegex *re, ReCtx *c, size_t pos)
 {
     ReK end;
-    int i;
+    int i = 0;
 
     c->depth = 0;
     c->match_end = -1;
@@ -1738,7 +1738,7 @@ static int re_try_at(HpeRegex *re, ReCtx *c, size_t pos)
 int hpe_regex_search(HpeRegex *re, const char *subject, int start, int *captures, int ncaps)
 {
     ReCtx c;
-    size_t pos;
+    size_t pos = 0;
     const char *s = subject ? subject : "";
 
     if (!re || !re->root)

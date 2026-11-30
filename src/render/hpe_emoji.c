@@ -99,8 +99,8 @@ static int is_modifier(uint32_t cp)
 int hpe_emoji_seq_len(const char *utf8, int max_len)
 {
     const char *p = utf8, *end = utf8 + max_len;
-    uint32_t cp;
-    int n;
+    uint32_t cp = 0;
+    int n = 0;
     if (!utf8 || max_len <= 0)
         return 0;
     n = hpe_utf8_next(p, &cp);
@@ -217,7 +217,7 @@ static uint32_t rd32(const uint8_t *data, size_t len, size_t off)
 static uint32_t ttf_table(const HpeEmojiFile *f, const char *tag)
 {
     uint32_t num = rd16(f->data, f->len, 4);
-    uint32_t i;
+    uint32_t i = 0;
     for (i = 0; i < num && i < 64; i++) {
         size_t rec = 12 + (size_t)i * 16;
         if (rec + 16 > f->len)
@@ -309,7 +309,7 @@ static int emoji_file_load(void)
     char path[300];
     const char *root = getenv("SystemRoot");
     size_t size = 0;
-    uint32_t cmap, colr, cpal;
+    uint32_t cmap = 0, colr = 0, cpal = 0;
     if (g_file_loaded)
         return g_file_ok;
     g_file_loaded = 1;
@@ -353,7 +353,7 @@ static int emoji_file_load(void)
 static uint32_t cmap_lookup(const HpeEmojiFile *f, uint32_t cp)
 {
     size_t sub = f->cmap_sub;
-    uint32_t i;
+    uint32_t i = 0;
     if (f->cmap_fmt == 12) {
         uint32_t lo = 0, hi = rd32(f->data, f->len, sub + 12);
         while (lo < hi) {
@@ -494,7 +494,7 @@ static HpePlatEmojiFont *emoji_font_for(float pixel_size)
 static uint64_t sprite_key(const char *seq, int len, int px, HpeColor fg)
 {
     uint64_t h = 1469598103934665603ULL;
-    int i;
+    int i = 0;
     for (i = 0; i < len; i++) {
         h ^= (unsigned char)seq[i];
         h *= 1099511628211ULL;
@@ -516,7 +516,7 @@ static uint64_t sprite_key(const char *seq, int len, int px, HpeColor fg)
 static void sprite_slot(uint64_t key, HpeSpriteEntry **out_empty, HpeSpriteEntry **out_hit)
 {
     size_t idx = (size_t)(key ^ (key >> 32)) & (HPE_EMOJI_SPRITE_MAX - 1);
-    size_t i;
+    size_t i = 0;
     *out_empty = NULL;
     *out_hit = NULL;
     for (i = 0; i < HPE_EMOJI_SPRITE_MAX; i++) {
@@ -590,7 +590,7 @@ static int sprite_bbox(HpePlatEmojiFont *font, uint32_t first, uint32_t count, i
         count = HPE_EMOJI_MAX_LAYERS;
     for (i = 0; i < count; i++) {
         uint32_t gid = rd16(g_file.data, g_file.len, g_file.layer_off + (size_t)(first + i) * 4);
-        HpeGlyphOutline ol;
+        HpeGlyphOutline ol = {0};
         if (gid == 0 || !hpe_plat_emoji_glyph(font, gid, &ol))
             continue;
         if (!any) {
@@ -637,8 +637,8 @@ static void sprite_blend_layer(uint32_t *pixels, int w, int h, const HpeGlyphOut
             continue;
         for (x = 0; x < ol->w; x++) {
             int tx = dx + x;
-            uint32_t *dst;
-            float sa, da, oa, r, g, b;
+            uint32_t *dst = NULL;
+            float sa = 0, da = 0, oa = 0, r = 0, g = 0, b = 0;
             if (tx < 0 || tx >= w)
                 continue;
             dst = &pixels[(size_t)ty * w + tx];
@@ -683,7 +683,7 @@ static int sprite_layers_composite(HpePlatEmojiFont *font, uint32_t *pixels, int
     for (i = 0; i < count; i++) {
         uint32_t lg = rd16(g_file.data, g_file.len, g_file.layer_off + (size_t)(first + i) * 4);
         uint32_t pi = rd16(g_file.data, g_file.len, g_file.layer_off + (size_t)(first + i) * 4 + 2);
-        HpeGlyphOutline ol;
+        HpeGlyphOutline ol = {0};
         if (lg == 0 || !hpe_plat_emoji_glyph(font, lg, &ol))
             continue;
         sprite_blend_layer(pixels, w, h, &ol, ol.left - left, top - ol.baseline,
@@ -710,9 +710,9 @@ static int sprite_layers_composite(HpePlatEmojiFont *font, uint32_t *pixels, int
 static int sprite_build(float px, const char *seq, int len, HpeColor fg, HpeGlyphSprite *out)
 {
     HpePlatEmojiFont *font;
-    uint32_t cp, gid, first, count;
-    int n, left, top, right, bottom, w, h;
-    uint32_t *pixels;
+    uint32_t cp = 0, gid = 0, first = 0, count = 0;
+    int n = 0, left = 0, top = 0, right = 0, bottom = 0, w = 0, h = 0;
+    uint32_t *pixels = NULL;
     if ((n = hpe_utf8_next(seq, &cp)) <= 0 || !is_emoji_base(cp) || (cp >= RI_LO && cp <= RI_HI))
         return 0;
     font = emoji_font_for(px);
@@ -764,7 +764,7 @@ static int sprite_build(float px, const char *seq, int len, HpeColor fg, HpeGlyp
 int hpe_emoji_sprite(float pixel_size, const char *seq, int len, HpeColor fg, HpeGlyphSprite *out)
 {
     HpeSpriteEntry *empty, *hit;
-    uint64_t key;
+    uint64_t key = 0;
     int px = (int)(pixel_size + 0.5f);
     if (!out || !seq || len <= 0)
         return 0;
@@ -818,14 +818,14 @@ void hpe_emoji_blit(HpePixmap *pm, const HpeGlyphSprite *sp, int x, int y)
         return;
     for (sy = 0; sy < sp->h; sy++) {
         int ty = y + sy;
-        uint32_t *dstrow;
+        uint32_t *dstrow = NULL;
         if (ty < 0 || ty >= pm->height || ty < pm->clip_y0 || ty >= pm->clip_y1)
             continue;
         dstrow = pm->pixels + (size_t)ty * (size_t)(pm->stride / 4);
         for (sx = 0; sx < sp->w; sx++) {
             int tx = x + sx;
             uint32_t s = sp->pixels[(size_t)sy * sp->w + sx], d;
-            uint32_t sa, inv, sr, sg, sb, dr, dg, db;
+            uint32_t sa = 0, inv = 0, sr = 0, sg = 0, sb = 0, dr = 0, dg = 0, db = 0;
             if (tx < 0 || tx >= pm->width || tx < pm->clip_x0 || tx >= pm->clip_x1)
                 continue;
             sa = (s >> 24) & 0xFFu;

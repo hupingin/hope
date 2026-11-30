@@ -196,7 +196,7 @@ static void transfer_type_add(HpeJs *js, JsObj *dt, const char *fmt);
 static JsValue dt_set_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     char key[64];
-    const char *fmt;
+    const char *fmt = NULL;
     HPE_UNUSED(ud);
     if (argc < 2 || thisv.t != JS_OBJ || !thisv.obj)
         return js_undef();
@@ -213,8 +213,8 @@ static JsValue dt_set_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, vo
 static JsValue dt_clear_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     JsValue types;
-    char key[64], full[96];
-    int i, n;
+    char key[64] = {0}, full[96] = {0};
+    int i = 0, n = 0;
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj)
         return js_undef();
@@ -244,8 +244,8 @@ static void transfer_type_add(HpeJs *js, JsObj *dt, const char *fmt)
     JsValue v = js_obj_get(js, dt, "_types");
     JsObj *arr = (v.t == JS_OBJ && v.obj) ? v.obj : js_array_new(js);
     int n = (int)js_to_number(js, js_obj_get(js, arr, "length"));
-    char key[32];
-    int i;
+    char key[32] = {0};
+    int i = 0;
     for (i = 0; i < n; i++) {
         snprintf(key, sizeof(key), "%d", i);
         if (!strcmp(js_to_string(js, js_obj_get(js, arr, key)), fmt))
@@ -265,7 +265,7 @@ static void transfer_array_append(HpeJs *js, JsObj *dt, const char *prop, JsValu
     JsValue v = js_obj_get(js, dt, prop);
     JsObj *arr = (v.t == JS_OBJ && v.obj) ? v.obj : js_array_new(js);
     int n = (int)js_to_number(js, js_obj_get(js, arr, "length"));
-    char key[32];
+    char key[32] = {0};
     snprintf(key, sizeof(key), "%d", n);
     js_obj_set(js, arr, key, value);
     js_obj_set(js, arr, "length", js_num((double)(n + 1)));
@@ -284,7 +284,7 @@ static JsObj *transfer_create(HpeJs *js)
         { NULL, NULL }
     };
     JsObj *o = js_object_new(js);
-    int i;
+    int i = 0;
     o->class_name = "DataTransfer";
     for (i = 0; methods[i].name; i++)
         js_obj_set(js, o, methods[i].name,
@@ -348,7 +348,7 @@ void hpe_js_dom_drag_data_clear(HpeJs *js)
 void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path)
 {
     JsObj *dt;
-    char key[64];
+    char key[64] = {0};
     if (!js || !path)
         return;
     dt = hpe_js_dom_drag_data(js);
@@ -676,7 +676,7 @@ static void serialize_node(HpeDomNode *node, SB *sb)
 static JsValue element_get_text(HpeJs *js, HpeDomNode *node)
 {
     SB sb;
-    JsValue v;
+    JsValue v = {0};
     sb_init(&sb);
     collect_text(node, &sb);
     v = js_string_len(js, sb.s, sb.len);
@@ -699,8 +699,8 @@ static JsValue element_get_text(HpeJs *js, HpeDomNode *node)
 static JsValue element_get_html(HpeJs *js, HpeDomNode *node)
 {
     SB sb;
-    JsValue v;
-    HpeDomNode *child;
+    JsValue v = {0};
+    HpeDomNode *child = NULL;
     sb_init(&sb);
     for (child = node->first_child; child; child = child->next_sibling)
         serialize_node(child, &sb);
@@ -743,8 +743,8 @@ static void node_replace_children_with_text(HpeDomNode *node, const char *text)
 static void node_set_inner_html(HpeDomNode *node, const char *html)
 {
     HpeDomNode *frag;
-    HpeDomNode *body;
-    HpeDomNode *child, *next;
+    HpeDomNode *body = NULL;
+    HpeDomNode *child = NULL, *next = NULL;
 
     node_replace_children_with_text(node, "");
     frag = hpe_html_parse(html ? html : "", html ? strlen(html) : 0);
@@ -809,7 +809,7 @@ static JsValue query_selector_impl(HpeJs *js, HpeDomNode *node, JsValue *args, i
     char *sel = arg_string(js, args, argc, 0);
     HpeDomNode **elems = NULL;
     int cap = 0, count, i;
-    JsValue result;
+    JsValue result = {0};
 
     if (!sel || !*sel) {
         if (all)
@@ -819,7 +819,7 @@ static JsValue query_selector_impl(HpeJs *js, HpeDomNode *node, JsValue *args, i
     count = collect_elements(node, &elems, &cap, 0);
     if (all) {
         JsObj *arr = js_array_new(js);
-        char key[32];
+        char key[32] = {0};
         int n = 0;
         for (i = 0; i < count; i++) {
             if (hpe_css_selector_matches(elems[i], sel, strlen(sel))) {
@@ -868,7 +868,7 @@ static HpeDomNode *dom_find_by_id(HpeDomNode *node, const char *id)
     queue[qt++] = node;
     while (qh < qt) {
         HpeDomNode *n = queue[qh++];
-        HpeDomNode *cur;
+        HpeDomNode *cur = NULL;
         for (cur = n->first_child; cur; cur = cur->next_sibling) {
             if (cur->type != HPE_NODE_ELEMENT)
                 continue;
@@ -937,7 +937,7 @@ static JsValue dm_has_pointer_capture(HpeJs *js, HpeDomNode *node, JsValue *args
 static JsValue dm_get_element_by_id(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     char *id = arg_string(js, args, argc, 0);
-    HpeDomNode *found;
+    HpeDomNode *found = NULL;
     if (!id)
         return js_null();
     found = dom_find_by_id(node, id);
@@ -1040,7 +1040,7 @@ static JsValue dm_create_text_node(HpeJs *js, HpeDomNode *node, JsValue *args, i
 static void write_args(HpeJs *js, JsValue *args, int argc, int newline)
 {
     SB sb;
-    int i;
+    int i = 0;
     if (!g_write_hook)
         return;
     sb_init(&sb);
@@ -1449,7 +1449,7 @@ static JsValue dm_click(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 static JsValue dm_get_bounding_client_rect(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     HpeBox *box;
-    JsObj *r;
+    JsObj *r = NULL;
     float sx = 0.0f, sy = 0.0f;
     double x = 0.0, y = 0.0, w = 0.0, h = 0.0;
     HPE_UNUSED(args);
@@ -1667,9 +1667,9 @@ static void event_init_from_obj(HpeJs *js, JsObj *src, const char *type,
 static JsValue dm_dispatch_event(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     JsObj *src;
-    JsValue tv;
-    HpeJsEventInit init;
-    char type[64];
+    JsValue tv = {0};
+    HpeJsEventInit init = {0};
+    char type[64] = {0};
     if (!node || argc < 1 || args[0].t != JS_OBJ || !args[0].obj)
         return js_bool(1);
     src = args[0].obj;
@@ -1717,7 +1717,7 @@ static void event_ctor_fields(HpeJs *js, JsObj *o, JsObj *init)
     static const char *strs[] = {
         "key", "code", "pointerType", "data", NULL
     };
-    int i;
+    int i = 0;
     for (i = 0; nums[i]; i++)
         js_obj_set(js, o, nums[i], obj_field(js, init, nums[i], js_num(0)));
     for (i = 0; bools[i]; i++)
@@ -1780,7 +1780,7 @@ static void install_event_constructors(HpeJs *js)
         "Event", "MouseEvent", "PointerEvent", "WheelEvent",
         "CompositionEvent", "DragEvent", NULL
     };
-    int i;
+    int i = 0;
     for (i = 0; classes[i]; i++)
         js_obj_set(js, js->global_obj, classes[i],
                    js_objval(js_native_new(js, native_event_ctor, (void *)classes[i])));
@@ -1915,8 +1915,8 @@ static JsValue dm_check_validity(HpeJs *js, HpeDomNode *node, JsValue *args, int
 {
     HpeJsEventInit init;
     int prevented = 0;
-    char val[512];
-    const char *v;
+    char val[512] = {0};
+    const char *v = NULL;
 
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
@@ -2071,7 +2071,7 @@ static const struct {
 static JsValue dom_method_dispatch(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     DomMth *m = (DomMth *)ud;
-    int i;
+    int i = 0;
     HPE_UNUSED(thisv);
     for (i = 0; dom_method_table[i].name; i++) {
         if (strcmp(m->method, dom_method_table[i].name) == 0)
@@ -2158,7 +2158,7 @@ static const char *on_prop_event(const char *prop)
         "pointercancel", "contextmenu", "dragstart", "dragover", "drop", "dragend",
         "compositionstart", "compositionupdate", "compositionend", NULL
     };
-    int i;
+    int i = 0;
     if (prop[0] != 'o' || prop[1] != 'n')
         return NULL;
     for (i = 0; evts[i]; i++)
@@ -2186,7 +2186,7 @@ static void listener_append_ex(HpeJs *js, HpeDomNode *node, const char *type, Js
                                int via_on, int capture, int once)
 {
     JsListener *head = node_listeners(node);
-    JsListener *l;
+    JsListener *l = NULL;
     if (via_on) {
         JsListener **pp = &head;
         while (*pp) {
@@ -2541,7 +2541,7 @@ static int fire_on_node(HpeJs *js, HpeDomNode *node, const char *type, int mask,
 {
     JsListener *head = node_listeners(node);
     JsListener **pp = &head;
-    JsValue args[1];
+    JsValue args[1] = {0};
     args[0] = ev;
     js_obj_set(js, ev.obj, "currentTarget", node_value(js, node));
     while (*pp) {
@@ -2589,7 +2589,7 @@ int hpe_js_dom_dispatch(HpeJs *js, HpeDomNode *target, const char *type, int cli
                         int clientY)
 {
     HpeJsEventInit init;
-    int r;
+    int r = 0;
     memset(&init, 0, sizeof(init));
     init.client_x = clientX;
     init.client_y = clientY;
@@ -2617,7 +2617,7 @@ int hpe_js_dom_dispatch_ex(HpeJs *js, HpeDomNode *target, const char *type,
     HpeDomNode *chain[64];
     HpeDomNode *node = target;
     int depth = 0, i, fired = 0;
-    JsValue args[1];
+    JsValue args[1] = {0};
     if (!js || !target)
         return 0;
     args[0] = event_object(js, type, init ? init->client_x : 0, init ? init->client_y : 0,
@@ -2664,7 +2664,7 @@ int hpe_js_dom_dispatch_cancelable(HpeJs *js, HpeDomNode *target, const char *ty
 {
     HpeJsEventInit full;
     int saved_prevented = 0;
-    int r;
+    int r = 0;
 
     if (!js || !target)
         return 0;
@@ -2738,7 +2738,7 @@ static JsValue element_upper_tag(HpeJs *js, HpeDomNode *node)
 {
     /* browsers report element names uppercased for HTML documents */
     const char *t = node->tag ? node->tag : "";
-    char upper[64];
+    char upper[64] = {0};
     size_t u = 0;
     while (t[u] && u + 1 < sizeof(upper)) {
         char c = t[u];
@@ -3040,8 +3040,8 @@ static JsValue eg_inner_text(HpeJs *js, HpeDomNode *node, const char *prop)
 static JsValue node_children_array(HpeJs *js, HpeDomNode *node, int elements_only)
 {
     JsObj *arr = js_array_new(js);
-    HpeDomNode *c;
-    char key[32];
+    HpeDomNode *c = NULL;
+    char key[32] = {0};
     int n = 0;
     for (c = node->first_child; c; c = c->next_sibling) {
         if (elements_only && c->type != HPE_NODE_ELEMENT)
@@ -3227,7 +3227,7 @@ static int class_token_present(const char *list, const char *name)
         return 0;
     while (*p) {
         const char *s;
-        size_t len;
+        size_t len = 0;
         while (*p == ' ' || *p == '\t' || *p == '\n')
             p++;
         s = p;
@@ -3249,7 +3249,7 @@ static int class_token_present(const char *list, const char *name)
 static void class_attr_add(HpeDomNode *node, const char *name)
 {
     const char *cur = hpe_dom_attr(node, "class");
-    char buf[1024];
+    char buf[1024] = {0};
     if (!name || !*name || class_token_present(cur, name))
         return;
     if (cur && *cur)
@@ -3270,14 +3270,14 @@ static void class_attr_add(HpeDomNode *node, const char *name)
 static void class_attr_remove(HpeDomNode *node, const char *name)
 {
     const char *cur = hpe_dom_attr(node, "class");
-    char buf[1024];
-    const char *p;
+    char buf[1024] = {0};
+    const char *p = NULL;
     size_t o = 0, n = name ? strlen(name) : 0;
     if (!cur || !n)
         return;
     for (p = cur; *p;) {
-        const char *s;
-        size_t len;
+        const char *s = NULL;
+        size_t len = 0;
         while (*p == ' ' || *p == '\t' || *p == '\n')
             p++;
         s = p;
@@ -3316,7 +3316,7 @@ static void class_attr_remove(HpeDomNode *node, const char *name)
 static JsValue cl_add(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *node = (HpeDomNode *)ud;
-    int i;
+    int i = 0;
     HPE_UNUSED(thisv);
     for (i = 0; i < argc; i++)
         class_attr_add(node, js_to_string(js, args[i]));
@@ -3337,7 +3337,7 @@ static JsValue cl_add(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *u
 static JsValue cl_remove(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *node = (HpeDomNode *)ud;
-    int i;
+    int i = 0;
     HPE_UNUSED(thisv);
     for (i = 0; i < argc; i++)
         class_attr_remove(node, js_to_string(js, args[i]));
@@ -3378,7 +3378,7 @@ static JsValue cl_toggle(HpeJs *js, JsValue thisv, JsValue *args, int argc, void
 {
     HpeDomNode *node = (HpeDomNode *)ud;
     const char *name = argc > 0 ? js_to_string(js, args[0]) : "";
-    int has;
+    int has = 0;
     HPE_UNUSED(thisv);
     if (!name || !*name)
         return js_bool(0);
@@ -3404,8 +3404,8 @@ static JsValue cl_toggle(HpeJs *js, JsValue thisv, JsValue *args, int argc, void
 static JsValue eg_class_list(HpeJs *js, HpeDomNode *node, const char *prop)
 {
     JsObj *o = js_object_new(js);
-    const char *cls;
-    const char *p;
+    const char *cls = NULL;
+    const char *p = NULL;
     int n = 0;
     HPE_UNUSED(prop);
     js_obj_set(js, o, "add", js_objval(js_native_new(js, cl_add, node)));
@@ -3416,9 +3416,9 @@ static JsValue eg_class_list(HpeJs *js, HpeDomNode *node, const char *prop)
     p = cls ? cls : "";
     while (*p) {
         const char *s;
-        char tok[128];
-        char key[32];
-        size_t len;
+        char tok[128] = {0};
+        char key[32] = {0};
+        size_t len = 0;
         while (*p == ' ' || *p == '\t' || *p == '\n')
             p++;
         s = p;
@@ -3475,8 +3475,8 @@ static void dataset_kebab(const char *prop, char *out, size_t n)
 static int dataset_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    char attr[160];
-    const char *v;
+    char attr[160] = {0};
+    const char *v = NULL;
     if (!node)
         return 0;
     dataset_kebab(prop, attr, sizeof(attr));
@@ -3500,7 +3500,7 @@ static int dataset_vt_get(HpeJs *js, void *target, const char *prop, JsValue *ou
 static int dataset_vt_set(HpeJs *js, void *target, const char *prop, JsValue value)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    char attr[160];
+    char attr[160] = {0};
     if (!node)
         return 0;
     dataset_kebab(prop, attr, sizeof(attr));
@@ -3598,7 +3598,7 @@ static void collect_by_tag(HpeDomNode *n, const char *tag, JsObj *arr, HpeJs *js
 static JsValue eg_value(HpeJs *js, HpeDomNode *node, const char *prop)
 {
     HpeDomNode *c;
-    const char *v;
+    const char *v = NULL;
 
     HPE_UNUSED(prop);
     if (node->tag && !strcmp(node->tag, "select")) {
@@ -3768,7 +3768,7 @@ static const struct {
 static int element_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    int i;
+    int i = 0;
     if (!node || node->type != HPE_NODE_ELEMENT)
         return 0;
     if (!strcmp(prop, "content") && node->tag && !strcmp(node->tag, "template")) {
@@ -3914,7 +3914,7 @@ static void select_set_value(HpeDomNode *select, const char *value)
 {
     HpeDomNode *c;
     for (c = select->first_child; c; c = c->next_sibling) {
-        const char *ov;
+        const char *ov = NULL;
         if (c->type != HPE_NODE_ELEMENT || !c->tag || strcmp(c->tag, "option"))
             continue;
         ov = hpe_dom_attr(c, "value");
@@ -3959,8 +3959,8 @@ static int fragment_vt_get(HpeJs *js, void *target, const char *prop, JsValue *o
     if (!strcmp(prop, "childNodes") || !strcmp(prop, "children")) {
         /* a live-ish snapshot built on each read; enough for len/iteration */
         JsObj *arr = js_array_new(js);
-        HpeDomNode *c;
-        char key[32];
+        HpeDomNode *c = NULL;
+        char key[32] = {0};
         int n = 0;
         for (c = node->first_child; c; c = c->next_sibling) {
             snprintf(key, sizeof(key), "%d", n++);
@@ -4044,7 +4044,7 @@ static const HpeJsHostVt g_fragment_vt = {fragment_vt_get, fragment_vt_set};
 static int text_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    const char *data;
+    const char *data = NULL;
     if (!node || node->type != HPE_NODE_TEXT)
         return 0;
     data = node->text ? node->text : "";
@@ -4098,7 +4098,7 @@ static int text_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 static int text_vt_set(HpeJs *js, void *target, const char *prop, JsValue value)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    char *text;
+    char *text = NULL;
     if (!node || node->type != HPE_NODE_TEXT)
         return 0;
     if (strcmp(prop, "data") && strcmp(prop, "nodeValue") && strcmp(prop, "textContent") &&
@@ -4128,8 +4128,8 @@ static const HpeJsHostVt g_text_vt = {text_vt_get, text_vt_set};
 static int style_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    char cssname[64];
-    char val[512];
+    char cssname[64] = {0};
+    char val[512] = {0};
     if (!node)
         return 0;
     css_name_from_js(prop, cssname, sizeof(cssname));
@@ -4156,8 +4156,8 @@ static int style_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 static int style_vt_set(HpeJs *js, void *target, const char *prop, JsValue value)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    char cssname[64];
-    char *v;
+    char cssname[64] = {0};
+    char *v = NULL;
     if (!node)
         return 0;
     css_name_from_js(prop, cssname, sizeof(cssname));
@@ -4388,8 +4388,8 @@ static const struct {
 static int storage_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     int area = (int)(size_t)((char *)target - (char *)g_storage) / (int)sizeof(g_storage[0]);
-    size_t m;
-    int i;
+    size_t m = 0;
+    int i = 0;
     for (m = 0; m < sizeof(storage_methods) / sizeof(storage_methods[0]); m++) {
         if (!strcmp(prop, storage_methods[m].name)) {
             *out = nat(js, storage_methods[m].fn, (void *)(size_t)area);
@@ -4484,7 +4484,7 @@ static JsValue storage_set_item(HpeJs *js, JsValue thisv, JsValue *args, int arg
     const char *key = argc > 0 ? js_to_string(js, args[0]) : NULL;
     const char *val = argc > 1 ? js_to_string(js, args[1]) : "";
     int area = storage_area_of(ud);
-    int i;
+    int i = 0;
     HPE_UNUSED(thisv);
     if (!key)
         return js_undef();
@@ -4535,7 +4535,7 @@ static JsValue storage_remove_item(HpeJs *js, JsValue thisv, JsValue *args, int 
 static JsValue storage_clear(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     int area = storage_area_of(ud);
-    int i;
+    int i = 0;
     HPE_UNUSED(js);
     HPE_UNUSED(thisv);
     HPE_UNUSED(args);
@@ -4673,7 +4673,7 @@ static void nav_dispatch(HpeJs *js, const char *type)
 static JsValue history_nav(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     int kind = (int)(intptr_t)ud; /* 0 = back, 1 = forward, 2 = go */
-    int delta;
+    int delta = 0;
     HPE_UNUSED(thisv);
     delta = kind == 2 ? (argc > 0 ? (int)js_to_number(js, args[0]) : 0)
                       : (kind == 0 ? -1 : 1);
@@ -4705,7 +4705,7 @@ static JsValue loc_hash_get(HpeJs *js, JsValue thisv, JsValue *args, int argc, v
 static JsValue loc_hash_set(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     char buf[512];
-    JsValue old;
+    JsValue old = {0};
     HPE_UNUSED(ud);
     old = loc_hash_get(js, thisv, NULL, 0, NULL);
     snprintf(buf, sizeof(buf), "%s", argc > 0 ? js_to_string(js, args[0]) : "");
@@ -4954,11 +4954,11 @@ static int computed_keyword_value(const HpeStyle *s, const char *prop, char *out
     else if (!strcmp(prop, "background-image") || !strcmp(prop, "background")) {
         /* the first layer, then any stacked layers after a top-level comma */
         size_t used;
-        int i;
+        int i = 0;
         bg_layer_css(&s->background_image, out, n);
         used = strlen(out);
         for (i = 0; i < s->bg_layer_count && i < (int)(sizeof(s->bg_layers) / sizeof(s->bg_layers[0])); i++) {
-            char one[96];
+            char one[96] = {0};
             bg_layer_css(&s->bg_layers[i].image, one, sizeof(one));
             if (used + strlen(one) + 3 >= n)
                 break;
@@ -5000,7 +5000,7 @@ static int computed_box_value(HpeBox *box, const char *prop, char *out, size_t n
         {"margin-top", 0}, {"margin-right", 0}, {"margin-bottom", 0}, {"margin-left", 0},
         {"padding-top", 1}, {"padding-right", 1}, {"padding-bottom", 1}, {"padding-left", 1},
     };
-    size_t i;
+    size_t i = 0;
     if (computed_keyword_value(s, prop, out, n))
         return 1;
     if (!strcmp(prop, "width")) {
@@ -5078,8 +5078,8 @@ static JsValue computed_get_property_value(HpeJs *js, JsValue thisv, JsValue *ar
 static int computed_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeDomNode *node = (HpeDomNode *)target;
-    char name[64];
-    char val[96];
+    char name[64] = {0};
+    char val[96] = {0};
     if (node && !strcmp(prop, "getPropertyValue")) {
         *out = js_objval(js_native_new(js, computed_get_property_value, node));
         return 1;
@@ -5121,8 +5121,8 @@ static JsValue computed_get_property_value(HpeJs *js, JsValue thisv, JsValue *ar
 {
     HpeDomNode *node = (HpeDomNode *)ud;
     const char *prop = argc > 0 ? js_to_string(js, args[0]) : "";
-    char name[64];
-    char val[96];
+    char name[64] = {0};
+    char val[96] = {0};
     HPE_UNUSED(thisv);
     ensure_layout();
     css_name_from_js(prop, name, sizeof(name));
@@ -5147,7 +5147,7 @@ static JsValue computed_get_property_value(HpeJs *js, JsValue thisv, JsValue *ar
 static JsValue dom_get_computed_style(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *node = argc > 0 ? arg_node(args[0]) : NULL;
-    JsValue host;
+    JsValue host = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     ensure_layout();
@@ -5231,11 +5231,11 @@ static void install_window_globals(HpeJs *js, JsObj *win)
         {"scrollTo", 2},         {"scrollBy", 3},              {"alert", 0},
         {"matchMedia", 0},
     };
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(globals) / sizeof(globals[0]); i++) {
-        JsNativeFn fn;
+        JsNativeFn fn = {0};
         void *ud = NULL;
-        JsValue v;
+        JsValue v = {0};
         if (globals[i].kind == 1)
             fn = dom_raf;
         else if (globals[i].kind == 2 || globals[i].kind == 3) {

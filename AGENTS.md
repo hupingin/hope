@@ -17,12 +17,20 @@
 
 ## 规范
 - 代码生成：参考 docs/AI代码生成规范.md
+- **变量必须初始化（硬约束）**：任何变量在声明处都必须带初值，禁止「先声明、后赋值」的空声明。
+  - 指针 → `= NULL`；数值（int/float/double/size_t/bool…）→ `= 0`；
+  - 结构体 → `= {0}`；数组 → `= {0}`；字符缓冲 → `= {0}` 或显式首字节 `= ""`；
+  - 多声明 `int a, b;` 必须写成 `int a = 0, b = 0;`；跨行声明各自补初值。
+  - 反例：`HpeCanvas *c;` / `int w, h;`；正例：`HpeCanvas *c = NULL;` / `int w = 0, h = 0;`
+  - 例外：`for (int i = 0; ...)` 之类本身带初值的声明不算违反；函数参数、全局零初始化变量
+    （BSS 段）不受此条约束，但仍建议显式初始化。
+  - 自查：`python tools/check_init.py`（应为 0 行 / 退出码 0）；批量修复：`python tools/fix_init.py`。
 - 函数注释：参考 docs/AI纯C语言注释规范.md —— 所有函数必须写 Doxygen 风格文档注释
   （`/**` 开头、中英双语「中文 / English」、`@param[in|out|in,out]` 标注方向、
   标签顺序 `@brief`→`@details`→`@param`→`@return`→`@retval`→`@note`→`@warning`→`@see`）。
-- **落地状态**：`src/` 全部 1742 个函数定义与原型（含头文件里的 `static inline`）均已带合规
-  注释块（1742 个 `/**`、5184 个 `@param`）。新增/修改函数时按同规范补注释，可复用 `tools/`
-  下的生成管线（见下）。
+- **落地状态**：`src/` 全部 3301 个函数定义与原型（含头文件里的 `static inline`）均已带合规
+  注释块（`tools/check_comments.py` 报 `documented=3301 missing=0`）。新增/修改函数时按同规范补注释，
+  可复用 `tools/` 下的生成管线（见下）。
 
 ## 注释维护工具（tools/）
 - `tools/doxy_extract.py` —— 字符串/注释感知地提取全部函数定义与原型（`.c` 与 `.h` 都会扫，
@@ -36,6 +44,11 @@
 - `tools/notes/<模块>__<文件>.json` —— 每文件的函数描述表（`brief`/`params`/`return`/`retval`/
   `note`/`warning`/`see`）。
 - `tools/NOTES_SPEC.md` —— 描述表编写规范。
+- `tools/check_comments.py` —— 独立静态扫描器：检查每个函数定义/原型上方是否有 `/**` 注释块
+  （不依赖描述表，能发现「没写 notes 的模块」这类盲区）。
+- `tools/check_init.py` —— 变量初始化自查：报告函数体内未带初值的局部变量声明（应为 0 行）。
+- `tools/fix_init.py` —— 初始化批量修复器（`--dry` 预演），按类型补 `= NULL` / `= 0` / `= {0}`。
+- `tools/restore_sections.py` —— 恢复被注释管线替换掉的模块分节注释（从 git HEAD 读回）。
 
 改动函数签名后的标准流程：
 

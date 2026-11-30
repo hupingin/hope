@@ -41,7 +41,7 @@ void hpe_paint_form_set_focus(const HpeDomNode *node, int caret)
 static float ctl_float(const HpeDomNode *n, const char *name, float dflt)
 {
     const char *v = hpe_dom_attr(n, name);
-    float f;
+    float f = 0;
     if (!v || !*v || sscanf(v, "%f", &f) != 1)
         return dflt;
     return f;
@@ -67,9 +67,9 @@ static const HpeDomNode *selected_option_of(const HpeDomNode *sel)
 static void ctl_text(const HpeDomNode *node, char *out, int cap)
 {
     const HpeDomNode *opt;
-    const char *v;
+    const char *v = NULL;
     int len = 0;
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
 
     out[0] = '\0';
     if (!node)
@@ -120,8 +120,8 @@ static void draw_value_text(HpePixmap *pm, const HpeBox *box, HpeRect bb, const 
 {
     HpeFont *font = hpe_font_get(box->style.font_size, box->style.font_weight,
                                  box->style.family);
-    const HpeTextMask *mask;
-    int x, y;
+    const HpeTextMask *mask = NULL;
+    int x = 0, y = 0;
 
     if (!font || !text[0])
         return;
@@ -139,8 +139,8 @@ static void draw_caret(HpePixmap *pm, const HpeBox *box, HpeRect bb, const char 
 {
     HpeFont *font = hpe_font_get(box->style.font_size, box->style.font_weight,
                                  box->style.family);
-    float w;
-    int pos;
+    float w = 0;
+    int pos = 0;
 
     if (!font || g_focus_node != box->node)
         return;
@@ -193,7 +193,7 @@ static void paint_checkbox(HpePixmap *pm, HpeRect bb)
     float mid_y = bb.y + bb.h * 0.75f;
     float x1 = bb.x + bb.w * 0.8f;
     float y1 = bb.y + bb.h * 0.28f;
-    float t;
+    float t = 0;
 
     /* a tick drawn as two thick segments walked pixel by pixel */
     for (t = 0.0f; t <= 1.0f; t += 0.02f) {
@@ -214,7 +214,7 @@ static void paint_radio_dot(HpePixmap *pm, HpeRect bb)
     float cx = bb.x + bb.w * 0.5f;
     float cy = bb.y + bb.h * 0.5f;
     float r = bb.w * 0.22f;
-    int x, y;
+    int x = 0, y = 0;
 
     for (y = 0; y < (int)bb.h; y++) {
         for (x = 0; x < (int)bb.w; x++) {
@@ -235,7 +235,7 @@ static void paint_range(HpePixmap *pm, const HpeBox *box, HpeRect bb)
     float max = ctl_float(box->node, "max", 100.0f);
     float val = ctl_float(box->node, "value", min);
     float frac = (max > min) ? (val - min) / (max - min) : 0.0f;
-    float tx;
+    float tx = 0;
     float cy = bb.y + bb.h * 0.5f;
 
     if (frac < 0.0f)
@@ -267,8 +267,8 @@ static void paint_file(HpePixmap *pm, const HpeBox *box, HpeRect bb)
     HpeRect btn = hpe_rect(bb.x + 3.0f, bb.y + 3.0f, 60.0f, bb.h - 6.0f);
     HpeFont *font = hpe_font_get(box->style.font_size, box->style.font_weight,
                                  box->style.family);
-    const HpeTextMask *mask;
-    const char *v;
+    const HpeTextMask *mask = NULL;
+    const char *v = NULL;
 
     hpe_fill_round_rect(pm, btn, 2.0f, hpe_rgb(239, 239, 239));
     if (font) {
@@ -291,7 +291,7 @@ static void paint_select_arrow(HpePixmap *pm, HpeRect bb)
 {
     float cx = bb.x + bb.w - 12.0f;
     float cy = bb.y + bb.h * 0.5f;
-    int i;
+    int i = 0;
 
     for (i = 0; i < 5; i++)
         hpe_fill_rect(pm, hpe_rect(cx - 5.0f + (float)i, cy - 1.0f + (float)i,
@@ -306,7 +306,7 @@ static void paint_bar_fill(HpePixmap *pm, const HpeBox *box, HpeRect bb)
 {
     float max = ctl_float(box->node, "max", 1.0f);
     float val = ctl_float(box->node, "value", 0.0f);
-    float frac;
+    float frac = 0;
 
     if (max <= 0.0f)
         max = 1.0f;

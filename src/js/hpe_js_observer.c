@@ -126,7 +126,7 @@ static void scan_intersection(HpeJs *js, Observer *o)
     hpe_js_dom_viewport(js, &vw, &vh);
     for (e = o->head; e; e = e->next) {
         int hit = 0, now;
-        float r;
+        float r = 0;
         hpe_js_dom_node_rect(js, e->target, &e->x, &e->y, &e->w, &e->h);
         r = ratio_of(e->x, e->y, e->w, e->h, vw, vh, &hit);
         now = hit && r >= o->threshold;
@@ -256,13 +256,13 @@ static JsValue intersection_entry(HpeJs *js, const ObsEntry *e, float vw, float 
 static void deliver(HpeJs *js, Observer *o)
 {
     JsObj *arr = js_array_new(js);
-    JsValue args[2];
-    ObsEntry *e;
+    JsValue args[2] = {0};
+    ObsEntry *e = NULL;
     float vw = 0.0f, vh = 0.0f;
     int n = 0;
     hpe_js_dom_viewport(js, &vw, &vh);
     for (e = o->head; e; e = e->next) {
-        char key[16];
+        char key[16] = {0};
         if (!e->changed)
             continue;
         snprintf(key, sizeof(key), "%d", n++);
@@ -293,8 +293,8 @@ static void deliver(HpeJs *js, Observer *o)
 static JsValue obs_observe(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     Observer *o = (Observer *)ud;
-    HpeDomNode *n;
-    ObsEntry *e;
+    HpeDomNode *n = NULL;
+    ObsEntry *e = NULL;
     HPE_UNUSED(thisv);
     if (!o || argc < 1)
         return js_undef();
@@ -329,7 +329,7 @@ static JsValue obs_observe(HpeJs *js, JsValue thisv, JsValue *args, int argc, vo
 static JsValue obs_unobserve(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     Observer *o = (Observer *)ud;
-    HpeDomNode *n;
+    HpeDomNode *n = NULL;
     ObsEntry **pp;
     HPE_UNUSED(js);
     HPE_UNUSED(thisv);
@@ -412,7 +412,7 @@ static JsValue obs_take_records(HpeJs *js, JsValue thisv, JsValue *args, int arg
 static JsValue observer_ctor(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     ObsState *st = obs_state(js, 1);
-    Observer *ob;
+    Observer *ob = NULL;
     JsObj *self = js_object_new(js);
     HPE_UNUSED(thisv);
     if (!st)
@@ -466,7 +466,7 @@ void hpe_js_observer_install(HpeJs *js)
 void hpe_js_observers_pump(HpeJs *js)
 {
     ObsState *st = obs_state(js, 0);
-    Observer *o;
+    Observer *o = NULL;
     if (!st || g_pumping)
         return;
     g_pumping = 1;

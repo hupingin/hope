@@ -218,7 +218,7 @@ static int split_ws(char *s, char **out, int max)
 static int parse_plain_number(const char *s, float *out)
 {
     char *end = NULL;
-    float v;
+    float v = 0;
     if (!s || !*s)
         return 0;
     v = (float)strtod(s, &end);
@@ -244,15 +244,15 @@ static int parse_plain_number(const char *s, float *out)
 static void set_sides(HpeStyle *d, const char *value, int is_margin)
 {
     char buf[256];
-    char *parts[4];
-    int n, i;
+    char *parts[4] = {0};
+    int n = 0, i = 0;
     static const uint64_t bits[4][4] = {
         {HPE_PROP_MARGIN_TOP, HPE_PROP_MARGIN_RIGHT, HPE_PROP_MARGIN_BOTTOM, HPE_PROP_MARGIN_LEFT},
         {HPE_PROP_PADDING_TOP, HPE_PROP_PADDING_RIGHT, HPE_PROP_PADDING_BOTTOM,
          HPE_PROP_PADDING_LEFT},
         {0, 0, 0, 0},
         {0, 0, 0, 0}};
-    HpeLength vals[4];
+    HpeLength vals[4] = {0};
 
     snprintf(buf, sizeof(buf), "%s", value ? value : "0");
     n = split_ws(buf, parts, 4);
@@ -309,7 +309,7 @@ typedef HpeBgGeom HpeGradGeom;
 static int parse_float_token(const char *s, float *out)
 {
     char *end = NULL;
-    float v;
+    float v = 0;
     if (!s || !*s)
         return 0;
     v = (float)strtod(s, &end);
@@ -349,7 +349,7 @@ static int split_top_level(char *body, char **seg, int max)
     int depth = 0;
     int nseg = 0;
     char *start = body;
-    char *q;
+    char *q = NULL;
 
     for (q = body; *q; q++) {
         if (*q == '(')
@@ -433,8 +433,8 @@ static int gradient_direction(const char *tok, float *angle)
 static int parse_gradient_stop(const char *tok, HpeColor *c, float *pos)
 {
     char buf[128];
-    char *sp;
-    float pv;
+    char *sp = NULL;
+    float pv = 0;
 
     *pos = -1.0f;
     snprintf(buf, sizeof(buf), "%s", tok);
@@ -499,14 +499,14 @@ static int collect_gradient_stops(char *body, HpeBackground *bg, float *angle, c
     char *seg[16];
     int nseg = split_top_level(body, seg, 16);
     int count = 0;
-    int i;
+    int i = 0;
 
     if (pre && pcap)
         pre[0] = '\0';
     for (i = 0; i < nseg; i++) {
         char *tok = hpe_trim(seg[i]);
-        HpeColor c;
-        float pos;
+        HpeColor c = {0};
+        float pos = 0;
         if (!*tok)
             continue;
         if (count == 0 && !parse_gradient_stop(tok, &c, &pos)) {
@@ -544,7 +544,7 @@ static int collect_gradient_stops(char *body, HpeBackground *bg, float *angle, c
 static int parse_linear_gradient(const char *value, HpeBackground *bg)
 {
     const char *lp, *rp;
-    int count;
+    int count = 0;
     float angle = 180.0f; /* css default: to bottom */
     bg->kind = HPE_BG_NONE;
     bg->stop_count = 0;
@@ -598,7 +598,7 @@ static int parse_linear_gradient(const char *value, HpeBackground *bg)
 static void parse_radial_prelude(const char *pre, HpeGradGeom *g)
 {
     char buf[128];
-    char *at;
+    char *at = NULL;
     g->radial = 1;
     g->radial_circle = 0;
     g->radial_size = HPE_RADIAL_FARTHEST_CORNER;
@@ -643,8 +643,8 @@ static void parse_radial_prelude(const char *pre, HpeGradGeom *g)
 static int parse_radial_gradient(const char *value, HpeBackground *bg, HpeGradGeom *g)
 {
     const char *lp, *rp;
-    char pre[128];
-    int count;
+    char pre[128] = {0};
+    int count = 0;
     float angle = 0.0f;
     bg->kind = HPE_BG_NONE;
     bg->stop_count = 0;
@@ -689,7 +689,7 @@ static int parse_radial_gradient(const char *value, HpeBackground *bg, HpeGradGe
 static void parse_conic_prelude(const char *pre, HpeGradGeom *g)
 {
     const char *from;
-    float v;
+    float v = 0;
     g->radial = 0;
     g->conic_from = 0.0f;
     if (!pre || !*pre)
@@ -717,8 +717,8 @@ static void parse_conic_prelude(const char *pre, HpeGradGeom *g)
 static int parse_conic_gradient(const char *value, HpeBackground *bg, HpeGradGeom *g)
 {
     const char *lp, *rp;
-    char pre[128];
-    int count;
+    char pre[128] = {0};
+    int count = 0;
     float angle = 0.0f;
     bg->kind = HPE_BG_NONE;
     bg->stop_count = 0;
@@ -767,7 +767,7 @@ static int parse_conic_gradient(const char *value, HpeBackground *bg, HpeGradGeo
 static int parse_shadow(const char *value, HpeShadow *out)
 {
     char buf[256];
-    char *parts[8];
+    char *parts[8] = {0};
     float nums[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     int nnums = 0;
     HpeColor c = hpe_rgba(0, 0, 0, 160);
@@ -779,8 +779,8 @@ static int parse_shadow(const char *value, HpeShadow *out)
     snprintf(buf, sizeof(buf), "%s", value);
     n = split_ws(buf, parts, 8);
     for (i = 0; i < n; i++) {
-        HpeColor cc;
-        float v;
+        HpeColor cc = {0};
+        float v = 0;
         if (hpe_color_parse(parts[i], &cc)) {
             c = cc;
             got_color = 1;
@@ -901,13 +901,13 @@ static void apply_transform_fn(const char *fn, const char *body, HpeTransform *a
     char *copy = hpe_strdup(body);
     float v1 = 0.0f, v2 = 0.0f;
     char *comma = strchr(copy, ',');
-    HpeTransform m;
+    HpeTransform m = {0};
 
     if (!strcmp(fn, "matrix")) {
         /* matrix(a, b, c, d, e, f): the full 2D affine matrix */
         float mv[6] = {1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f};
         char *tok = copy;
-        int i;
+        int i = 0;
         for (i = 0; i < 6 && tok; i++) {
             char *next = strchr(tok, ',');
             if (next)
@@ -968,10 +968,10 @@ static void parse_transform(const char *value, HpeTransform *out)
     }
     while (*p) {
         const char *lp;
-        const char *rp;
-        char fn[32];
-        size_t flen;
-        size_t i;
+        const char *rp = NULL;
+        char fn[32] = {0};
+        size_t flen = 0;
+        size_t i = 0;
 
         while (*p && (hpe_is_space(*p) || *p == ','))
             p++;
@@ -1022,8 +1022,8 @@ static void parse_transform(const char *value, HpeTransform *out)
 static int last_color_token(const char *value, HpeColor *out)
 {
     char buf[256];
-    char *parts[8];
-    int n, i;
+    char *parts[8] = {0};
+    int n = 0, i = 0;
 
     snprintf(buf, sizeof(buf), "%s", value);
     n = split_ws(buf, parts, 8);
@@ -1053,7 +1053,7 @@ static void expand_border_colors(HpeStyle *d, const HpeColor *vals, int got)
     static const int pick2[4] = {0, 1, 0, 1};
     static const int pick1[4] = {0, 0, 0, 0};
     const int *pick = got == 1 ? pick1 : (got == 2 ? pick2 : (got == 3 ? pick3 : pick4));
-    int i;
+    int i = 0;
 
     for (i = 0; i < 4; i++) {
         d->border_colors[i] = vals[pick[i]];
@@ -1128,7 +1128,7 @@ static HpeFontFamily classify_font_family(const char *name)
 static void normalize_family_name(char *name)
 {
     size_t len = strlen(name);
-    size_t j;
+    size_t j = 0;
 
     if (len >= 2 && name[0] == '"' && name[len - 1] == '"') {
         memmove(name, name + 1, len - 2);
@@ -1451,8 +1451,8 @@ static void apply_padding_left(HpeStyle *d, const char *v) { apply_box_side(d, v
 static void apply_border_color(HpeStyle *d, const char *value)
 {
     char buf[256];
-    char *parts[4];
-    HpeColor vals[4];
+    char *parts[4] = {0};
+    HpeColor vals[4] = {0};
     int n, i, got = 0;
 
     snprintf(buf, sizeof(buf), "%s", value);
@@ -1481,14 +1481,14 @@ static void apply_border_color(HpeStyle *d, const char *value)
 static void apply_border_side(HpeStyle *d, const char *value, int side, uint64_t side_bit)
 {
     char buf[256];
-    char *parts[8];
-    int n, i;
+    char *parts[8] = {0};
+    int n = 0, i = 0;
 
     snprintf(buf, sizeof(buf), "%s", value);
     n = split_ws(buf, parts, 8);
     for (i = 0; i < n; i++) {
-        HpeColor c;
-        HpeLength len;
+        HpeColor c = {0};
+        HpeLength len = {0};
 
         if (!strcmp(parts[i], "none")) {
             /* `border: none` / `border-top: none` -> zero width on that side */
@@ -1564,9 +1564,9 @@ static void apply_border_radius(HpeStyle *d, const char *value)
 static void apply_inset(HpeStyle *d, const char *value)
 {
     char buf[256];
-    char *parts[4];
-    HpeLength vals[4];
-    int n, i;
+    char *parts[4] = {0};
+    HpeLength vals[4] = {0};
+    int n = 0, i = 0;
 
     snprintf(buf, sizeof(buf), "%s", value);
     n = split_ws(buf, parts, 4);
@@ -1733,7 +1733,7 @@ static void apply_flex_grow(HpeStyle *d, const char *value)
 {
     /* `flex: <grow> <shrink>? <basis>?` — also used for the lone flex-grow */
     char buf[96];
-    char *sp, *tok;
+    char *sp = NULL, *tok = NULL;
     int n = 0;
     snprintf(buf, sizeof(buf), "%s", value);
     if (hpe_str_ieq(buf, "none")) {
@@ -1880,7 +1880,7 @@ static void apply_text_align(HpeStyle *d, const char *value)
 static void apply_line_height(HpeStyle *d, const char *value)
 {
     float v;
-    HpeLength len;
+    HpeLength len = {0};
 
     if (!strcmp(value, "normal")) {
         d->line_height = 0.0f;
@@ -1940,7 +1940,7 @@ static void apply_font_family(HpeStyle *d, const char *value)
 {
     char buf[256];
     HpeFontFamily fam = HPE_FONT_DEFAULT;
-    char *p;
+    char *p = NULL;
 
     /* take the first recognized family in the comma list */
     snprintf(buf, sizeof(buf), "%s", value);
@@ -1948,9 +1948,9 @@ static void apply_font_family(HpeStyle *d, const char *value)
     while (*p) {
         char name[128];
         char *q = strchr(p, ',');
-        char *t;
-        size_t tl;
-        HpeFontFamily got;
+        char *t = NULL;
+        size_t tl = 0;
+        HpeFontFamily got = {0};
 
         if (q)
             *q = '\0';
@@ -2156,8 +2156,8 @@ static void apply_box_sizing(HpeStyle *d, const char *value)
 static void apply_overflow(HpeStyle *d, const char *value)
 {
     char buf[128];
-    char *parts[2];
-    int n;
+    char *parts[2] = {0};
+    int n = 0;
 
     /* one value sets both axes; two values are x then y */
     snprintf(buf, sizeof(buf), "%s", value);
@@ -2299,8 +2299,8 @@ static void apply_cursor(HpeStyle *d, const char *value)
 static void apply_text_decoration(HpeStyle *d, const char *value)
 {
     char buf[128];
-    char *parts[4];
-    int n, i;
+    char *parts[4] = {0};
+    int n = 0, i = 0;
     HpeTextDecoration dec = HPE_TD_NONE;
 
     snprintf(buf, sizeof(buf), "%s", value);
@@ -2387,8 +2387,8 @@ static void apply_vertical_align(HpeStyle *d, const char *value)
 static void apply_list_style(HpeStyle *d, const char *value)
 {
     char buf[128];
-    char *parts[4];
-    int n, i;
+    char *parts[4] = {0};
+    int n = 0, i = 0;
 
     snprintf(buf, sizeof(buf), "%s", value);
     n = split_ws(buf, parts, 4);
@@ -2454,7 +2454,7 @@ static void apply_list_style_position(HpeStyle *d, const char *value)
 static int parse_bg_url(const char *value, HpeBackground *bg)
 {
     const char *lp, *rp;
-    size_t n;
+    size_t n = 0;
 
     if (!value)
         return 0;
@@ -2641,15 +2641,15 @@ static int parse_bg_image_token(const char *tok, HpeBackground *bg, HpeGradGeom 
 static void apply_background_image(HpeStyle *d, const char *value)
 {
     char *list = hpe_strndup(value ? value : "", strlen(value ? value : ""));
-    char *seg[HPE_BG_LAYER_MAX];
-    HpeStyle tmp;
+    char *seg[HPE_BG_LAYER_MAX] = {0};
+    HpeStyle tmp = {0};
     int n = split_top_level(list, seg, HPE_BG_LAYER_MAX);
-    int i;
+    int i = 0;
 
     tmp = *d; /* parse into a copy so a bad component cannot half-apply */
     tmp.bg_layer_count = 0;
     for (i = 0; i < n; i++) {
-        HpeGradGeom g;
+        HpeGradGeom g = {0};
         memset(&g, 0, sizeof(g)); /* a url()/none component writes no geometry */
         if (i == 0) {
             if (!parse_bg_image_token(hpe_trim(seg[i]), &tmp.background_image, &g))
@@ -2968,8 +2968,8 @@ static const char *content_parse_string(HpeStyle *d, const char *p, int *n)
 static const char *content_parse_attr(HpeStyle *d, const char *p)
 {
     const char *close = strchr(p + 5, ')');
-    char name[96];
-    size_t ln;
+    char name[96] = {0};
+    size_t ln = 0;
     if (!close)
         return NULL;
     ln = (size_t)(close - p - 5);
@@ -3126,7 +3126,7 @@ static void apply_flex_shrink(HpeStyle *d, const char *value)
 static void apply_background_position(HpeStyle *d, const char *value)
 {
     char buf[128];
-    char *sp, *tok;
+    char *sp = NULL, *tok = NULL;
     int n = 0;
     d->bg_pos.present = 1;
     d->bg_pos.x_pct = d->bg_pos.y_pct = 0;
@@ -3186,7 +3186,7 @@ static void apply_background_position(HpeStyle *d, const char *value)
 static void apply_background_size(HpeStyle *d, const char *value)
 {
     char buf[128];
-    char *sp, *tok;
+    char *sp = NULL, *tok = NULL;
     int n = 0;
     d->bg_pos.present = 1;
     d->bg_pos.size_auto = d->bg_pos.size_cover = d->bg_pos.size_contain = 0;
@@ -3281,7 +3281,7 @@ static const char *grid_expand_repeat(const char *p, HpeGridSpec *spec)
             const char *ip = in;
             while (ip < close) {
                 const char *ts;
-                size_t tl;
+                size_t tl = 0;
                 while (ip < close && (*ip == ' ' || *ip == '\t'))
                     ip++;
                 ts = ip;
@@ -3312,7 +3312,7 @@ static void parse_grid_tracks(const char *value, HpeGridSpec *spec)
     memset(spec, 0, sizeof(*spec));
     while (*p) {
         const char *tok;
-        size_t ln;
+        size_t ln = 0;
         while (*p == ' ' || *p == '\t' || *p == ',')
             p++;
         if (!*p)
@@ -3380,7 +3380,7 @@ static void apply_grid_rows(HpeStyle *d, const char *value)
 static void apply_grid_gap(HpeStyle *d, const char *value)
 {
     char buf[64];
-    char *sp;
+    char *sp = NULL;
     snprintf(buf, sizeof(buf), "%s", value);
     sp = strtok(buf, " \t");
     if (sp)
@@ -3425,8 +3425,8 @@ static int parse_grid_line(const char *tok)
 static void apply_grid_line(HpeStyle *d, const char *value, int is_row)
 {
     char buf[96];
-    char *sp, *tok;
-    int vals[2];
+    char *sp = NULL, *tok = NULL;
+    int vals[2] = {0};
     int n = 0;
 
     snprintf(buf, sizeof(buf), "%s", value);
@@ -3592,7 +3592,7 @@ static void apply_border_spacing(HpeStyle *d, const char *value)
 static void apply_scrollbar_width(HpeStyle *d, const char *value)
 {
     char buf[32];
-    size_t n;
+    size_t n = 0;
     if (!value)
         return;
     while (*value == ' ' || *value == '\t')
@@ -3683,7 +3683,7 @@ static void apply_writing_mode(HpeStyle *d, const char *value)
 static void apply_contain(HpeStyle *d, const char *value)
 {
     char buf[64];
-    char *tok[8];
+    char *tok[8] = {0};
     int n, i, flags = 0;
     if (!value || strlen(value) >= sizeof(buf))
         return;
@@ -3747,9 +3747,9 @@ static void apply_isolation(HpeStyle *d, const char *value)
 static void apply_will_change(HpeStyle *d, const char *value)
 {
     char buf[128];
-    char *tok[16];
+    char *tok[16] = {0};
     int n, i, flags = 0;
-    size_t k;
+    size_t k = 0;
     if (!value || strlen(value) >= sizeof(buf))
         return;
     snprintf(buf, sizeof(buf), "%s", value);
@@ -3917,7 +3917,7 @@ static const PropEntry k_prop_table[] = {
 static void apply_property(HpeStyle *d, const char *prop, const char *value)
 {
     char lprop[64];
-    size_t i;
+    size_t i = 0;
 
     if (!prop || !value)
         return;
@@ -4078,7 +4078,7 @@ static void merge_custom(HpeStyle *dst, const HpeStyle *src, int important_only)
     if (important_only)
         return;
     for (i = 0; i < src->var_count; i++) {
-        int j;
+        int j = 0;
         if (dst->var_count >= HPE_VAR_DECL_MAX)
             break;
         for (j = 0; j < dst->var_count; j++)
@@ -4106,7 +4106,7 @@ static void parse_decl_apply(HpeStyle *decl, const char *prop, const char *value
 {
     int important = 0;
     uint64_t before = decl->set, before2 = decl->set2;
-    const char *clean;
+    const char *clean = NULL;
 
     if (!*prop || !*value)
         return;
@@ -4152,8 +4152,8 @@ static void parse_decl_apply(HpeStyle *decl, const char *prop, const char *value
 void hpe_css_parse_declarations(const char *text, size_t length, HpeStyle *decl)
 {
     char *copy;
-    char *p;
-    char vbuf[512];
+    char *p = NULL;
+    char vbuf[512] = {0};
 
     if (!decl)
         return;
@@ -4165,8 +4165,8 @@ void hpe_css_parse_declarations(const char *text, size_t length, HpeStyle *decl)
     p = copy;
     while (*p) {
         char *decl_end = p;
-        char *colon;
-        char saved;
+        char *colon = NULL;
+        char saved = 0;
 
         while (*decl_end && *decl_end != ';')
             decl_end++;
@@ -4224,7 +4224,7 @@ static char *read_ident(const char **pp, const char *end, char *out, size_t out_
 {
     const char *p = *pp;
     const char *start = p;
-    size_t n;
+    size_t n = 0;
     while (p < end && is_ident_char(*p))
         p++;
     if (p == start)
@@ -4468,11 +4468,11 @@ static void nth_parse_head(const char **qq, int *a, int *b, int *has_a, int *has
 static int parse_nth_arg(const char **pp, const char *end, const char *name, HpeNth *out)
 {
     const char *p = *pp;
-    const char *close;
-    char body[64];
-    size_t n;
+    const char *close = NULL;
+    char body[64] = {0};
+    size_t n = 0;
     int a = 0, b = 0, has_a = 0, has_b = 0;
-    const char *q;
+    const char *q = NULL;
 
     out->present = 0;
     if (p >= end || *p != '(')
@@ -4573,7 +4573,7 @@ static const char *find_matching_paren(const char *p, const char *end)
 static void parse_sel_arg_list(const char *body, HpeSelector **arr, int *cnt)
 {
     HpeRule tmp;
-    int i;
+    int i = 0;
     memset(&tmp, 0, sizeof(tmp));
     parse_selector_list(&tmp, body, strlen(body));
     if (tmp.selector_count > 0) {
@@ -4604,10 +4604,10 @@ static void parse_sel_arg_list(const char *body, HpeSelector **arr, int *cnt)
 static int parse_sel_arg(HpeCompound *out, const char **pp, const char *end, const char *name)
 {
     const char *p = *pp;
-    const char *close;
+    const char *close = NULL;
     HpeSelector **arr;
-    int *cnt;
-    char *body;
+    int *cnt = NULL;
+    char *body = NULL;
 
     if (p >= end || *p != '(')
         return 0;
@@ -4823,7 +4823,7 @@ static void dissect_attr_expr(const char *body, char *aname, char *aop, char *av
         sp++;
     if (*sp == '=') {
         const char *v;
-        size_t vl;
+        size_t vl = 0;
         aop[0] = '=';
         aop[1] = '\0';
         sp++;
@@ -4875,7 +4875,7 @@ static void compound_add_attr(HpeCompound *out, const char *aname, const char *a
                               const char *avalue, int has_val)
 {
     HpeAttrSel *as;
-    int j;
+    int j = 0;
 
     for (j = 0; aname[j]; j++)
         ((char *)aname)[j] = (char)hpe_ascii_lower((unsigned char)aname[j]);
@@ -4905,7 +4905,7 @@ static int parse_attr_selector(HpeCompound *out, const char **pp, const char *en
 {
     const char *a = *pp + 1;
     const char *close = a;
-    char aname[128], aop[8], avalue[256];
+    char aname[128] = {0}, aop[8] = {0}, avalue[256] = {0};
     int has_val = 0;
 
     while (close < end && *close != ']')
@@ -4939,7 +4939,7 @@ static int parse_attr_selector(HpeCompound *out, const char **pp, const char *en
 static int parse_compound(const char **pp, const char *end, HpeCompound *out)
 {
     const char *p = *pp;
-    char ident[128];
+    char ident[128] = {0};
 
     memset(out, 0, sizeof(*out));
 
@@ -4985,7 +4985,7 @@ static int parse_compound(const char **pp, const char *end, HpeCompound *out)
 static int compound_specificity(const HpeCompound *part)
 {
     int spec = 0;
-    int i, j;
+    int i = 0, j = 0;
     if (part->id)
         spec += 100;
     spec += part->class_count * 10;
@@ -5144,7 +5144,7 @@ static void parse_one_selector(const char *part_start, const char *part_end, Hpe
     memset(sel, 0, sizeof(*sel));
     while (q < part_end) {
         int comb = HPE_COMB_DESCENDANT;
-        HpeCompound comp;
+        HpeCompound comp = {0};
 
         while (q < part_end && hpe_is_space(*q))
             q++;
@@ -5186,8 +5186,8 @@ static void parse_selector_list(HpeRule *rule, const char *text, size_t length)
 
     while (p < end) {
         const char *part_start = p;
-        const char *part_end;
-        HpeSelector sel;
+        const char *part_end = NULL;
+        HpeSelector sel = {0};
         int depth = 0;
 
         /* a comma only separates selectors at parenthesis depth 0, so the
@@ -5579,7 +5579,7 @@ static int compound_logical_matches(const HpeCompound *c, const HpeDomNode *node
 {
     int i;
     for (i = 0; i < c->not_count; i++) {
-        int j;
+        int j = 0;
         for (j = 0; j < c->not_list[i].count; j++) {
             if (selector_matches(&c->not_list[i], node))
                 return 0; /* :not(...) — any hit fails */
@@ -5588,7 +5588,7 @@ static int compound_logical_matches(const HpeCompound *c, const HpeDomNode *node
     if (c->is_count > 0) {
         int any = 0;
         for (i = 0; i < c->is_count && !any; i++) {
-            int j;
+            int j = 0;
             for (j = 0; j < c->is_list[i].count && !any; j++)
                 any = selector_matches(&c->is_list[i], node);
         }
@@ -5765,7 +5765,7 @@ static int media_feature_id(const char *name)
 static int media_feature_value(const char *s, float *out)
 {
     char *end = NULL;
-    float v;
+    float v = 0;
     if (!s || !*s)
         return 0;
     v = (float)strtod(s, &end);
@@ -5825,10 +5825,10 @@ static void media_parse_condition(char **pq, HpeMediaAlt *alt)
 {
     char *q = *pq;
     char *close = strchr(q, ')');
-    char *inner;
-    char *colon;
-    int fid;
-    float fv;
+    char *inner = NULL;
+    char *colon = NULL;
+    int fid = 0;
+    float fv = 0;
 
     if (!close)
         return;
@@ -5937,8 +5937,8 @@ static void parse_media_query(const char *text, size_t length, HpeMediaQuery *mq
     mq->present = 1;
     while (p < end) {
         const char *seg_end = p;
-        char *buf;
-        char *q;
+        char *buf = NULL;
+        char *q = NULL;
 
         if (ai >= HPE_MEDIA_MAX_ALT)
             break;
@@ -5977,7 +5977,7 @@ static int media_alt_matches(const HpeMediaQuery *mq, float vw, float vh)
     int alt;
     for (alt = 0; alt < mq->alt_count; alt++) {
         int match = 1;
-        int i;
+        int i = 0;
         if (mq->alts[alt].unknown)
             match = 0;
         if (mq->alts[alt].type == HPE_MTYPE_PRINT)
@@ -6196,7 +6196,7 @@ static const char *const *supports_value_set(const char *name)
 static int supports_value_ok(const char *name, const char *value)
 {
     const char *const *tbl = supports_value_set(name);
-    int i;
+    int i = 0;
 
     if (!tbl)
         return 1;
@@ -6232,8 +6232,8 @@ static int supports_value_ok(const char *name, const char *value)
 static int supports_condition_ok(const char *text, size_t len)
 {
     char buf[160];
-    char *colon;
-    size_t i;
+    char *colon = NULL;
+    size_t i = 0;
     size_t prop_count = sizeof(k_prop_table) / sizeof(k_prop_table[0]);
     int known = 0;
 
@@ -6305,7 +6305,7 @@ static int supports_condition_ok(const char *text, size_t len)
 static int supports_unwrap_parens(const char *buf, size_t len)
 {
     int depth = 0;
-    size_t i;
+    size_t i = 0;
     if (buf[0] != '(')
         return 0;
     for (i = 0; i < len; i++) {
@@ -6343,7 +6343,7 @@ static int eval_supports(const char *text, size_t len);
 static int supports_eval_split(const char *buf, size_t len)
 {
     int depth = 0;
-    size_t i;
+    size_t i = 0;
     const char *op = NULL;
     int leave = 0;
     for (i = 0; i + 5 <= len; i++) {
@@ -6391,7 +6391,7 @@ static int supports_eval_split(const char *buf, size_t len)
 static int eval_supports(const char *text, size_t len)
 {
     char buf[256];
-    int unwrapped, split;
+    int unwrapped = 0, split = 0;
 
     while (len > 0 && (*text == ' ' || *text == '\t' || *text == '\n'))
         text++, len--;
@@ -6431,8 +6431,8 @@ static int eval_supports(const char *text, size_t len)
 static int kf_pct_from_selector(const char *p, int len)
 {
     char buf[32];
-    char *end;
-    long v;
+    char *end = NULL;
+    long v = 0;
 
     while (len > 0 && (*p == ' ' || *p == '\t' || *p == '\n'))
         p++, len--;
@@ -6494,11 +6494,11 @@ static void kf_fill_stop(HpeKeyframes *kf, int pct, const char *decl, size_t dec
 static void kf_parse_stop(HpeKeyframes *kf, const char **pp, const char *end)
 {
     const char *p = *pp;
-    const char *decl_start;
-    const char *scan;
-    int pcts[8];
+    const char *decl_start = NULL;
+    const char *scan = NULL;
+    int pcts[8] = {0};
     int pct_count = 0;
-    int i;
+    int i = 0;
 
     while (p < end && *p != '{') {
         const char *q = p;
@@ -6537,7 +6537,7 @@ static void parse_keyframes(HpeStylesheet *sheet, const char *prelude, size_t pr
                             const char *block, const char *block_end)
 {
     char name[HPE_ANIM_NAME_MAX];
-    HpeKeyframes *kf;
+    HpeKeyframes *kf = NULL;
     const char *p = block;
     size_t n = prelude_len;
 
@@ -6570,9 +6570,9 @@ static void parse_keyframes(HpeStylesheet *sheet, const char *prelude, size_t pr
 static void property_parse_desc(HpePropertyReg *reg, const char *p, const char *semi)
 {
     const char *colon = NULL;
-    char key[32], val[HPE_CUSTOM_VALUE_MAX];
-    char *k, *v;
-    int i;
+    char key[32] = {0}, val[HPE_CUSTOM_VALUE_MAX] = {0};
+    char *k = NULL, *v = NULL;
+    int i = 0;
 
     for (i = 0; p + i < semi; i++)
         if (p[i] == ':') { colon = p + i; break; }
@@ -6606,10 +6606,10 @@ static void parse_property_rule(HpeStylesheet *sheet, const char *name_start, si
                                 const char *block, const char *end)
 {
     char name[HPE_CUSTOM_NAME_MAX];
-    HpePropertyReg reg;
+    HpePropertyReg reg = {0};
     const char *p = block;
-    char *nm;
-    int i;
+    char *nm = NULL;
+    int i = 0;
 
     memset(&reg, 0, sizeof(reg));
     snprintf(name, sizeof(name), "%.*s", (int)name_len, name_start);
@@ -6659,7 +6659,7 @@ static void parse_at_rule(HpeStylesheet *sheet, const char **pp, const char *q,
                           const char *end, HpeMediaQuery *mq_stack, int mq_depth)
 {
     const char *p = *pp;
-    int is_media, is_supports, is_keyframes, is_property;
+    int is_media = 0, is_supports = 0, is_keyframes = 0, is_property = 0;
 
     if (*q == ';') {
         *pp = q + 1;
@@ -6755,10 +6755,10 @@ static void parse_style_rule(HpeStylesheet *sheet, const char **pp, const char *
 {
     const char *p = *pp;
     const char *sel_start = p;
-    const char *decl_start;
-    const char *scan;
-    size_t sel_len, decl_len;
-    HpeRule rule;
+    const char *decl_start = NULL;
+    const char *scan = NULL;
+    size_t sel_len = 0, decl_len = 0;
+    HpeRule rule = {0};
 
     while (p < end && *p != '{')
         p++;
@@ -7172,7 +7172,7 @@ static void apply_decl_masked(HpeStyle *dst, const HpeStyle *src, uint64_t mask,
 {
     uint64_t s = src->set & mask;
     uint64_t s2 = src->set2 & mask2;
-    int any_side;
+    int any_side = 0;
 
     /* the computed style keeps the "declared" bits so consumers (e.g. paint's
      * list-style-type) can tell an explicit value from an inherited one. */
@@ -7285,8 +7285,8 @@ static void var_resolve(const HpeStyle *style, const char *src, char *out, size_
     while (p < end) {
         const char *at = strstr(p, "var(");
         const char *arg, *close, *stop, *comma = NULL, *q;
-        char *name, *nmp;
-        char part[HPE_CUSTOM_VALUE_MAX * 2];
+        char *name = NULL, *nmp = NULL;
+        char part[HPE_CUSTOM_VALUE_MAX * 2] = {0};
         int idx, d = 0;
 
         if (!at || at >= end) {
@@ -7332,9 +7332,9 @@ static void var_resolve(const HpeStyle *style, const char *src, char *out, size_
 static void resolve_var_decls(HpeStyle *style)
 {
     HpeVarDecl queued[HPE_VAR_DECL_MAX];
-    char resolved[HPE_CUSTOM_VALUE_MAX * 2];
-    char decltext[HPE_CUSTOM_VALUE_MAX * 2 + HPE_CUSTOM_NAME_MAX];
-    HpeStyle tmp;
+    char resolved[HPE_CUSTOM_VALUE_MAX * 2] = {0};
+    char decltext[HPE_CUSTOM_VALUE_MAX * 2 + HPE_CUSTOM_NAME_MAX] = {0};
+    HpeStyle tmp = {0};
     int i, n = style->var_count;
 
     if (n <= 0)
@@ -7461,7 +7461,7 @@ static int rule_media_ok(const HpeRule *rule, const HpeStylesheet *sheet)
 static int rule_best_specificity(const HpeRule *rule, const HpeDomNode *node)
 {
     int best = -1;
-    int j;
+    int j = 0;
     for (j = 0; j < rule->selector_count; j++) {
         if (selector_matches(&rule->selectors[j], node) &&
             rule->selectors[j].specificity > best)
@@ -7491,7 +7491,7 @@ static void collect_matches(const HpeStylesheet *sheet, const HpeDomNode *node,
 
     for (i = 0; i < sheet->rule_count; i++) {
         const HpeRule *rule = &sheet->rules[i];
-        int best;
+        int best = 0;
 
         if (!rule_media_ok(rule, sheet))
             continue;
@@ -7601,7 +7601,7 @@ static void apply_normal_declarations(HpeStyle *style, const HpeMatch *matches, 
                                       const HpeDomNode *node)
 {
     HpeStyle decl;
-    int i;
+    int i = 0;
 
     for (i = 0; i < n; i++)
         apply_decl(style, matches[i].decl);
@@ -7789,7 +7789,7 @@ void hpe_css_compute_pseudo(HpeStylesheet *sheet, const HpeDomNode *node, const 
 {
     HpeMatch *matches = NULL;
     size_t match_count = 0, match_cap = 0;
-    HpeStyle style;
+    HpeStyle style = {0};
 
     style = hpe_style_default();
     if (host_style) {
@@ -7873,7 +7873,7 @@ void hpe_css_compute(HpeStylesheet *sheet, const HpeDomNode *node, const HpeStyl
     size_t match_count = 0, match_cap = 0;
     HpeImpMatch *imps = NULL;
     size_t imp_count = 0, imp_cap = 0;
-    HpeStyle style;
+    HpeStyle style = {0};
 
     style = hpe_style_default();
     if (parent)
@@ -7978,7 +7978,7 @@ void hpe_css_inline_set(HpeDomNode *node, const char *prop, const char *value)
             if (colon && colon > p) {
                 char name[64];
                 size_t nlen = (size_t)(colon - p);
-                size_t i;
+                size_t i = 0;
                 if (nlen >= sizeof(name))
                     nlen = sizeof(name) - 1;
                 for (i = 0; i < nlen; i++)
@@ -8038,7 +8038,7 @@ int hpe_css_inline_get(const HpeDomNode *node, const char *prop, char *out, size
             if (colon && colon > p) {
                 char name[64];
                 size_t nlen = (size_t)(colon - p);
-                size_t i;
+                size_t i = 0;
                 if (nlen >= sizeof(name))
                     nlen = sizeof(name) - 1;
                 for (i = 0; i < nlen; i++)

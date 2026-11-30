@@ -128,8 +128,8 @@ static void append_child_text(HpeDomNode *node, char *out, int cap, int *len)
 void hpe_form_value_get(const HpeDomNode *node, char *out, int cap)
 {
     HpeDomNode *opt;
-    const char *v;
-    HpeDomNode *mut;
+    const char *v = NULL;
+    HpeDomNode *mut = NULL;
     int len = 0;
 
     if (cap <= 0)
@@ -222,7 +222,7 @@ void hpe_form_value_set(HpeDomNode *node, const char *v)
     case HPE_FK_SELECT:
         /* match by `value` first, then by option text */
         for (c = node->first_child; c; c = c->next_sibling) {
-            const char *ov;
+            const char *ov = NULL;
             if (c->type != HPE_NODE_ELEMENT || !c->tag || strcmp(c->tag, "option"))
                 continue;
             ov = hpe_dom_attr(c, "value");
@@ -295,7 +295,7 @@ HpeDomNode *hpe_form_owner(const HpeDomNode *node)
 static void record_one_default(HpeDomNode *n)
 {
     HpeFormKind k = hpe_form_kind(n);
-    char buf[512];
+    char buf[512] = {0};
 
     if (k == HPE_FK_OTHER || hpe_dom_attr(n, DEFVAL_ATTR))
         return;
@@ -347,9 +347,9 @@ void hpe_form_record_defaults(HpeDomNode *doc)
 static void reset_one(HpeDomNode *n)
 {
     HpeFormKind k = hpe_form_kind(n);
-    const char *defval;
-    const char *defchk;
-    const char *defsel;
+    const char *defval = NULL;
+    const char *defchk = NULL;
+    const char *defsel = NULL;
 
     if (k == HPE_FK_OTHER)
         return;
@@ -430,7 +430,7 @@ static void fire_input_change(HpeEngine *engine, HpeDomNode *node)
 static float attr_float(const HpeDomNode *n, const char *name, float dflt)
 {
     const char *v = hpe_dom_attr(n, name);
-    float f;
+    float f = 0;
     if (!v || !*v || sscanf(v, "%f", &f) != 1)
         return dflt;
     return f;
@@ -505,7 +505,7 @@ static void radio_walk_exclusive(HpeDomNode *n, HpeDomNode *keep, const char *na
 static void radio_exclusive(HpeDomNode *radio)
 {
     const char *name;
-    HpeDomNode *scope;
+    HpeDomNode *scope = NULL;
 
     if (!radio->parent)
         return;
@@ -594,7 +594,7 @@ static HpeDomNode *label_target(HpeDomNode *label)
 {
     const char *forid = hpe_dom_attr(label, "for");
     HpeDomNode *doc = label;
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
 
     if (forid && *forid) {
         while (doc->parent)
@@ -622,7 +622,7 @@ static int button_activate(HpeEngine *engine, HpeDomNode *btn)
 {
     HpeDomNode *form = hpe_form_owner(btn);
     const char *type = hpe_dom_attr(btn, "type");
-    const char *action;
+    const char *action = NULL;
     int prevented = 0;
 
     if (!form)
@@ -680,8 +680,8 @@ static int range_from_x(HpeEngine *engine, HpeDomNode *node, int x)
     HpeBox *box = box_for_node(engine->root, node);
     float min = attr_float(node, "min", 0.0f);
     float max = attr_float(node, "max", 100.0f);
-    float frac, val;
-    char buf[32];
+    float frac = 0, val = 0;
+    char buf[32] = {0};
 
     if (!box || box->border_box.w <= 4.0f || max <= min)
         return 0;
@@ -795,7 +795,7 @@ static int utf8_prev_off(const char *s, int pos)
 static int utf8_next_off(const char *s, int pos)
 {
     uint32_t cp;
-    int n;
+    int n = 0;
     if (!s[pos])
         return pos;
     n = hpe_utf8_next(s + pos, &cp);
@@ -833,7 +833,7 @@ static void edit_insert(HpeEngine *engine, char *buf, int cap, const char *ins)
 int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
 {
     HpeDomNode *node;
-    char buf[1024];
+    char buf[1024] = {0};
     int changed = 0;
 
     if (!engine || (mods & HPE_MOD_CTRL) != 0)
@@ -895,8 +895,8 @@ int hpe_form_replace_text(HpeEngine *engine, int start, int len, const char *ins
                           int fire_input)
 {
     HpeDomNode *node;
-    char buf[1024];
-    int blen, ilen;
+    char buf[1024] = {0};
+    int blen = 0, ilen = 0;
     if (!engine || !ins)
         return 0;
     node = engine->form_focus;
@@ -948,7 +948,7 @@ void hpe_form_focus_notify(HpeEngine *engine, HpeDomNode *node)
 static void inject_button_label(HpeDomNode *n)
 {
     const char *type;
-    const char *value;
+    const char *value = NULL;
 
     if (n->type != HPE_NODE_ELEMENT || !n->tag)
         return;

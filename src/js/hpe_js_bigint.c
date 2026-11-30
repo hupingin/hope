@@ -320,7 +320,7 @@ static void bi_shl1(HpeBigInt *a)
 static uint32_t bi_divmod_small_inplace(HpeBigInt *a, uint32_t d)
 {
     uint64_t rem = 0;
-    int i;
+    int i = 0;
     for (i = a->n - 1; i >= 0; i--) {
         uint64_t cur = (rem << 32) | a->limb[i];
         a->limb[i] = (uint32_t)(cur / d);
@@ -347,7 +347,7 @@ static void bi_divmod_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b, Hpe
     HpeBigInt *q = bi_new(js, a->n + 1);
     HpeBigInt *r = bi_new(js, a->n + 2);
     int bits = a->n * 32;
-    int i;
+    int i = 0;
     q->n = a->n + 1;
     for (i = bits - 1; i >= 0; i--) {
         bi_shl1(r);
@@ -472,7 +472,7 @@ static HpeBigInt *bi_from_twos(HpeJs *js, const uint32_t *t, int nl, int nbits, 
 static char *bi_to_radix(HpeJs *js, const HpeBigInt *a, int radix)
 {
     char *buf = (char *)hpe_js_alloc(js, (size_t)a->n * 33 + 8);
-    HpeBigInt *t;
+    HpeBigInt *t = NULL;
     int len = 0, i;
     if (bi_is_zero(a)) {
         buf[0] = '0';
@@ -512,7 +512,7 @@ static HpeBigInt *bi_from_radix(HpeJs *js, const char *s, int radix)
     a->n = 1;
     a->sign = 1;
     for (; *s; s++) {
-        uint64_t carry;
+        uint64_t carry = 0;
         int d = bi_digit(*s), i;
         if (d < 0 || d >= radix)
             continue;
@@ -575,7 +575,7 @@ static JsValue bi_value(HpeBigInt *a)
 JsValue js_bigint_from_i64(HpeJs *js, long long v)
 {
     HpeBigInt *a = bi_new(js, 3);
-    unsigned long long u;
+    unsigned long long u = 0;
     a->n = 0;
     u = v < 0 ? (unsigned long long)(-(v + 1)) + 1ull : (unsigned long long)v;
     while (u) {
@@ -661,7 +661,7 @@ double js_bigint_to_number(JsValue v)
 {
     const HpeBigInt *a;
     double d = 0.0;
-    int i;
+    int i = 0;
     if (!js_is_bigint(v))
         return 0.0;
     a = (const HpeBigInt *)v.big;
@@ -686,7 +686,7 @@ double js_bigint_to_number(JsValue v)
 static HpeBigInt *bi_add_signed(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b, int sub)
 {
     int bs = sub ? -b->sign : b->sign;
-    HpeBigInt *r;
+    HpeBigInt *r = NULL;
     if (a->sign == 0) {
         r = bi_copy(js, b);
         bi_apply_sign(r, bs);
@@ -841,8 +841,8 @@ JsValue js_bigint_pow(HpeJs *js, JsValue l, JsValue r)
 {
     const HpeBigInt *base = (const HpeBigInt *)l.big;
     const HpeBigInt *exp = (const HpeBigInt *)r.big;
-    HpeBigInt *result, *b;
-    int i, maxbit;
+    HpeBigInt *result = NULL, *b = NULL;
+    int i = 0, maxbit = 0;
     int neg = 0;
     if (exp->sign < 0)
         js_throw_value(js, js_make_error(js, "RangeError", "Exponent must be non-negative"));
@@ -880,7 +880,7 @@ static JsValue bi_bitwise(HpeJs *js, int op, const HpeBigInt *l, const HpeBigInt
     int nl = (l->n > r->n ? l->n : r->n) + 1;
     uint32_t *lt = (uint32_t *)hpe_js_alloc(js, (size_t)nl * sizeof(uint32_t));
     uint32_t *rt = (uint32_t *)hpe_js_alloc(js, (size_t)nl * sizeof(uint32_t));
-    int i;
+    int i = 0;
     bi_to_twos(l, lt, nl);
     bi_to_twos(r, rt, nl);
     for (i = 0; i < nl; i++)
@@ -918,7 +918,7 @@ JsValue js_bigint_bitop(HpeJs *js, int op, JsValue l, JsValue r)
 JsValue js_bigint_not(HpeJs *js, JsValue v)
 {
     HpeBigInt *one = bi_new(js, 1);
-    HpeBigInt *sum;
+    HpeBigInt *sum = NULL;
     one->n = 1;
     one->sign = 1;
     one->limb[0] = 1;
@@ -1007,9 +1007,9 @@ JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
 {
     const HpeBigInt *src = (const HpeBigInt *)l.big;
     double dv = js_bigint_to_number(r);
-    long long n;
+    long long n = 0;
     int sign = src->sign, i, lost = 0;
-    HpeBigInt *a;
+    HpeBigInt *a = NULL;
     if (dv < 0)
         js_throw_value(js, js_make_error(js, "RangeError", "BigInt shift count must be non-negative"));
     if (dv > 1e9)
@@ -1052,7 +1052,7 @@ JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
 JsValue js_bigint_asn(HpeJs *js, double bits, JsValue v, int signedp)
 {
     int nb, nl;
-    uint32_t *t;
+    uint32_t *t = NULL;
     if (bits != bits || bits < 0 || bits > 1e15)
         js_throw_value(js, js_make_error(js, "RangeError", "Invalid bit length"));
     nb = (int)bits;

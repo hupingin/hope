@@ -50,7 +50,7 @@ static void fill_triangle(HpePixmap *pm, float x, float y, int open, HpeColor co
     int row, n = (int)MARKER_W;
     for (row = 0; row < n; row++) {
         float t = (float)row / (float)(n - 1); /* 0..1 down the bounding box */
-        float span, rx, rw, ry;
+        float span = 0, rx = 0, rw = 0, ry = 0;
         if (open) {
             /* downward triangle: width grows from 0 to full */
             span = MARKER_W * t;

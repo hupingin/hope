@@ -205,7 +205,7 @@ static JsValue take_records_value(HpeJs *js, JsMutationObserver *o)
 {
     JsObj *arr = js_array_new(js);
     JsMutationRecord *r = o->head;
-    char key[32];
+    char key[32] = {0};
     int n = 0;
     o->head = o->tail = NULL;
     for (; r; r = r->next) {
@@ -232,7 +232,7 @@ static JsValue take_records_value(HpeJs *js, JsMutationObserver *o)
 static JsValue observer_deliver(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     JsMutationObserver *o = (JsMutationObserver *)ud;
-    JsValue recs, cbargs[1], cbthis;
+    JsValue recs = {0}, cbargs[1] = {0}, cbthis = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
@@ -290,7 +290,7 @@ static void mutation_bridge(void *ud, int kind, HpeDomNode *target, const char *
 {
     HpeJs *js = (HpeJs *)ud;
     HpeJsMutationState *st = hpe_js_mutation_state(js);
-    JsMutationObserver *o;
+    JsMutationObserver *o = NULL;
     HPE_UNUSED(added);
     HPE_UNUSED(removed);
 
@@ -298,7 +298,7 @@ static void mutation_bridge(void *ud, int kind, HpeDomNode *target, const char *
         return;
     for (o = st->observers; o; o = o->next) {
         int match = 0;
-        JsMutationRecord *r;
+        JsMutationRecord *r = NULL;
 
         if (kind == HPE_MUT_CHILD_LIST)
             match = o->child_list && observes_node(o, target);
@@ -374,8 +374,8 @@ void hpe_js_mutation_uninstall(HpeJs *js)
 static JsValue observer_observe(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     JsMutationObserver *o = (JsMutationObserver *)ud;
-    HpeDomNode *node;
-    JsValue opts;
+    HpeDomNode *node = NULL;
+    JsValue opts = {0};
     HPE_UNUSED(thisv);
     if (!o || argc < 1)
         return js_undef();
@@ -404,7 +404,7 @@ static JsValue observer_observe(HpeJs *js, JsValue thisv, JsValue *args, int arg
             o->attr_filter = (char **)hpe_js_alloc(js, sizeof(char *) * (size_t)(n ? n : 1));
             o->attr_filter_count = 0;
             for (i = 0; i < n; i++) {
-                char key[16];
+                char key[16] = {0};
                 snprintf(key, sizeof(key), "%d", i);
                 o->attr_filter[o->attr_filter_count++] =
                     hpe_js_strdup(js, js_to_string(js, js_obj_get(js, filter.obj, key)));
@@ -486,7 +486,7 @@ static JsValue observer_ctor(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
 {
     HpeJsMutationState *st = hpe_js_mutation_state(js);
     JsMutationObserver *o = (JsMutationObserver *)hpe_js_alloc(js, sizeof(JsMutationObserver));
-    JsObj *obj;
+    JsObj *obj = NULL;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     memset(o, 0, sizeof(*o));

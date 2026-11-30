@@ -212,7 +212,7 @@ static void ta_store_big(HpeJs *js, unsigned char *p, JsValue v, int is_signed)
 {
     JsValue w = js_bigint_asn(js, 64.0, v, is_signed);
     int neg = js_bigint_sign(w) < 0;
-    int i;
+    int i = 0;
     /* The radix form carries a leading '-', so take the magnitude's digits and
      * then write two's complement by hand; js_bigint_asn already wrapped the
      * value, so |w| < 2^64 and the borrow below stays inside the field. */
@@ -248,8 +248,8 @@ static void ta_store_big(HpeJs *js, unsigned char *p, JsValue v, int is_signed)
 static void ta_store(HpeJs *js, unsigned char *p, int kind, JsValue v)
 {
     const TaInfo *t = &k_ta[kind];
-    unsigned long long u;
-    int i;
+    unsigned long long u = 0;
+    int i = 0;
     if (t->is_bigint) {
         if (v.t != JS_BIGINT) {
             js_throw_value(
@@ -287,7 +287,7 @@ static void ta_store(HpeJs *js, unsigned char *p, int kind, JsValue v)
 static JsValue ta_load_bigu(HpeJs *js, const unsigned char *p)
 {
     char hex[17];
-    int i;
+    int i = 0;
     for (i = 0; i < 8; i++)
         snprintf(hex + i * 2, 3, "%02x", p[7 - i]);
     hex[16] = '\0';
@@ -307,7 +307,7 @@ static JsValue ta_load(HpeJs *js, const unsigned char *p, int kind)
 {
     const TaInfo *t = &k_ta[kind];
     unsigned long long u = 0;
-    int i;
+    int i = 0;
     if (t->is_bigint) {
         if (t->is_signed) {
             long long raw;
@@ -460,7 +460,7 @@ static int index_of(const char *prop, int *out)
 static void ta_sync_indices(HpeJs *js, TaView *w)
 {
     size_t i;
-    char key[24];
+    char key[24] = {0};
     for (i = 0; i < w->length; i++) {
         snprintf(key, sizeof(key), "%u", (unsigned)i);
         js_obj_set(js, w->self, key,
@@ -588,7 +588,7 @@ static int abuf_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 static int ta_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     TaView *w = (TaView *)target;
-    int i;
+    int i = 0;
     HPE_UNUSED(js);
     if (!w || w->fd->detached || !index_of(prop, &i))
         return 0;
@@ -612,7 +612,7 @@ static int ta_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 static int ta_vt_set(HpeJs *js, void *target, const char *prop, JsValue v)
 {
     TaView *w = (TaView *)target;
-    int i;
+    int i = 0;
     if (!w || w->fd->detached || !index_of(prop, &i))
         return 0;
     if (i < 0 || (size_t)i >= w->length)
@@ -772,7 +772,7 @@ static JsValue ab_is_view(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
 static JsValue ab_slice(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     HpeBufBox *b = abuf_box_of(thisv);
-    int s, e;
+    int s = 0, e = 0;
     HPE_UNUSED(ud);
     if (!b) {
         b_throw(js, "ArrayBuffer.prototype.slice called on a non-ArrayBuffer");
@@ -831,7 +831,7 @@ static JsValue ta_build(HpeJs *js, int kind, JsValue *a, int argc, JsObj *proto)
     int esz = k_ta[kind].bytes;
     JsValue first = b_arg(a, argc, 0);
     size_t off = 0, count = 0;
-    JsValue bufv;
+    JsValue bufv = {0};
     if (first.t != JS_OBJ || !first.obj) {
         double dn = (first.t == JS_UNDEF) ? 0.0 : js_to_number(js, first);
         if (dn != dn || dn < 0)
@@ -935,8 +935,8 @@ static JsValue dv_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 static JsValue ta_slice_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     TaView *w = ta_view_of(thisv);
-    int s, e, i, esz;
-    JsValue bufv, out;
+    int s = 0, e = 0, i = 0, esz = 0;
+    JsValue bufv = {0}, out = {0};
     HPE_UNUSED(ud);
     if (!w)
         return js_undef();
@@ -972,7 +972,7 @@ static JsValue ta_slice_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
 static JsValue ta_subarray(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     TaView *w = ta_view_of(thisv);
-    int s, e;
+    int s = 0, e = 0;
     HPE_UNUSED(ud);
     if (!w)
         return js_undef();
@@ -997,7 +997,7 @@ static JsValue ta_subarray(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
 static JsValue ta_copy_within(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     TaView *w = ta_view_of(thisv);
-    int len, from, to, i;
+    int len = 0, from = 0, to = 0, i = 0;
     HPE_UNUSED(ud);
     if (!w)
         return js_undef();
@@ -1073,7 +1073,7 @@ static int dv_size_of(const char *name)
 static JsValue dv_load_big(HpeJs *js, const unsigned char *p, int n, int is_signed)
 {
     char hex[17];
-    int i;
+    int i = 0;
     for (i = 0; i < n; i++)
         snprintf(hex + i * 2, 3, "%02x", p[n - 1 - i]);
     hex[n * 2] = '\0';
@@ -1097,7 +1097,7 @@ static void dv_store_big(HpeJs *js, unsigned char *p, int n, JsValue v)
 {
     JsValue w = js_bigint_asn(js, (double)(n * 8), v, 0);
     int neg = js_bigint_sign(w) < 0;
-    int i;
+    int i = 0;
     if (neg)
         w = js_bigint_neg(js, w);
     {
@@ -1163,7 +1163,7 @@ static JsValue dv_get(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
     int is_signed = !strncmp(name, "Int", 3) || !strncmp(name, "BigInt", 6);
     unsigned char *p = dv_at(js, thisv, js_to_number(js, b_arg(a, argc, 0)), width);
     unsigned long long u = 0;
-    int i;
+    int i = 0;
     if (!p)
         return js_undef();
     if (!strncmp(name, "Big", 3))
@@ -1201,7 +1201,7 @@ static JsValue dv_set(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
     int width = dv_size_of(name);
     unsigned char *p = dv_at(js, thisv, js_to_number(js, b_arg(a, argc, 0)), width);
     JsValue v = b_arg(a, argc, 1);
-    int i;
+    int i = 0;
     if (!p)
         return js_undef();
     if (strstr(name, "Big")) {
@@ -1246,7 +1246,7 @@ static JsValue ta_set_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud
     TaView *w = ta_view_of(thisv);
     JsValue src = b_arg(a, argc, 0);
     int off = (argc > 1 && a[1].t != JS_UNDEF) ? (int)js_to_number(js, a[1]) : 0;
-    int n, i;
+    int n = 0, i = 0;
     HPE_UNUSED(ud);
     if (!w)
         return js_undef();
@@ -1278,7 +1278,7 @@ static JsValue ta_set_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud
 static JsValue ta_fill_m(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     TaView *w = ta_view_of(thisv);
-    int s, e, i;
+    int s = 0, e = 0, i = 0;
     HPE_UNUSED(ud);
     if (!w)
         return js_undef();
@@ -1326,7 +1326,7 @@ static void ta_borrow_array_methods(HpeJs *js, JsObj *proto)
     static const char *const names[] = {"join", "indexOf", "lastIndexOf", "forEach",
                                         "map",   "filter",    "reduce",     "some",
                                         "every", "find",      "findIndex",  "includes"};
-    size_t i;
+    size_t i = 0;
     if (!js->array_proto)
         return;
     for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
@@ -1390,7 +1390,7 @@ static void ta_install_ctors(HpeJs *js)
 {
     JsObj *ab = js_native_new(js, ab_ctor, NULL);
     JsObj *dv = js_native_new(js, dv_ctor, js->dataview_proto);
-    int k;
+    int k = 0;
     ab->name = "ArrayBuffer";
     js_obj_set(js, ab, "name", js_string(js, "ArrayBuffer"));
     js_obj_set(js, ab, "length", js_num(1));
@@ -1407,7 +1407,7 @@ static void ta_install_ctors(HpeJs *js)
     for (k = 0; k < k_ta_count; k++) {
         TaCtor *c = (TaCtor *)hpe_js_alloc(js, sizeof(TaCtor));
         JsObj *proto = js_object_raw(js);
-        JsObj *f;
+        JsObj *f = NULL;
         c->kind = k;
         c->proto = proto;
         proto->proto = js->ta_proto_base;
@@ -1458,7 +1458,7 @@ void hpe_js_buffer_install(HpeJs *js)
     JsObj *abuf = js_object_raw(js);
     JsObj *ta_base = js_object_raw(js);
     JsObj *dv_proto = js_object_raw(js);
-    JsObj *sab;
+    JsObj *sab = NULL;
     js->arraybuffer_proto = abuf;
     abuf->proto = js->object_proto;
     ta_base->proto = js->object_proto;
@@ -1600,7 +1600,7 @@ static JsValue at_rmw(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 static JsValue at_compare_exchange(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
     int32_t *p; int n, i, old;
-    int32_t expect, repl;
+    int32_t expect = 0, repl = 0;
     HPE_UNUSED(ud);
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
         return js_undef();

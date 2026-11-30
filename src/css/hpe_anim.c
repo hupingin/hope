@@ -114,7 +114,7 @@ int hpe_anim_prop_from_name(const char *name, size_t len)
         {"line-height", HPE_AP_LINE_HEIGHT}, {"font-weight", HPE_AP_FONT_WEIGHT},
         {"border-radius", HPE_AP_BORDER_RADIUS}, {"transform", HPE_AP_TRANSFORM},
     };
-    size_t i;
+    size_t i = 0;
 
     for (i = 0; i < sizeof(k_map) / sizeof(k_map[0]); i++) {
         if (strlen(k_map[i].name) == len && hpe_str_ieq_n(name, k_map[i].name, len))
@@ -181,7 +181,7 @@ static float bezier_axis(float x1, float x2, float t)
 static float bezier_solve_t(float x1, float x2, float x)
 {
     float t = x;
-    int i;
+    int i = 0;
     for (i = 0; i < 8; i++) {
         float cx = bezier_axis(x1, x2, t) - x;
         float d = 3.0f * (1.0f - t) * (1.0f - t) * x1 + 6.0f * (1.0f - t) * t * (x2 - x1) +
@@ -285,7 +285,7 @@ void hpe_anim_parse_easing(const char *v, HpeEasing *out)
             out->kind = HPE_EASING_EASE;
     } else if (!strncmp(v, "steps(", 6)) {
         char tail[16] = "end";
-        size_t tn;
+        size_t tn = 0;
         out->kind = HPE_EASING_STEPS;
         out->steps = 1;
         if (sscanf(v + 6, "%d , %15s", &out->steps, tail) < 1)
@@ -304,7 +304,7 @@ void hpe_anim_parse_easing(const char *v, HpeEasing *out)
 void hpe_anim_parse_time(const char *v, float *out)
 {
     char tmp[32];
-    size_t n;
+    size_t n = 0;
     *out = 0.0f;
     if (!v || !*v)
         return;
@@ -355,7 +355,7 @@ static int anim_tok(const char *q, int wl, char *buf, int cap)
 static void anim_tok_time(const char *q, int wl, int *times, float *dur, float *delay)
 {
     char buf[32];
-    float sec;
+    float sec = 0;
     anim_tok(q, wl, buf, (int)sizeof(buf));
     hpe_anim_parse_time(buf, &sec);
     if (*times == 0)
@@ -414,7 +414,7 @@ static int trans_item(const char *p, int len, HpeTransition *t)
     const char *q = p;
     int seen = 0, times = 0;
     float dur = 0.0f, delay = 0.0f;
-    HpeEasing ease;
+    HpeEasing ease = {0};
     int prop = HPE_AP_ALL;
 
     hpe_anim_parse_easing("ease", &ease);
@@ -484,7 +484,7 @@ void hpe_anim_parse_transition_shorthand(const char *value, HpeStyle *d)
         return;
     while (*p && slot < HPE_TRANS_MAX) {
         const char *seg = anim_next_segment(p);
-        HpeTransition t;
+        HpeTransition t = {0};
         if (seg > p && trans_item(p, (int)(seg - p), &t))
             trans_store(d, slot++, t.prop, t.duration, t.delay, &t.easing);
         p = (*seg == ',') ? anim_ws(seg + 1) : seg;
@@ -510,8 +510,8 @@ void hpe_anim_parse_transition_longhand(const char *prop, const char *value, Hpe
     }
     while (*p && slot < HPE_TRANS_MAX) {
         const char *seg = anim_next_segment(p);
-        char buf[96];
-        int n;
+        char buf[96] = {0};
+        int n = 0;
         if (seg == p) {
             p = (*seg == ',') ? anim_ws(seg + 1) : seg;
             continue;
@@ -698,7 +698,7 @@ void hpe_anim_parse_animation_shorthand(const char *value, HpeStyle *d)
         return;
     while (*p && slot < HPE_ANIM_MAX) {
         const char *seg = anim_next_segment(p);
-        HpeAnimDecl a;
+        HpeAnimDecl a = {0};
         if (seg > p && anim_item(p, (int)(seg - p), &a))
             anim_store(d, slot++, &a);
         p = (*seg == ',') ? anim_ws(seg + 1) : seg;
@@ -784,8 +784,8 @@ void hpe_anim_parse_animation_longhand(const char *prop, const char *value, HpeS
     }
     while (*p && slot < HPE_ANIM_MAX) {
         int wl = anim_word_len(p);
-        char buf[96];
-        int n;
+        char buf[96] = {0};
+        int n = 0;
         if (wl == 0 || *p == ',') {
             p++;
             continue;

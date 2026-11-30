@@ -75,7 +75,7 @@ static void range_set_end(HpeJs *js, JsValue obj, const char *np, const char *op
 static int node_index(HpeDomNode *root, const HpeDomNode *target, int *counter)
 {
     HpeDomNode *c;
-    int idx;
+    int idx = 0;
     if (!root)
         return -1;
     if (root == target)
@@ -123,7 +123,7 @@ static void walk_text_node(TextWalk *w, HpeDomNode *n)
 {
     const char *s = n->text ? n->text : "";
     int len = (int)strlen(s), from = 0, to = len;
-    int i;
+    int i = 0;
 
     if (n == w->start)
         from = w->soff;
@@ -196,7 +196,7 @@ static void range_text(HpeJs *js, HpeDomNode *an, int ao, HpeDomNode *bn, int bo
 static void range_sync_collapsed(HpeJs *js, JsValue obj)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
+    int ao = 0, bo = 0;
 
     range_get_end(js, obj, "startContainer", "startOffset", &an, &ao);
     range_get_end(js, obj, "endContainer", "endOffset", &bn, &bo);
@@ -222,7 +222,7 @@ static JsValue make_range(HpeJs *js, HpeDomNode *an, int ao, HpeDomNode *bn, int
 static JsValue range_set_start(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *n;
-    int off;
+    int off = 0;
     HPE_UNUSED(ud);
     if (!thisv.obj || argc < 2)
         return js_undef();
@@ -243,7 +243,7 @@ static JsValue range_set_start(HpeJs *js, JsValue thisv, JsValue *args, int argc
 static JsValue range_set_end_native(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *n;
-    int off;
+    int off = 0;
     HPE_UNUSED(ud);
     if (!thisv.obj || argc < 2)
         return js_undef();
@@ -264,7 +264,7 @@ static JsValue range_set_end_native(HpeJs *js, JsValue thisv, JsValue *args, int
 static JsValue range_collapse(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *n, *e;
-    int off, eoff;
+    int off = 0, eoff = 0;
     HPE_UNUSED(ud);
     if (!thisv.obj)
         return js_undef();
@@ -314,8 +314,8 @@ static JsValue range_select_contents(HpeJs *js, JsValue thisv, JsValue *args, in
 static JsValue range_to_string(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
-    char buf[4096];
+    int ao = 0, bo = 0;
+    char buf[4096] = {0};
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -334,8 +334,8 @@ static void range_delete_text(HpeJs *js, HpeDomNode *an, int ao, HpeDomNode *bn,
 {
     char buf[4096], left[4096], right[4096];
     size_t ln = 0, rn = 0;
-    const char *s;
-    int i, len;
+    const char *s = NULL;
+    int i = 0, len = 0;
 
     if (!an || !bn)
         return;
@@ -360,9 +360,9 @@ static void range_delete_text(HpeJs *js, HpeDomNode *an, int ao, HpeDomNode *bn,
 static JsValue range_extract(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
-    JsValue frag;
-    char buf[4096];
+    int ao = 0, bo = 0;
+    JsValue frag = {0};
+    char buf[4096] = {0};
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -386,7 +386,7 @@ static JsValue range_extract(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
 static JsValue range_delete_contents(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
+    int ao = 0, bo = 0;
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -404,7 +404,7 @@ static JsValue range_delete_contents(HpeJs *js, JsValue thisv, JsValue *args, in
 static JsValue range_clone(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
+    int ao = 0, bo = 0;
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -477,7 +477,7 @@ static void selection_get(HpeJs *js, HpeDomNode **an, int *ao, HpeDomNode **bn, 
 static int selection_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
+    int ao = 0, bo = 0;
     HPE_UNUSED(target);
     selection_get(js, &an, &ao, &bn, &bo);
     if (!strcmp(prop, "anchorNode"))
@@ -505,7 +505,7 @@ static const HpeJsHostVt g_selection_vt = {selection_vt_get, NULL};
 static JsValue selection_add_range(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
+    int ao = 0, bo = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (argc < 1 || !args[0].obj || !g_sel_api.set)
@@ -562,8 +562,8 @@ static JsValue selection_collapse_to(HpeJs *js, JsValue thisv, JsValue *args, in
 static JsValue selection_get_range(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
-    JsValue obj;
+    int ao = 0, bo = 0;
+    JsValue obj = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     selection_get(js, &an, &ao, &bn, &bo);
@@ -580,8 +580,8 @@ static JsValue selection_get_range(HpeJs *js, JsValue thisv, JsValue *args, int 
 static JsValue selection_to_string(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
-    char buf[4096];
+    int ao = 0, bo = 0;
+    char buf[4096] = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
@@ -597,7 +597,7 @@ static JsValue selection_to_string(HpeJs *js, JsValue thisv, JsValue *args, int 
 static JsValue selection_delete(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeDomNode *an, *bn;
-    int ao, bo;
+    int ao = 0, bo = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(args);
     HPE_UNUSED(argc);

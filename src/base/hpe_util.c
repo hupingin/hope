@@ -393,8 +393,8 @@ char *hpe_trim(char *s)
 int hpe_utf8_next(const char *s, uint32_t *cp)
 {
     const unsigned char *p = (const unsigned char *)s;
-    uint32_t c;
-    int extra, i;
+    uint32_t c = 0;
+    int extra = 0, i = 0;
 
     if (p[0] < 0x80) {
         *cp = p[0];
@@ -592,7 +592,7 @@ static int len_unit_from_suffix(const char *s, HpeLenUnit *out)
         {"pt", HPE_LEN_PT},   {"pc", HPE_LEN_PT},   {"in", HPE_LEN_PX},
         {"cm", HPE_LEN_PX},   {"mm", HPE_LEN_PX},   {"q", HPE_LEN_PX},
     };
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
         if (hpe_str_ieq(s, table[i].suffix)) {
             *out = table[i].unit;
@@ -614,9 +614,9 @@ static int len_unit_from_suffix(const char *s, HpeLenUnit *out)
 HpeLength hpe_len_parse(const char *s)
 {
     char buf[64];
-    size_t n;
+    size_t n = 0;
     char *end = NULL;
-    float v;
+    float v = 0;
     HpeLenUnit unit = HPE_LEN_PX;
 
     if (!s)
@@ -839,7 +839,7 @@ char *hpe_latin1_to_utf8(const char *src, size_t len, size_t *out_len)
     size_t i, o = 0;
     for (i = 0; i < len; i++) {
         unsigned char c = (unsigned char)src[i];
-        uint32_t cp;
+        uint32_t cp = 0;
         if (c < 0x80) {
             out[o++] = (char)c;
             continue;
@@ -882,7 +882,7 @@ static int color_parse_hex_short(const char *s, size_t len, HpeColor *out)
 {
     int v[4] = {0, 0, 0, 15};
     int digits = (int)len - 1;
-    size_t i;
+    size_t i = 0;
 
     for (i = 0; i < (size_t)digits; i++) {
         int h = hex_val(s[1 + i]);
@@ -912,7 +912,7 @@ static int color_parse_hex_long(const char *s, size_t len, HpeColor *out)
 {
     uint8_t v[4] = {0, 0, 0, 255};
     int digits = (int)len - 1;
-    size_t i;
+    size_t i = 0;
 
     for (i = 0; i < (size_t)digits; i += 2) {
         int hi = hex_val(s[1 + i]);
@@ -961,7 +961,7 @@ static int color_read_components(const char *p, float *comp, int *pct)
     p++; /* ( */
     while (*p && *p != ')' && idx < 4) {
         char *end = NULL;
-        float v;
+        float v = 0;
 
         color_skip_seps(&p);
         if (!*p || *p == ')')
@@ -1086,7 +1086,7 @@ static int color_read_hsl_components(const char *p, float *comp)
     p++; /* ( */
     while (*p && *p != ')' && idx < 4) {
         char *end = NULL;
-        float v;
+        float v = 0;
 
         color_skip_seps(&p);
         if (!*p || *p == ')')
@@ -1119,9 +1119,9 @@ static int color_parse_hsl(const char *s, HpeColor *out)
     const char *p = strchr(s, '(');
     float comp[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     int idx = color_read_hsl_components(p, comp);
-    float hv, sv, lv, av;
-    float r, g, b, c, x, m, hh;
-    int sextant;
+    float hv = 0, sv = 0, lv = 0, av = 0;
+    float r = 0, g = 0, b = 0, c = 0, x = 0, m = 0, hh = 0;
+    int sextant = 0;
 
     if (!p || idx < 3)
         return 0;
@@ -1226,7 +1226,7 @@ int hpe_event_is_pointer_like(const char *type)
         "mousedown", "mouseup", "mousemove", "mouseover", "mouseout",
         "click", "dblclick", "contextmenu", NULL
     };
-    int i;
+    int i = 0;
     if (!type)
         return 0;
     if (!strncmp(type, "pointer", 7))
@@ -1287,7 +1287,7 @@ int hpe_is_strict_reserved(const char *name)
         "implements", "interface", "let", "package", "private",
         "protected",  "public",    "static", "yield",  NULL
     };
-    int i;
+    int i = 0;
     if (!name)
         return 0;
     for (i = 0; words[i]; i++)
@@ -1330,7 +1330,7 @@ float hpe_sticky_clamp_shift(float box_top, float box_h, float inset_top, float 
 {
     float port_h = port_bottom - port_top;
     float shift = 0.0f;
-    float edge, d;
+    float edge = 0, d = 0;
     if (inset_top < 0.0f && inset_bottom < 0.0f)
         return 0.0f;
     if (port_h <= 0.0f || box_h >= port_h)

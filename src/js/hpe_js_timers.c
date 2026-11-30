@@ -130,7 +130,7 @@ static JsValue native_set_timeout(HpeJs *js, JsValue thisv, JsValue *args, int a
 {
     double ms = argc > 1 ? js_to_number(js, args[1]) : 0.0;
     int repeating = ud != NULL;
-    JsTimer *t;
+    JsTimer *t = NULL;
     HPE_UNUSED(thisv);
     if (argc < 1 || args[0].t != JS_OBJ || args[0].obj->kind != JS_OBJ_FUNC)
         return js_num(-1);
@@ -294,7 +294,7 @@ static int timer_run_one(HpeJs *js, int i, double now)
     JsValue fn = t->fn;
     int level = timer_take(js, t, now);
     int saved = js->timer_level;
-    int ok;
+    int ok = 0;
     js->timer_level = level;
     ok = hpe_js_call(js, fn, js_undef(), NULL, 0) == 0;
     js->timer_level = saved;

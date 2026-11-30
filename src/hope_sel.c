@@ -159,7 +159,7 @@ static int sel_run_boff(const HpeTextRun *run, float x, float fx)
 static int sel_caret_at(HpeBox *box, float x, float y, HpeSelPos *out)
 {
     HpeLine *line = NULL;
-    int i, r;
+    int i = 0, r = 0;
     for (i = 0; i < box->line_count; i++) {
         line = &box->lines[i];
         if (y < line->y + line->height && line->run_count > 0)
@@ -169,8 +169,8 @@ static int sel_caret_at(HpeBox *box, float x, float y, HpeSelPos *out)
         return 0;
     for (r = 0; r < line->run_count; r++) {
         HpeTextRun *run = &line->runs[r];
-        HpeBox *owner;
-        float fx;
+        HpeBox *owner = NULL;
+        float fx = 0;
         if (run->atomic || !run->font || !run->text)
             continue;
         fx = box->content_box.x + run->x;
@@ -297,7 +297,7 @@ static const HpeBox *sel_block_of(const HpeBox *box)
 int hpe_sel_mouse_down(HpeEngine *engine, int x, int y, int mods)
 {
     HpeSelPos pos, old_a, old_f;
-    int hit;
+    int hit = 0;
     if (!engine || !engine->root)
         return 0;
     old_a = engine->sel_anchor;
@@ -328,7 +328,7 @@ int hpe_sel_mouse_down(HpeEngine *engine, int x, int y, int mods)
     }
     if (engine->sel_click_count >= 2) { /* double/triple click: whole word */
         HpeDomNode *node = pos.node;
-        int ws, we;
+        int ws = 0, we = 0;
         sel_word_range(node->text ? node->text : "", sel_node_len(node), pos.off, &ws, &we);
         engine->sel_anchor.node = engine->sel_focus.node = node;
         engine->sel_anchor.off = ws;
@@ -687,14 +687,14 @@ int hpe_sel_copy(HpeEngine *engine)
     char *buf = NULL;
     size_t cap = 0, used = 0;
     const HpeBox *prev_block = NULL;
-    int i, ok;
+    int i = 0, ok = 0;
     if (!engine || !engine->root || !hpe_sel_has(engine))
         return 0;
     hpe_sel_prepare(engine);
     for (i = 0; i < engine->sel_map_count; i++) {
         const HpePaintSelEntry *e = &engine->sel_map[i];
         const HpeBox *blk = sel_block_of((HpeBox *)e->box);
-        size_t need;
+        size_t need = 0;
         if (prev_block && blk != prev_block) {
             buf = (char *)hpe_grow(buf, &cap, used + 2, 1);
             if (buf)

@@ -202,7 +202,7 @@ static int addr_index_at(HpeEngine *engine, const AddrLayout *L, float x)
     while (i < engine->addr_len) {
         uint32_t cp;
         int n = hpe_utf8_next(engine->addr + i, &cp);
-        float adv;
+        float adv = 0;
         if (n <= 0)
             break;
         adv = hpe_font_advance(L->font, cp);
@@ -227,7 +227,7 @@ static int addr_index_at(HpeEngine *engine, const AddrLayout *L, float x)
 static void addr_clamp_scroll(HpeEngine *engine, const AddrLayout *L)
 {
     float max_scroll = L->text_w > L->inner_w ? L->text_w - L->inner_w : 0.0f;
-    float caret_x;
+    float caret_x = 0;
 
     if (!engine->addr_focus) {
         engine->addr_scroll = max_scroll;
@@ -335,7 +335,7 @@ static int addr_prev_index(const char *text, int i)
 static int addr_next_index(const char *text, int i, int len)
 {
     uint32_t cp;
-    int n;
+    int n = 0;
     if (i >= len)
         return len;
     n = hpe_utf8_next(text + i, &cp);
@@ -458,8 +458,8 @@ static int addr_word_right(const char *text, int len, int i)
 static void addr_word_at(const char *text, int len, int i, int *out_a, int *out_b)
 {
     uint32_t cp;
-    int a, b;
-    int word;
+    int a = 0, b = 0;
+    int word = 0;
 
     if (len <= 0) {
         *out_a = *out_b = 0;
@@ -572,7 +572,7 @@ static int addr_insert_at_caret(HpeEngine *engine, const char *text, int len)
 {
     int a = addr_sel_start(engine);
     int b = addr_sel_end(engine);
-    int avail, copy;
+    int avail = 0, copy = 0;
 
     if (!text || len <= 0)
         return 0;
@@ -642,7 +642,7 @@ static char *sanitize_paste(const char *src)
 static int addr_paste(HpeEngine *engine)
 {
     char *text = hpe_clipboard_get_text();
-    int added;
+    int added = 0;
 
     if (!text)
         return 0;
@@ -885,16 +885,16 @@ static void tab_paint_all(HpeEngine *engine, HpePixmap *pm)
     HpeColor idle_bg = hpe_rgb(218, 222, 228);
     HpeColor text_color = hpe_rgb(60, 64, 67);
     HpeColor close_color = hpe_rgb(120, 126, 134);
-    int i;
+    int i = 0;
     if (!font)
         return;
     for (i = 0; i < engine->tab_count; i++) {
         HpeRect r = tab_rect(i);
-        char title[TAB_TITLE_MAX];
+        char title[TAB_TITLE_MAX] = {0};
         float asc = hpe_font_ascent(font), desc = hpe_font_descent(font);
         float baseline = r.y + (r.h + asc - desc) * 0.5f;
         float text_x = r.x + 8.0f;
-        float close_x;
+        float close_x = 0;
         hpe_fill_rect(pm, r, i == engine->tab_active ? active_bg : idle_bg);
         tab_title_of(&engine->tabs[i], title, sizeof(title));
         close_x = r.x + r.w - HPE_TAB_CLOSE_W;
@@ -1276,7 +1276,7 @@ static int tab_mouse(HpeEngine *engine, int x, int y, int down)
 int hpe_chrome_mouse(HpeEngine *engine, int x, int y, int down, int mods)
 {
     AddrLayout L;
-    int inside, btn;
+    int inside = 0, btn = 0;
 
     if (!engine || engine->chrome_h <= 0 || y >= engine->chrome_h)
         return 0;
@@ -1338,7 +1338,7 @@ int hpe_chrome_mouse(HpeEngine *engine, int x, int y, int down, int mods)
 int hpe_chrome_mouse_move(HpeEngine *engine, int x, int y)
 {
     AddrLayout L;
-    int btn;
+    int btn = 0;
 
     if (!engine || engine->chrome_h <= 0)
         return 0;
@@ -1446,7 +1446,7 @@ static void normalize_input(char *s)
 int hpe_chrome_navigate(HpeEngine *engine)
 {
     char typed[HPE_ADDR_MAX];
-    char abs[HPE_ADDR_MAX * 2];
+    char abs[HPE_ADDR_MAX * 2] = {0};
 
     if (!engine)
         return 0;
@@ -1501,7 +1501,7 @@ static int body_ime_commit(HpeEngine *engine, const char *utf8)
 {
     HpeJsEventInit init;
     const char *s = utf8 ? utf8 : "";
-    int changed;
+    int changed = 0;
     if (!engine->body_composing)
         return 0;
     hpe_form_replace_text(engine, engine->body_ime_start, engine->body_ime_len, "", 0);
@@ -1809,7 +1809,7 @@ int hpe_engine_key_mods(HpeEngine *engine, int key, int mods)
 {
     int shift = (mods & HPE_MOD_SHIFT) != 0;
     int ctrl = (mods & HPE_MOD_CTRL) != 0;
-    int changed;
+    int changed = 0;
 
     if (!engine)
         return 0;

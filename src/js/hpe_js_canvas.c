@@ -336,10 +336,10 @@ static JsValue ctx_set_transform(HpeJs *js, JsValue thisv, JsValue *args, int ar
 static JsValue ctx_get_image_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
-    JsObj *arr, *data;
-    int x, y, w, h, i, n;
-    uint8_t *buf;
-    char key[32];
+    JsObj *arr = NULL, *data = NULL;
+    int x = 0, y = 0, w = 0, h = 0, i = 0, n = 0;
+    uint8_t *buf = NULL;
+    char key[32] = {0};
     HPE_UNUSED(ud);
     if (!c)
         return js_null();
@@ -382,11 +382,11 @@ static JsValue ctx_get_image_data(HpeJs *js, JsValue thisv, JsValue *args, int a
 static JsValue ctx_put_image_data(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
     HpeCanvas *c = ctx_node(js, thisv);
-    JsValue img, data;
-    JsObj *imgobj;
-    int x, y, w, h, i, n;
-    uint8_t *buf;
-    char key[32];
+    JsValue img = {0}, data = {0};
+    JsObj *imgobj = NULL;
+    int x = 0, y = 0, w = 0, h = 0, i = 0, n = 0;
+    uint8_t *buf = NULL;
+    char key[32] = {0};
     HPE_UNUSED(ud);
     if (!c || argc < 1 || args[0].t != JS_OBJ || !args[0].obj)
         return js_undef();
@@ -446,7 +446,7 @@ static void color_to_string(HpeColor c, char *out, size_t n)
 static int ctx_get_prop(HpeJs *js, void *target, const char *prop, JsValue *out)
 {
     HpeCanvas *c = (HpeCanvas *)target;
-    char buf[16];
+    char buf[16] = {0};
     HPE_UNUSED(js);
     if (!c)
         return 0;
@@ -486,7 +486,7 @@ static int ctx_get_prop(HpeJs *js, void *target, const char *prop, JsValue *out)
 static int ctx_set_prop(HpeJs *js, void *target, const char *prop, JsValue value)
 {
     HpeCanvas *c = (HpeCanvas *)target;
-    HpeColor col;
+    HpeColor col = {0};
     if (!c)
         return 0;
     if (!strcmp(prop, "fillStyle") || !strcmp(prop, "strokeStyle")) {
@@ -557,9 +557,9 @@ static const CtxMethod ctx_methods[] = {
 JsValue hpe_js_canvas_get_context(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     HpeCanvas *c;
-    JsValue obj;
-    const CtxMethod *m;
-    char *kind;
+    JsValue obj = {0};
+    const CtxMethod *m = NULL;
+    char *kind = NULL;
     if (!node || !node->tag || strcmp(node->tag, "canvas"))
         return js_null();
     kind = argc > 0 ? js_to_string(js, args[0]) : NULL;

@@ -22,7 +22,7 @@
 static HpeDocEncoding encoding_from_label(const char *label, size_t len)
 {
     char buf[32];
-    size_t i;
+    size_t i = 0;
 
     if (len >= sizeof(buf))
         return HPE_ENC_UTF8;
@@ -60,7 +60,7 @@ static HpeDocEncoding encoding_from_label(const char *label, size_t len)
 static HpeDocEncoding sniff_meta_charset(const char *raw, size_t len, int *found)
 {
     size_t limit = len < HPE_SNIFF_BYTES ? len : HPE_SNIFF_BYTES;
-    size_t i;
+    size_t i = 0;
 
     if (found)
         *found = 0;
@@ -68,7 +68,7 @@ static HpeDocEncoding sniff_meta_charset(const char *raw, size_t len, int *found
         if (hpe_str_ieq_n(raw + i, "charset", 7)) {
             size_t p = i + 7;
             char quote = 0;
-            size_t start;
+            size_t start = 0;
             while (p < limit && (raw[p] == ' ' || raw[p] == '\t' || raw[p] == '\n' ||
                                  raw[p] == '\r' || raw[p] == '\f'))
                 p++;
@@ -113,8 +113,8 @@ static int is_valid_utf8(const char *s, size_t len)
     size_t i = 0;
     while (i < len) {
         unsigned char c = (unsigned char)s[i];
-        int extra, k;
-        uint32_t cp;
+        int extra = 0, k = 0;
+        uint32_t cp = 0;
         if (c < 0x80) {
             i++;
             continue;
@@ -334,7 +334,7 @@ static char *decode_by_meta(const char *raw, size_t len, size_t *out_len, HpeDoc
 static char *decode_by_sniff(const char *raw, size_t len, size_t *out_len, HpeDocEncoding *out_enc)
 {
     HpeDocEncoding enc = HPE_ENC_UTF8;
-    char *out;
+    char *out = NULL;
     if (!is_valid_utf8(raw, len))
         enc = HPE_ENC_LATIN1;
     if (out_enc)
@@ -371,7 +371,7 @@ char *hpe_html_decode(const char *raw, size_t len, size_t *out_len, HpeDocEncodi
                       int *out_from_meta)
 {
     HpeDocEncoding enc = HPE_ENC_UTF8;
-    size_t bom;
+    size_t bom = 0;
     int handled = 0;
 
     if (out_len)

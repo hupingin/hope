@@ -133,7 +133,7 @@ static int lex_hex_digit(char c)
 static uint32_t lex_read_hex(Lexer *lx, int max)
 {
     uint32_t v = 0;
-    int i;
+    int i = 0;
 
     for (i = 0; i < max && lx->pos < lx->len; i++) {
         int d = lex_hex_digit(lx->src[lx->pos]);
@@ -189,8 +189,8 @@ static int lex_escape_simple(char e)
 static void lex_unicode_escape(Lexer *lx, char *buf, size_t *n, size_t cap)
 {
     uint32_t cp;
-    char utf[4];
-    int m;
+    char utf[4] = {0};
+    int m = 0;
 
     if (lx->pos < lx->len && lx->src[lx->pos] == '{') {
         lx->pos++;
@@ -222,7 +222,7 @@ static void lex_unicode_escape(Lexer *lx, char *buf, size_t *n, size_t cap)
 static void lex_escape(Lexer *lx, char *buf, size_t *n, size_t cap)
 {
     char e = lx->src[lx->pos];
-    int simple;
+    int simple = 0;
 
     lx->pos++;
     if (e == 'x') {
@@ -419,7 +419,7 @@ static void lex_bigint_literal(Lexer *lx, size_t start, size_t end, int line)
     }
     for (; i < end && n < sizeof(buf) - 1; i++) {
         char c = lx->src[i];
-        int d;
+        int d = 0;
         if (c == '_')
             continue;
         d = (c >= '0' && c <= '9') ? c - '0'
@@ -452,7 +452,7 @@ static void lex_number(Lexer *lx)
     size_t n = 0;
     size_t start = lx->pos;
     int start_line = lx->line;
-    double v;
+    double v = 0;
     char c0 = lx->src[lx->pos];
     int is_decimal = 1;
 
@@ -516,7 +516,7 @@ static int lex_regex_allowed(Lexer *lx)
         static const char *kw[] = {"return", "typeof",  "case",   "in",   "of",   "new",
                                    "delete", "void",    "do",     "else", "instanceof",
                                    "yield",  "await",   "throw",  "default", NULL};
-        int i;
+        int i = 0;
         for (i = 0; kw[i]; i++)
             if (!strcmp(t->text, kw[i]))
                 return 1;
@@ -590,8 +590,8 @@ static void lex_regex_emit(Lexer *lx, size_t end, int start_line)
 {
     size_t plen = end - (lx->pos + 1);
     size_t j = end + 1;
-    size_t flen;
-    char *buf;
+    size_t flen = 0;
+    char *buf = NULL;
 
     while (j < lx->len && lex_ident_char(lx->src[j]))
         j++;
@@ -1107,7 +1107,7 @@ static int p_reserved(const char *word)
                                "in",      "instanceof", "new", "return", "super", "switch",
                                "this",    "throw",   "try",    "typeof", "var",  "void",
                                "while",   "with",    "yield",  "enum",   NULL};
-    int i;
+    int i = 0;
     for (i = 0; kw[i]; i++)
         if (!strcmp(word, kw[i]))
             return 1;
@@ -1225,7 +1225,7 @@ static JsNode *p_binding_array(P *p)
 static void p_binding_obj_pair(P *p, JsNode *obj)
 {
     char *key;
-    JsNode *pair;
+    JsNode *pair = NULL;
 
     if (p_cur(p)->type == T_IDENT || p_cur(p)->type == T_STR) {
         key = p_cur(p)->text;
@@ -1381,7 +1381,7 @@ static JsNode *p_binding_element(P *p)
 static uint32_t chunk_read_hex(const char *s, size_t n, size_t *i, int maxk)
 {
     uint32_t cp = 0;
-    int k;
+    int k = 0;
 
     for (k = 0; k < maxk && *i < n; k++) {
         int d = lex_hex_digit(s[*i]);
@@ -1464,7 +1464,7 @@ static void chunk_out_cp(char *out, size_t cap, size_t *o, uint32_t cp)
 static void chunk_escape(const char *s, size_t n, size_t *i, char *out, size_t cap, size_t *o)
 {
     char e = s[(*i)++];
-    int simple;
+    int simple = 0;
 
     if (e == 'x' || e == 'u') {
         uint32_t cp;
@@ -1538,8 +1538,8 @@ static size_t decode_chunk(HpeJs *js, const char *s, size_t n, char *out, size_t
 static JsNode *parse_sub_expression(HpeJs *js, const char *src, size_t len)
 {
     Lexer lx;
-    P p;
-    JsNode *n;
+    P p = {0};
+    JsNode *n = NULL;
     memset(&lx, 0, sizeof(lx));
     lx.js = js;
     lx.src = src;
@@ -1575,10 +1575,10 @@ static void p_template_add_chunk(P *p, JsNode *cooked, JsNode *raw, const char *
                                  size_t end)
 {
     char *norm = (char *)malloc(end - start + 1);
-    char *buf;
+    char *buf = NULL;
     size_t n = end - start;
     size_t i, no = 0, cn;
-    JsNode *str, *rstr;
+    JsNode *str = NULL, *rstr = NULL;
 
     if (!norm)
         js_error(p->js, p_line(p), "out of memory");
@@ -1632,7 +1632,7 @@ static size_t p_template_scan_sub(HpeJs *js, const char *s, size_t len, size_t e
             depth--;
         } else if (c == '`') {
             int lines = 0;
-            Lexer tmp;
+            Lexer tmp = {0};
             memset(&tmp, 0, sizeof(tmp));
             tmp.js = js;
             tmp.src = s;
@@ -1751,11 +1751,11 @@ static void p_check_dup_params(P *p, JsNode *params)
 {
     const char *names[64];
     int n = 0;
-    int i, j;
+    int i = 0, j = 0;
 
     for (i = 0; i < params->kid_count; i++) {
         JsNode *el = params->kids[i];
-        JsNode *tgt;
+        JsNode *tgt = NULL;
         if (!el)
             continue;
         if (n >= 64)
@@ -3072,7 +3072,7 @@ static JsNode *p_yield(P *p)
 static JsNode *p_new_expr(P *p)
 {
     JsNode *n = p_node(p, JS_N_NEW);
-    JsNode *callee;
+    JsNode *callee = NULL;
 
     p_advance(p);
     if (p_is(p, ".")) {
@@ -3592,7 +3592,7 @@ static JsNode *p_for_each(P *p, int decl_off, int is_async_iter)
 {
     int is_in = p_is_ident_at(p, decl_off + 1, "in");
     JsNode *loop = p_node(p, is_in ? JS_N_FORIN : JS_N_FOROF);
-    JsNode *target;
+    JsNode *target = NULL;
 
     loop->op = is_async_iter;
     if (decl_off) {
@@ -4377,7 +4377,7 @@ static JsNode *p_statement(P *p)
 static JsNode *parse_common(HpeJs *js, const char *source, int module)
 {
     Lexer lx;
-    P p;
+    P p = {0};
     JsNode *prog = js_node_new(js, JS_N_BLOCK, 0);
 
     memset(&lx, 0, sizeof(lx));
@@ -4450,8 +4450,8 @@ JsNode *js_parse_module(HpeJs *js, const char *source)
 JsNode *js_parse_expression(HpeJs *js, const char *source)
 {
     Lexer lx;
-    P p;
-    JsNode *n;
+    P p = {0};
+    JsNode *n = NULL;
     memset(&lx, 0, sizeof(lx));
     lx.js = js;
     lx.src = source ? source : "";

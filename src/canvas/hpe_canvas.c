@@ -110,7 +110,7 @@ static void canvas_init_state(HpeCanvas *c)
 static int canvas_attr_size(const HpeDomNode *node, const char *name, int fallback)
 {
     const char *v = hpe_dom_attr(node, name);
-    int n;
+    int n = 0;
     if (!v || !v[0])
         return fallback;
     n = atoi(v);
@@ -135,7 +135,7 @@ static int canvas_attr_size(const HpeDomNode *node, const char *name, int fallba
 HpeCanvas *hpe_canvas_get(HpeDomNode *node)
 {
     HpeCanvas *c;
-    int w, h;
+    int w = 0, h = 0;
     if (!node || !node->tag || strcmp(node->tag, "canvas"))
         return NULL;
     c = hpe_canvas_find(node);
@@ -248,7 +248,7 @@ static float max4f(float a, float b, float c2, float d)
 static void canvas_put_pixel(HpeCanvas *c, int x, int y, HpeColor col)
 {
     uint32_t src, dst, sr, sa, dr, da, out;
-    unsigned r, g, b, a;
+    unsigned r = 0, g = 0, b = 0, a = 0;
     if (x < 0 || y < 0 || x >= c->pm.width || y >= c->pm.height)
         return;
     if (col.a == 0)
@@ -345,10 +345,10 @@ static void canvas_fill_quad(HpeCanvas *c, float x0, float y0, float x1, float y
     ymax = (int)ceilf(max4f(y0, y1, y2, y3));
     for (y = ymin; y <= ymax; y++) {
         float ty = (float)y + 0.5f;
-        float xs[2];
+        float xs[2] = {0};
         int nx = 0;
         float ey[4] = {y0, y1, y2, y3};
-        int i;
+        int i = 0;
         for (i = 0; i < 4; i++) {
             int j = (i + 1) & 3;
             float ax = i == 0 ? x0 : (i == 1 ? x1 : (i == 2 ? x2 : x3));
@@ -361,7 +361,7 @@ static void canvas_fill_quad(HpeCanvas *c, float x0, float y0, float x1, float y
         if (nx >= 2) {
             int xa = (int)ceilf(xs[0] < xs[1] ? xs[0] : xs[1]);
             int xb = (int)ceilf(xs[0] < xs[1] ? xs[1] : xs[0]);
-            int x;
+            int x = 0;
             for (x = xa; x < xb; x++)
                 canvas_put_pixel(c, x, y, col);
         }
@@ -482,7 +482,7 @@ static void canvas_brush_line(HpeCanvas *c, float x0, float y0, float x1, float 
 {
     float ax, ay, bx, by, dx, dy, len, step, t;
     int r = (int)ceilf(c->line_width * 0.5f);
-    int ix, iy;
+    int ix = 0, iy = 0;
     if (r < 0) r = 0;
     canvas_tf(c, x0, y0, &ax, &ay);
     canvas_tf(c, x1, y1, &bx, &by);
@@ -616,7 +616,7 @@ void hpe_canvas_line_to(HpeCanvas *c, float x, float y)
 void hpe_canvas_arc(HpeCanvas *c, float x, float y, float r, float a0, float a1, int ccw)
 {
     float sweep, steps, t, px, py, ang;
-    int i, n;
+    int i = 0, n = 0;
     if (!c || r <= 0.0f)
         return;
     sweep = a1 - a0;
@@ -656,8 +656,8 @@ void hpe_canvas_arc(HpeCanvas *c, float x, float y, float r, float a0, float a1,
 static void canvas_fill_subpath(HpeCanvas *c, int start, int end, HpeColor col)
 {
     int y, ymin = 0x7fffffff, ymax = -0x7fffffff;
-    float miny, maxy;
-    int i;
+    float miny = 0, maxy = 0;
+    int i = 0;
     col = canvas_with_alpha(c, col);
     if (end - start < 3)
         return;

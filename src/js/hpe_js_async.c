@@ -86,7 +86,7 @@ static void async_body(void *ud)
 {
     HpeJsAsync *a = (HpeJsAsync *)ud;
     HpeJs *js = a->js;
-    JsValue out;
+    JsValue out = {0};
 
     if (setjmp(js->jmp) == 0) {
         out = js_run_async_body(js, a->fn, a->closure, a->this_v, a->args, a->argc);
@@ -113,8 +113,8 @@ static void async_body(void *ud)
 static int async_resume(HpeJsAsync *a)
 {
     HpeJs *js = a->js;
-    void *prev;
-    int r;
+    void *prev = NULL;
+    int r = 0;
 
     if (!a->coro)
         return 0;
@@ -229,7 +229,7 @@ JsValue hpe_js_async_create(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v
                             int argc)
 {
     HpeJsAsync *a = (HpeJsAsync *)hpe_js_alloc_typed(js, sizeof(*a), GC_T_ASYNC);
-    int i;
+    int i = 0;
 
     if (!js->gc_scan_async)
         js->gc_scan_async = hpe_js_async_gc_scan;
@@ -331,7 +331,7 @@ void hpe_js_async_park(HpeJs *js, JsObj *p)
 void hpe_js_async_gc_scan(HpeJs *js, void *state)
 {
     HpeJsAsync *a = (HpeJsAsync *)state;
-    void *lo, *hi;
+    void *lo = NULL, *hi = NULL;
     if (a && a->coro && hpe_coro_stack_range(a->coro, &lo, &hi))
         hpe_js_gc_scan_range(js, lo, hi);
 }

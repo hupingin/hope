@@ -932,7 +932,7 @@ static JsValue store_at(HpeJs *js, JsObj *arr, int i)
 static void store_set(HpeJs *js, JsObj *arr, int i, JsValue v)
 {
     char key[24];
-    double len;
+    double len = 0;
     snprintf(key, sizeof(key), "%d", i);
     js_obj_set(js, arr, key, v);
     len = js_to_number(js, js_obj_get(js, arr, "length"));
@@ -956,7 +956,7 @@ static void store_set(HpeJs *js, JsObj *arr, int i, JsValue v)
 JsValue js_iter_source_item(HpeJs *js, JsValue src, int i, int mode)
 {
     JsObj *o = (src.t == JS_OBJ) ? src.obj : NULL;
-    JsValue v;
+    JsValue v = {0};
     if (!o)
         return js_undef();
     if (o->class_name && !strcmp(o->class_name, "Set")) {
@@ -973,9 +973,9 @@ JsValue js_iter_source_item(HpeJs *js, JsValue src, int i, int mode)
         return store_at(js, o->payload_obj, i);
     if (mode == 2 || mode == 3) {
         JsObj *pair = js_array_new(js);
-        char buf[24];
+        char buf[24] = {0};
         JsValue key = store_at(js, o->payload_obj, i);
-        JsValue val;
+        JsValue val = {0};
         snprintf(buf, sizeof(buf), "v%d", i);
         val = js_obj_get(js, o, buf);
         if (mode == 2)
@@ -1097,7 +1097,7 @@ static char *js_array_to_string(HpeJs *js, JsValue v)
 {
     int i, len = js_iter_len(js, v);
     size_t total = 1;
-    char *out, *p;
+    char *out = NULL, *p = NULL;
     for (i = 0; i < len; i++) {
         JsValue e = js_iter_at(js, v, i);
         total += strlen(e.t == JS_UNDEF || e.t == JS_NULL ? "" : js_to_string(js, e)) + 1;
@@ -1106,8 +1106,8 @@ static char *js_array_to_string(HpeJs *js, JsValue v)
     p = out;
     for (i = 0; i < len; i++) {
         JsValue e = js_iter_at(js, v, i);
-        char *s;
-        size_t sl;
+        char *s = NULL;
+        size_t sl = 0;
         if (e.t == JS_UNDEF || e.t == JS_NULL)
             continue;
         s = js_to_string(js, e);
@@ -1342,7 +1342,7 @@ static int parse_radix_prefix(const char *digits, int base, int sign, double *ou
     unsigned long long v = 0;
     const char *q = digits;
     for (;;) {
-        int d;
+        int d = 0;
         if (!(*q >= '0' && *q <= '9'))
             break;
         d = *q - '0';
@@ -1440,7 +1440,7 @@ static int parse_number_prefix(const char *s, double *out, const char **end)
 static int try_to_primitive_hook(HpeJs *js, JsValue v, const char *hint, JsValue *out)
 {
     JsProp *p;
-    JsValue hv, r;
+    JsValue hv = {0}, r = {0};
     if (v.t != JS_OBJ || !v.obj)
         return 0;
     p = js_obj_find_prop(v.obj, "Symbol.toPrimitive");
@@ -1801,7 +1801,7 @@ void js_throw_value(HpeJs *js, JsValue v)
 void js_error(HpeJs *js, int line, const char *fmt, ...)
 {
     va_list ap;
-    char msg[224];
+    char msg[224] = {0};
     va_start(ap, fmt);
     vsnprintf(msg, sizeof(msg), fmt, ap);
     va_end(ap);
