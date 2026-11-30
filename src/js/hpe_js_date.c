@@ -43,7 +43,7 @@ static double local_to_utc(double local_ms);
 
 static void days_to_civil(long long z, int *year, int *month, int *day)
 {
-    long long era, doe, yoe, y, doy, mp, d, m;
+    long long era = 0, doe = 0, yoe = 0, y = 0, doy = 0, mp = 0, d = 0, m = 0;
     z += 719468;
     era = (z >= 0 ? z : z - 146096) / 146097;
     doe = z - era * 146097;
@@ -73,7 +73,7 @@ static void days_to_civil(long long z, int *year, int *month, int *day)
  */
 static long long civil_to_days(long long y, int m, int d)
 {
-    long long era, yoe, doy, doe;
+    long long era = 0, yoe = 0, doy = 0, doe = 0;
     y -= m <= 2;
     era = (y >= 0 ? y : y - 399) / 400;
     yoe = y - era * 400;
@@ -142,7 +142,7 @@ static double now_ms(void)
 
 static int digits_in(const char *s, int len, int *out)
 {
-    int i, v = 0;
+    int i = 0, v = 0;
     for (i = 0; i < len; i++) {
         if (s[i] < '0' || s[i] > '9')
             return 0;
@@ -411,7 +411,7 @@ typedef struct {
  */
 static void split_ms_fields(double ms, DateParts *p)
 {
-    long long days, rem;
+    long long days = 0, rem = 0;
     days = (long long)floor(ms / MS_PER_DAY);
     rem = (long long)ms - days * (long long)MS_PER_DAY;
     if (rem < 0) {
@@ -463,7 +463,7 @@ static void tz_at(double ms, TzInfo *tzi)
  */
 static double local_to_utc(double local_ms)
 {
-    TzInfo t;
+    TzInfo t = {0};
     tz_at(local_ms, &t);
     tz_at(local_ms - (double)t.offset_min * MS_PER_MIN, &t);
     return local_ms - (double)t.offset_min * MS_PER_MIN;
@@ -482,7 +482,7 @@ static double local_to_utc(double local_ms)
  */
 static int split_time(HpeJs *js, JsValue thisv, DateParts *p)
 {
-    double ms;
+    double ms = 0;
     TzInfo t = {0};
     if (!date_value(js, thisv, &ms))
         return 0;
@@ -508,7 +508,7 @@ static int split_time(HpeJs *js, JsValue thisv, DateParts *p)
  */
 static int split_time_utc(HpeJs *js, JsValue thisv, DateParts *p)
 {
-    double ms;
+    double ms = 0;
     if (!date_value(js, thisv, &ms))
         return 0;
     if (ms != ms) {
@@ -549,7 +549,7 @@ static int split_like(HpeJs *js, JsValue thisv, DateParts *p, void *ud)
  */
 int hpe_js_date_fields(JsValue datev, HpeDateFields *out)
 {
-    DateParts p;
+    DateParts p = {0};
     if (datev.t != JS_OBJ || !datev.obj || datev.obj->kind != JS_OBJ_DATE)
         return 0;
     if (datev.obj->num_val != datev.obj->num_val)
@@ -579,7 +579,7 @@ int hpe_js_date_fields(JsValue datev, HpeDateFields *out)
  */
 static JsValue date_get_full_year(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -600,7 +600,7 @@ static JsValue date_get_full_year(HpeJs *js, JsValue thisv, JsValue *a, int argc
  */
 static JsValue date_get_month(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -621,7 +621,7 @@ static JsValue date_get_month(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
  */
 static JsValue date_get_date(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -642,7 +642,7 @@ static JsValue date_get_date(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
  */
 static JsValue date_get_day(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -663,7 +663,7 @@ static JsValue date_get_day(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
  */
 static JsValue date_get_hours(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -684,7 +684,7 @@ static JsValue date_get_hours(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
  */
 static JsValue date_get_minutes(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -705,7 +705,7 @@ static JsValue date_get_minutes(HpeJs *js, JsValue thisv, JsValue *a, int argc, 
  */
 static JsValue date_get_seconds(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -726,7 +726,7 @@ static JsValue date_get_seconds(HpeJs *js, JsValue thisv, JsValue *a, int argc, 
  */
 static JsValue date_get_ms(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     if (!split_like(js, thisv, &p, ud))
@@ -747,7 +747,7 @@ static JsValue date_get_ms(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
  */
 static JsValue date_get_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    double ms;
+    double ms = 0;
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -771,7 +771,7 @@ static JsValue date_get_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
  */
 static JsValue date_get_tz_offset(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    double ms;
+    double ms = 0;
     TzInfo t = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -798,7 +798,7 @@ static JsValue date_get_tz_offset(HpeJs *js, JsValue thisv, JsValue *a, int argc
 
 static JsValue date_set_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    double ms;
+    double ms = 0;
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj || thisv.obj->kind != JS_OBJ_DATE) {
         js_error(js, 0, "Date.prototype.setTime called on a non-Date");
@@ -830,7 +830,7 @@ static JsValue date_set_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
  */
 static JsValue set_fields(HpeJs *js, JsValue thisv, JsValue *a, int argc, int first_field, int utc)
 {
-    DateParts p;
+    DateParts p = {0};
     double f[7] = {0};
     long long yy = 0;
     int mm = 0, i = 0;
@@ -1020,7 +1020,7 @@ static const char *const month_names[12] = { "Jan", "Feb", "Mar", "Apr", "May", 
  */
 static JsValue date_to_iso(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     char buf[64] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -1050,7 +1050,7 @@ static JsValue date_to_iso(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
  */
 static JsValue date_to_json(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    double ms;
+    double ms = 0;
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -1091,7 +1091,7 @@ static void fmt_gmt_offset(char *buf, size_t cap, int offset_min)
  */
 static JsValue date_to_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     TzInfo t = {0};
     char buf[160] = {0}, gmt[16] = {0};
     double ms = 0;
@@ -1125,7 +1125,7 @@ static JsValue date_to_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
  */
 static JsValue date_to_date_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     char buf[64] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -1148,7 +1148,7 @@ static JsValue date_to_date_string(HpeJs *js, JsValue thisv, JsValue *a, int arg
  */
 static JsValue date_to_time_string(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     TzInfo t = {0};
     char buf[48] = {0}, gmt[16] = {0};
     double ms = 0;
@@ -1177,7 +1177,7 @@ static JsValue date_to_time_string(HpeJs *js, JsValue thisv, JsValue *a, int arg
  */
 static JsValue date_value_of(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    double ms;
+    double ms = 0;
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -1201,7 +1201,7 @@ static JsValue date_value_of(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
  */
 static JsValue date_to_locale_date(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     char buf[48] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -1224,7 +1224,7 @@ static JsValue date_to_locale_date(HpeJs *js, JsValue thisv, JsValue *a, int arg
  */
 static JsValue date_to_locale_time(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    DateParts p;
+    DateParts p = {0};
     char buf[32] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
@@ -1294,7 +1294,7 @@ static JsValue date_static_parse(HpeJs *js, JsValue thisv, JsValue *a, int argc,
  */
 static JsValue date_static_utc(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    double yv, mv, dv, hv, miv, sv, msv;
+    double yv = 0, mv = 0, dv = 0, hv = 0, miv = 0, sv = 0, msv = 0;
     long long yi = 0;
     int mm = 0;
     double t = 0;
@@ -1398,7 +1398,7 @@ typedef struct {
  */
 static void date_def_methods(HpeJs *js, JsObj *p, const DateMethodDef *defs)
 {
-    int i;
+    int i = 0;
     for (i = 0; defs[i].name; i++)
         d_def(js, p, defs[i].name, defs[i].fn);
 }
@@ -1414,7 +1414,7 @@ static void date_def_methods(HpeJs *js, JsObj *p, const DateMethodDef *defs)
  */
 static void date_def_aliases(HpeJs *js, JsObj *p, const char (*aliases)[2][24], int n)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < n; i++) {
         const char *name = aliases[i][0];
         void *ud = strstr(name, "UTC") ? (void *)1 : NULL;

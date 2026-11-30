@@ -31,7 +31,7 @@ int hpe_details_is_summary(const HpeDomNode *node)
  */
 HpeDomNode *hpe_details_owner(HpeDomNode *node)
 {
-    HpeDomNode *n;
+    HpeDomNode *n = NULL;
     /* only a click on the <summary> (or inside it) toggles; clicking the
      * <details> content area must not, matching browser behaviour */
     for (n = node; n; n = n->parent) {
@@ -70,7 +70,7 @@ int hpe_details_is_open(const HpeDomNode *details)
  */
 int hpe_details_toggle(HpeDomNode *details)
 {
-    int was_open;
+    int was_open = 0;
     if (!details)
         return 0;
     was_open = hpe_details_is_open(details);

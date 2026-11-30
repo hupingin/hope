@@ -115,7 +115,7 @@ const char *js_symbol_desc(JsValue v)
  */
 char *js_symbol_key(HpeJs *js, JsValue v)
 {
-    char buf[32];
+    char buf[32] = {0};
     if (js_is_symbol(v) && v.sym->well_known && v.sym->desc)
         return hpe_js_strdup(js, v.sym->desc);
     snprintf(buf, sizeof(buf), "\x01#%lld", js_symbol_id(v));
@@ -178,7 +178,7 @@ char *js_symbol_text(HpeJs *js, JsValue v)
 
 JsValue js_symbol_for(HpeJs *js, const char *key)
 {
-    JsValue existing;
+    JsValue existing = {0};
     if (!js->symbol_registry) {
         js->symbol_registry = js_object_raw(js);
         js->symbol_registry->proto = NULL;
@@ -205,7 +205,7 @@ JsValue js_symbol_for(HpeJs *js, const char *key)
  */
 JsValue js_symbol_key_for(HpeJs *js, JsValue v)
 {
-    JsValue got;
+    JsValue got = {0};
     if (!js_is_symbol(v) || !v.sym->desc || !js->symbol_registry)
         return js_undef();
     got = js_obj_get(js, js->symbol_registry, v.sym->desc);
@@ -365,7 +365,7 @@ static JsValue sym_value_of(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
  */
 static JsValue sym_get_desc(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    const char *d;
+    const char *d = NULL;
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);

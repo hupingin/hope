@@ -62,7 +62,7 @@ typedef struct JsMutationObserver {
 
 HpeJsMutationState *hpe_js_mutation_state(HpeJs *js)
 {
-    HpeJsMutationState *st;
+    HpeJsMutationState *st = NULL;
     if (!js)
         return NULL;
     if (js->mutation_state)
@@ -141,7 +141,7 @@ static int observes_node(JsMutationObserver *o, HpeDomNode *target)
  */
 static int attr_passes_filter(JsMutationObserver *o, const char *name)
 {
-    int i;
+    int i = 0;
     if (!o->attr_filter_count)
         return 1;
     if (!name)
@@ -260,7 +260,7 @@ static JsValue observer_deliver(HpeJs *js, JsValue thisv, JsValue *args, int arg
  */
 static void queue_delivery(HpeJs *js, JsMutationObserver *o)
 {
-    JsObj *fn;
+    JsObj *fn = NULL;
     if (o->queued)
         return;
     o->queued = 1;
@@ -512,7 +512,7 @@ static JsValue observer_ctor(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
  */
 void hpe_js_mutation_install_ctor(HpeJs *js)
 {
-    JsObj *fn;
+    JsObj *fn = NULL;
     if (!js)
         return;
     fn = js_native_new(js, observer_ctor, NULL);

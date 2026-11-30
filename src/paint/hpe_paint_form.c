@@ -52,7 +52,7 @@ static float ctl_float(const HpeDomNode *n, const char *name, float dflt)
  */
 static const HpeDomNode *selected_option_of(const HpeDomNode *sel)
 {
-    const HpeDomNode *c;
+    const HpeDomNode *c = NULL;
     for (c = sel->first_child; c; c = c->next_sibling) {
         if (c->type == HPE_NODE_ELEMENT && c->tag && !strcmp(c->tag, "option") &&
             hpe_dom_attr(c, "selected"))
@@ -66,7 +66,7 @@ static const HpeDomNode *selected_option_of(const HpeDomNode *sel)
  */
 static void ctl_text(const HpeDomNode *node, char *out, int cap)
 {
-    const HpeDomNode *opt;
+    const HpeDomNode *opt = NULL;
     const char *v = NULL;
     int len = 0;
     HpeDomNode *c = NULL;
@@ -102,7 +102,7 @@ static int cps_len(const char *s)
 {
     int n = 0;
     while (*s) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(s, &cp);
         if (k <= 0)
             break;
@@ -158,7 +158,7 @@ static void draw_caret(HpePixmap *pm, const HpeBox *box, HpeRect bb, const char 
  */
 static void paint_field(HpePixmap *pm, const HpeBox *box, HpeRect bb)
 {
-    char text[512];
+    char text[512] = {0};
     const char *type = hpe_dom_attr(box->node, "type");
 
     ctl_text(box->node, text, (int)sizeof(text));
@@ -263,7 +263,7 @@ static HpeColor parse_swatch(const char *v)
  */
 static void paint_file(HpePixmap *pm, const HpeBox *box, HpeRect bb)
 {
-    char name[256];
+    char name[256] = {0};
     HpeRect btn = hpe_rect(bb.x + 3.0f, bb.y + 3.0f, 60.0f, bb.h - 6.0f);
     HpeFont *font = hpe_font_get(box->style.font_size, box->style.font_weight,
                                  box->style.family);
@@ -359,7 +359,7 @@ void hpe_paint_form_control(HpePixmap *pm, const HpeBox *box, HpeRect bb)
         return;
     }
     if (!strcmp(tag, "select")) {
-        char text[256];
+        char text[256] = {0};
         ctl_text(box->node, text, (int)sizeof(text));
         draw_value_text(pm, box, bb, text, box->style.color);
         paint_select_arrow(pm, bb);

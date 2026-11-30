@@ -52,7 +52,7 @@ void hpe_js_timers_gc_scan(HpeJs *js)
  */
 static JsTimer *timer_by_id(HpeJs *js, int id)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < js->timer_count; i++)
         if (js->timers[i].id == id)
             return &js->timers[i];
@@ -166,7 +166,7 @@ static JsValue native_set_timeout(HpeJs *js, JsValue thisv, JsValue *args, int a
  */
 static JsValue native_clear_timer(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
-    JsTimer *t;
+    JsTimer *t = NULL;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (argc < 1)
@@ -228,7 +228,7 @@ static JsValue native_request_animation_frame(HpeJs *js, JsValue thisv, JsValue 
  */
 static int timer_pick(HpeJs *js, double now, int limit, int *index)
 {
-    int i, best = -1;
+    int i = 0, best = -1;
     for (i = 0; i < js->timer_count; i++) {
         JsTimer *t = &js->timers[i];
         if (t->seq > limit)
@@ -328,7 +328,7 @@ static int timer_run_one(HpeJs *js, int i, double now)
  */
 int hpe_js_run_timers(HpeJs *js, double now, int *fired)
 {
-    int ran = 0, idx, limit;
+    int ran = 0, idx = 0, limit = 0;
     if (!js)
         return 0;
     limit = js->next_timer_seq; /* callbacks queued from here on wait for the next pump */

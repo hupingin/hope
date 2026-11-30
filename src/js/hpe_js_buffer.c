@@ -125,7 +125,7 @@ static HpeBufData *buf_data_new(HpeJs *js, size_t n)
 static double ta_read_float(const unsigned char *p, const TaInfo *t)
 {
     if (t->bytes == 4) {
-        float f;
+        float f = 0;
         memcpy(&f, p, 4);
         return (double)f;
     }
@@ -167,7 +167,7 @@ static void ta_write_float(unsigned char *p, const TaInfo *t, double v)
  */
 static unsigned long long ta_int_store(const TaInfo *t, double v)
 {
-    double mod, r;
+    double mod = 0, r = 0;
     int bits = t->bytes * 8;
     if (v != v || isinf(v))
         return 0;
@@ -286,7 +286,7 @@ static void ta_store(HpeJs *js, unsigned char *p, int kind, JsValue v)
  */
 static JsValue ta_load_bigu(HpeJs *js, const unsigned char *p)
 {
-    char hex[17];
+    char hex[17] = {0};
     int i = 0;
     for (i = 0; i < 8; i++)
         snprintf(hex + i * 2, 3, "%02x", p[7 - i]);
@@ -310,7 +310,7 @@ static JsValue ta_load(HpeJs *js, const unsigned char *p, int kind)
     int i = 0;
     if (t->is_bigint) {
         if (t->is_signed) {
-            long long raw;
+            long long raw = 0;
             memcpy(&raw, p, 8);
             return js_bigint_from_i64(js, raw);
         }
@@ -459,7 +459,7 @@ static int index_of(const char *prop, int *out)
  */
 static void ta_sync_indices(HpeJs *js, TaView *w)
 {
-    size_t i;
+    size_t i = 0;
     char key[24] = {0};
     for (i = 0; i < w->length; i++) {
         snprintf(key, sizeof(key), "%u", (unsigned)i);
@@ -502,7 +502,7 @@ static void ta_sync_meta(HpeJs *js, TaView *w)
  */
 static int ta_set_index(HpeJs *js, TaView *w, int i, JsValue v)
 {
-    char key[24];
+    char key[24] = {0};
     unsigned char *p = w->fd->bytes + w->offset + (size_t)i * (size_t)k_ta[w->kind].bytes;
     ta_store(js, p, w->kind, v);
     snprintf(key, sizeof(key), "%d", i);
@@ -906,7 +906,7 @@ static JsValue ta_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
  */
 static JsValue dv_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    size_t blen = 0, off = 0, len;
+    size_t blen = 0, off = 0, len = 0;
     HpeBufBox *box = abuf_require(js, b_arg(a, argc, 0), &blen);
     HPE_UNUSED(thisv);
     if (!box)
@@ -1072,7 +1072,7 @@ static int dv_size_of(const char *name)
  */
 static JsValue dv_load_big(HpeJs *js, const unsigned char *p, int n, int is_signed)
 {
-    char hex[17];
+    char hex[17] = {0};
     int i = 0;
     for (i = 0; i < n; i++)
         snprintf(hex + i * 2, 3, "%02x", p[n - 1 - i]);
@@ -1507,7 +1507,7 @@ int hpe_js_is_typed_array(JsValue v)
  */
 static int atomics_target(HpeJs *js, JsValue v, int32_t **p, int *n)
 {
-    TaView *w;
+    TaView *w = NULL;
     if (v.t != JS_OBJ || !v.obj || v.obj->vt != &g_ta_vt) {
         b_throw(js, "Atomics target must be an integer typed array");
         return 0;
@@ -1544,7 +1544,8 @@ static int atomics_index(HpeJs *js, JsValue idx, int n)
 /** @brief Atomics.load / Atomics.load */
 static JsValue at_load(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
-    int32_t *p; int n, i;
+    int32_t *p = NULL;
+    int n = 0, i = 0;
     HPE_UNUSED(ud);
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
         return js_undef();
@@ -1555,7 +1556,8 @@ static JsValue at_load(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 /** @brief Atomics.store / Atomics.store */
 static JsValue at_store(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
-    int32_t *p; int n, i;
+    int32_t *p = NULL;
+    int n = 0, i = 0;
     HPE_UNUSED(ud);
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
         return js_undef();
@@ -1579,7 +1581,10 @@ static JsValue at_store(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
  */
 static JsValue at_rmw(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
-    int32_t *p; int n, i, old; int32_t v; int op = (int)(intptr_t)ud;
+    int32_t *p = NULL;
+    int n = 0, i = 0, old = 0;
+    int32_t v = 0;
+    int op = (int)(intptr_t)ud;
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
         return js_undef();
     i = atomics_index(js, b_arg(a, argc, 1), n);
@@ -1599,7 +1604,8 @@ static JsValue at_rmw(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 /** @brief Atomics.compareExchange / Atomics.compareExchange */
 static JsValue at_compare_exchange(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
-    int32_t *p; int n, i, old;
+    int32_t *p = NULL;
+    int n = 0, i = 0, old = 0;
     int32_t expect = 0, repl = 0;
     HPE_UNUSED(ud);
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
@@ -1628,7 +1634,8 @@ static JsValue at_is_lock_free(HpeJs *js, JsValue tv, JsValue *a, int argc, void
 /** @brief Atomics.wait：单线程下立即返回 "ok" / Immediately returns "ok" in a single-thread engine */
 static JsValue at_wait(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
-    int32_t *p; int n, i;
+    int32_t *p = NULL;
+    int n = 0, i = 0;
     HPE_UNUSED(ud);
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
         return js_undef();
@@ -1642,7 +1649,8 @@ static JsValue at_wait(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 /** @brief Atomics.notify：单线程下无等待者，返回 0 / No waiters in a single-thread engine, returns 0 */
 static JsValue at_notify(HpeJs *js, JsValue tv, JsValue *a, int argc, void *ud)
 {
-    int32_t *p; int n, i;
+    int32_t *p = NULL;
+    int n = 0, i = 0;
     HPE_UNUSED(ud);
     if (!atomics_target(js, b_arg(a, argc, 0), &p, &n))
         return js_undef();

@@ -25,7 +25,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from check_init import scan, BUILTIN, QUALIFIERS, is_type_token  # noqa: E402
+from check_init import (scan, parse_declaration, has_top_initializer,  # noqa: E402
+                        BUILTIN, is_type_token)
 
 NUMERIC = BUILTIN - {"void", "FILE"}
 
@@ -51,55 +52,44 @@ def init_for(type_tokens, decl):
     return "{0}"
 
 
-def split_declarators(rest):
-    """把「剩余声明符串」按顶层逗号拆分（保持各自原文片段）。"""
-    parts = []
-    depth = 0
-    cur = ""
-    for ch in rest:
-        if ch in "([":
-            depth += 1
-        elif ch in ")]":
-            depth -= 1
-        if ch == "," and depth == 0:
-            parts.append(cur)
-            cur = ""
+LINE_DECL = re.compile(
+    r'^(?P<indent>\s*)(?P<body>.+?)(?P<tail>;[ \t]*(?:/\*.*)?)$')
+
+
+def fix_text(body):
+    """对一条声明体（不含 `;`）补齐缺初值的声明符，返回新文本；无变化返回 None。
+
+    Fill in initialisers for every declarator lacking one. Works on the
+    declarator level so partially-initialised lists are handled:
+    `int y, ymin = 0x7fffffff` -> `int y = 0, ymin = 0x7fffffff`.
+    """
+    parsed = parse_declaration(body)
+    if parsed is None:
+        return None
+    type_prefix, decls = parsed
+    type_tokens = type_prefix.split()
+    out = []
+    changed = False
+    for d in decls:
+        if has_top_initializer(d):
+            out.append(d)
         else:
-            cur += ch
-    if cur.strip():
-        parts.append(cur)
-    return parts
-
-
-DECL_LINE = re.compile(
-    r'^(?P<indent>\s*)(?P<type>(?:\w+\s+)+)(?P<rest>\*?\s*\w+.*?)(?P<tail>;\s*(?:/\*.*)?)$')
+            out.append("%s = %s" % (d, init_for(type_tokens, d)))
+            changed = True
+    if not changed:
+        return None
+    return "%s %s" % (type_prefix, ", ".join(out))
 
 
 def fix_line(line):
     """尝试修复一行声明，返回新行；无法处理返回 None。"""
-    m = DECL_LINE.match(line.rstrip("\n"))
+    m = LINE_DECL.match(line.rstrip("\n"))
     if not m:
         return None
-    indent = m.group("indent")
-    type_str = m.group("type").rstrip()
-    type_tokens = type_str.split()
-    rest = m.group("rest")
-    tail = m.group("tail")
-    if "=" in rest:
+    new_body = fix_text(m.group("body").strip())
+    if new_body is None:
         return None
-    decls = split_declarators(rest)
-    if not decls:
-        return None
-    out = []
-    for d in decls:
-        stripped = d.strip()
-        if not stripped:
-            continue
-        init = init_for(type_tokens, stripped)
-        out.append("%s = %s" % (stripped, init))
-    if not out:
-        return None
-    return "%s%s %s%s" % (indent, type_str, ", ".join(out), tail)
+    return "%s%s%s" % (m.group("indent"), new_body, m.group("tail"))
 
 
 def process(path, dry):

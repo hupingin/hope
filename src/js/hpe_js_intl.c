@@ -270,7 +270,7 @@ static int i_locale_arg(HpeJs *js, JsValue v, char *out, size_t cap)
  */
 static JsValue i_locale_value(HpeJs *js, JsValue locs)
 {
-    char tag[48];
+    char tag[48] = {0};
     if (i_locale_arg(js, locs, tag, sizeof(tag)))
         return js_string(js, tag);
     return js_string(js, "en-US");
@@ -328,7 +328,7 @@ static void nf_group(const char *ip, char *out, size_t cap)
  */
 static void nf_parts(double av, int minf, int maxf, char *ip, size_t icap, char *fp, size_t fcap)
 {
-    char raw[96];
+    char raw[96] = {0};
     char *dot = NULL;
     int flen = 0;
     if (maxf < 0)
@@ -448,11 +448,11 @@ static int nf_get_int(HpeJs *js, JsObj *o, const char *name)
  */
 static JsValue nf_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    char ip[64], fp[64], grp[96], out[192];
+    char ip[64] = {0}, fp[64] = {0}, grp[96] = {0}, out[192] = {0};
     const char *sym = NULL;
     JsObj *o = NULL;
     double v = 0;
-    int minf, maxf, pct, len = 0;
+    int minf = 0, maxf = 0, pct = 0, len = 0;
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj)
         js_throw_value(
@@ -748,7 +748,7 @@ static int dt_time_part(const HpeDateFields *f, JsObj *o, HpeJs *js, char *buf, 
  */
 static JsValue dt_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    char buf[192];
+    char buf[192] = {0};
     HpeDateFields f = {0};
     JsValue arg = i_arg(a, argc, 0);
     JsObj *o = NULL;
@@ -941,7 +941,7 @@ static JsValue intl_supported_locales(HpeJs *js, JsValue thisv, JsValue *a, int 
 {
     JsObj *out = js_array_new(js);
     JsValue in = i_arg(a, argc, 0);
-    int n = 0, i, count = 0;
+    int n = 0, i = 0, count = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (in.t == JS_STR)

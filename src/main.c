@@ -90,7 +90,7 @@ static void put_u32(unsigned char *p, uint32_t v)
  */
 static int write_bmp(const char *path, const HpePixmap *pm)
 {
-    FILE *f;
+    FILE *f = NULL;
     unsigned char header[54] = {0};
     uint32_t image_size = 0;
     int y = 0;
@@ -139,7 +139,7 @@ typedef struct {
  */
 static void app_refresh_title(App *app)
 {
-    char title[768];
+    char title[768] = {0};
     snprintf(title, sizeof(title), "Hope - %s", hpe_engine_status(app->engine));
     hpe_window_set_title(app->window, title);
 }
@@ -515,7 +515,7 @@ static void print_usage(void)
  */
 static int parse_args(int argc, char **argv, Options *o)
 {
-    int i;
+    int i = 0;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--width") && i + 1 < argc) {
             o->width = atoi(argv[++i]);
@@ -610,7 +610,7 @@ static void synth_click(HpeEngine *engine, int x, int y, int mods)
  */
 static void synth_drag(HpeEngine *engine, int x1, int x2, int y)
 {
-    int i;
+    int i = 0;
     hpe_engine_mouse_event_mods(engine, x1, y, 0, 1, 0);
     for (i = 1; i <= 6; i++)
         hpe_engine_mouse_move(engine, x1 + (x2 - x1) * i / 6, y);
@@ -753,7 +753,7 @@ static void hook_test_clipboard(HpeEngine *engine)
  */
 static void hook_addr_click(HpeEngine *engine, const char *click)
 {
-    char buf[256];
+    char buf[256] = {0};
     char *tok = NULL;
     snprintf(buf, sizeof(buf), "%s", click);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
@@ -813,7 +813,7 @@ static void hook_addr_drag(HpeEngine *engine, const char *drag)
  */
 static void hook_addr_keys(HpeEngine *engine, const char *keys)
 {
-    char buf[512];
+    char buf[512] = {0};
     char *tok = NULL;
     snprintf(buf, sizeof(buf), "%s", keys);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
@@ -894,7 +894,7 @@ static void hook_test_click_at(HpeEngine *engine)
 static void hook_test_scrollbar_drag(HpeEngine *engine)
 {
     const char *spec = getenv("HOPE_TEST_SCROLLBAR_DRAG");
-    int x = 0, y0 = 0, y1 = 0, i, steps = 8;
+    int x = 0, y0 = 0, y1 = 0, i = 0, steps = 8;
     if (!spec || !*spec)
         return;
     if (sscanf(spec, "%d,%d,%d", &x, &y0, &y1) < 3)
@@ -991,7 +991,7 @@ static void hook_test_events(HpeEngine *engine)
  */
 static void report_addr_text(HpeEngine *engine)
 {
-    int a = 0, b = 0, sel;
+    int a = 0, b = 0, sel = 0;
     if (!getenv("HOPE_TEST_ADDR_TEXT"))
         return;
     sel = hpe_engine_address_selection(engine, &a, &b);
@@ -1011,7 +1011,7 @@ static void report_addr_text(HpeEngine *engine)
  */
 static void report_meta(HpeEngine *engine)
 {
-    int lc, li;
+    int lc = 0, li = 0;
     if (!getenv("HOPE_TEST_META"))
         return;
     lc = hpe_engine_link_count(engine);
@@ -1049,7 +1049,7 @@ static void report_cursor(HpeEngine *engine)
         return;
     snprintf(buf, sizeof(buf), "%s", spec);
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
-        int cx = 0, cy = 0, cur;
+        int cx = 0, cy = 0, cur = 0;
         if (sscanf(tok, "%d,%d", &cx, &cy) < 2)
             continue;
         hpe_engine_mouse_move(engine, cx, cy);
@@ -1109,7 +1109,7 @@ static void hook_test_page_sel(HpeEngine *engine)
     const char *drag = getenv("HOPE_TEST_SEL_DRAG");
     if (drag && *drag) {
         /* "x0,y0;x1,y1(;x2,y2...)": press, move through each point, release */
-        char buf[256];
+        char buf[256] = {0};
         char *tok = NULL;
         int first = 1;
         snprintf(buf, sizeof(buf), "%s", drag);
@@ -1133,7 +1133,7 @@ static void hook_test_page_sel(HpeEngine *engine)
             fprintf(stderr, "hope: page select-all was not consumed\n");
     }
     if (strstr(spec, "COPY")) {
-        char *text;
+        char *text = NULL;
         if (!hpe_engine_key(engine, HPE_KEY_COPY))
             fprintf(stderr, "hope: page copy was not consumed\n");
         text = hpe_clipboard_get_text();
@@ -1281,7 +1281,7 @@ static int run_headless(HpeEngine *engine, const Options *o)
  */
 static int run_window(HpeEngine *engine, int width, int height)
 {
-    HpeWindowCallbacks callbacks;
+    HpeWindowCallbacks callbacks = {0};
     App app = {0};
 
     memset(&app, 0, sizeof(app));
@@ -1330,7 +1330,7 @@ static int run_window(HpeEngine *engine, int width, int height)
  */
 int main(int argc, char **argv)
 {
-    Options o;
+    Options o = {0};
     HpeEngine *engine = NULL;
     int rc = 0;
 

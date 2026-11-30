@@ -261,7 +261,7 @@ static const ReUniSpan re_uni_spans[] = {
  */
 static int re_add_unicode_class(ReParser *rp, ReNode *cls, int negate)
 {
-    size_t start, n, k;
+    size_t start = 0, n = 0, k = 0;
     int hit = 0;
 
     if (rp->i >= rp->len || rp->p[rp->i] != '{')
@@ -412,7 +412,7 @@ static ReNode *re_parse_class(ReParser *rp)
         rp->i++;
     }
     while (rp->i < rp->len && rp->p[rp->i] != ']') {
-        uint32_t lo, hi = 0;
+        uint32_t lo = 0, hi = 0;
         int is_class_escape = 0;
         if (rp->p[rp->i] == '\\') {
             rp->i++;
@@ -524,7 +524,7 @@ typedef struct {
  */
 static void re_parse_group_header(ReParser *rp, ReGroupHdr *h)
 {
-    char d;
+    char d = 0;
 
     if (!(rp->i + 1 < rp->len && rp->p[rp->i] == '?'))
         return;
@@ -548,7 +548,7 @@ static void re_parse_group_header(ReParser *rp, ReGroupHdr *h)
         h->negative = rp->p[rp->i + 2] == '!';
         rp->i += 3;
     } else if (d == '<') {
-        size_t start;
+        size_t start = 0;
         rp->i += 2; /* (?<name>…) */
         start = rp->i;
         while (rp->i < rp->len && rp->p[rp->i] != '>')
@@ -572,7 +572,7 @@ static void re_parse_group_header(ReParser *rp, ReGroupHdr *h)
  */
 static char *re_group_name(ReParser *rp, const ReGroupHdr *h)
 {
-    int i;
+    int i = 0;
     char *name = NULL;
     if (!h->name || h->name_len == 0)
         return "";
@@ -662,7 +662,7 @@ static ReNode *re_parse_backslash_atom(ReParser *rp)
     }
     memset(&tmp, 0, sizeof(tmp));
     if (re_escape(rp, &tmp, &lit)) {
-        int k;
+        int k = 0;
         n = re_new(rp, RE_CLASS);
         n->negate = tmp.negate;
         n->nr = tmp.nr;
@@ -685,7 +685,7 @@ static ReNode *re_parse_backslash_atom(ReParser *rp)
  */
 static ReNode *re_parse_anchor(ReParser *rp, char c)
 {
-    int kind;
+    int kind = 0;
 
     switch (c) {
     case '.':
@@ -954,7 +954,7 @@ static int re_decode_at(const char *s, size_t len, size_t pos, uint32_t *out)
  */
 static uint32_t re_prev_cp(const char *s, size_t pos)
 {
-    size_t i;
+    size_t i = 0;
     uint32_t cp = 0;
     if (pos == 0)
         return 0;
@@ -992,7 +992,7 @@ static char re_lower(char a)
  */
 static int re_single(ReNode *n, ReCtx *c, size_t pos, int *adv)
 {
-    uint32_t cp;
+    uint32_t cp = 0;
     int w = 0;
     if (pos >= c->len)
         return 0;
@@ -1074,7 +1074,7 @@ static void re_k_init(ReK *k, int kind, ReK *next)
  */
 static int re_cont_seq(ReK *k, ReCtx *c, size_t pos)
 {
-    ReK nk;
+    ReK nk = {0};
 
     if (k->idx >= k->seq->n)
         return re_cont(k->next, c, pos);
@@ -1129,7 +1129,7 @@ static int re_cont_rep(ReK *k, ReCtx *c, size_t pos)
 
     if (rep->greedy) {
         if (progressed && count < rep->max) {
-            ReK rk;
+            ReK rk = {0};
             re_k_init(&rk, K_REP, k->next);
             rk.rep = rep;
             rk.count = count + 1;
@@ -1144,7 +1144,7 @@ static int re_cont_rep(ReK *k, ReCtx *c, size_t pos)
     if (count >= rep->min && re_cont(k->next, c, pos))
         return 1;
     if (progressed && count < rep->max) {
-        ReK rk;
+        ReK rk = {0};
         re_k_init(&rk, K_REP, k->next);
         rk.rep = rep;
         rk.count = count + 1;
@@ -1223,7 +1223,7 @@ static int re_rep_simple(ReNode *rep, ReK *k, ReCtx *c, size_t pos)
         stops[count] = i;
     }
     if (count >= rep->min) {
-        int n;
+        int n = 0;
         if (rep->greedy) {
             for (n = count; n >= rep->min; n--)
                 if (re_cont(k, c, stops[n])) {
@@ -1256,7 +1256,7 @@ static int re_rep_simple(ReNode *rep, ReK *k, ReCtx *c, size_t pos)
  */
 static int re_backref(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
-    int s, e;
+    int s = 0, e = 0;
     size_t sl = 0, i = 0;
     if (!re_cap_get(c, n->ref, &s, &e))
         return re_cont(k, c, pos); /* unset group matches the empty string */
@@ -1289,14 +1289,14 @@ static int re_backref(ReNode *n, ReK *k, ReCtx *c, size_t pos)
  */
 static int re_assert(ReNode *n, ReCtx *c, size_t pos)
 {
-    int saved[RE_MAX_GROUPS * 2];
+    int saved[RE_MAX_GROUPS * 2] = {0};
     int nc = c->ncaps < RE_MAX_GROUPS * 2 ? c->ncaps : RE_MAX_GROUPS * 2;
     int saved_end = c->match_end;
     int hit = 0;
 
     memcpy(saved, c->caps, (size_t)nc * sizeof(int));
     if (n->type == RE_LOOK) {
-        ReK e;
+        ReK e = {0};
         re_k_init(&e, K_END, NULL);
         hit = re_node(n->child, &e, c, pos);
     } else {
@@ -1331,7 +1331,7 @@ static int re_assert(ReNode *n, ReCtx *c, size_t pos)
  */
 static int re_run_seq(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
-    ReK nk;
+    ReK nk = {0};
 
     if (n->n == 0)
         return re_cont(k, c, pos);
@@ -1353,7 +1353,7 @@ static int re_run_seq(ReNode *n, ReK *k, ReCtx *c, size_t pos)
  */
 static int re_run_alt(ReNode *n, ReK *k, ReCtx *c, size_t pos)
 {
-    int i;
+    int i = 0;
 
     for (i = 0; i < n->n; i++)
         if (re_node(n->kids[i], k, c, pos))
@@ -1603,7 +1603,7 @@ int hpe_regex_flags(HpeRegex *re)
  */
 void hpe_regex_set_flags(HpeRegex *re, const char *flags)
 {
-    const char *p;
+    const char *p = NULL;
     if (!re)
         return;
     re->flags = 0;
@@ -1638,7 +1638,7 @@ void hpe_regex_set_flags(HpeRegex *re, const char *flags)
 
 HpeRegex *hpe_regex_compile(HpeJs *js, const char *pattern)
 {
-    ReParser rp;
+    ReParser rp = {0};
     HpeRegex *re = (HpeRegex *)hpe_js_alloc(js, sizeof(HpeRegex));
 
     re->js = js;
@@ -1692,7 +1692,7 @@ HpeRegex *hpe_regex_compile(HpeJs *js, const char *pattern)
  */
 static int re_try_at(HpeRegex *re, ReCtx *c, size_t pos)
 {
-    ReK end;
+    ReK end = {0};
     int i = 0;
 
     c->depth = 0;
@@ -1737,7 +1737,7 @@ static int re_try_at(HpeRegex *re, ReCtx *c, size_t pos)
  */
 int hpe_regex_search(HpeRegex *re, const char *subject, int start, int *captures, int ncaps)
 {
-    ReCtx c;
+    ReCtx c = {0};
     size_t pos = 0;
     const char *s = subject ? subject : "";
 
@@ -1780,6 +1780,6 @@ int hpe_regex_search(HpeRegex *re, const char *subject, int start, int *captures
  */
 int hpe_regex_match(HpeRegex *re, const char *subject)
 {
-    int caps[2];
+    int caps[2] = {0};
     return hpe_regex_search(re, subject, 0, caps, 2) >= 0;
 }

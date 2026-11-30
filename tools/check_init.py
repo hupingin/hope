@@ -110,63 +110,181 @@ def brace_contexts(text):
 
 
 def split_statements(lines, stacks):
-    """产出 (行号, 语句文本, 起始行栈)。按 `;` 与换行切分简单语句。"""
+    """产出 (行号, 语句文本, 终止行花括号上下文)。
+
+    以 `;` 切分语句；`{` / `}` 也作为边界并丢弃当前累积片段，这样函数签名行
+    （`foo(...)` 后跟 `{`）不会与函数体首条声明粘连，否则语句文本含 `(` 会被误判。
+
+    Yield (line, statement text, brace context at the terminating `;`).
+    Statements split on `;`; `{` and `}` also end the pending fragment, so a
+    function signature (`foo(...)` followed by `{`) never merges with the
+    body's first declaration.
+    """
     out = []
-    depth = 0
-    buf = []
-    buf_start = 0
+    cur = ""
+    cur_start = 0
     for i, ln in enumerate(lines):
         ctx = stacks[i] if i < len(stacks) else []
-        s = ln.strip()
-        if not buf:
-            buf_start = i
-        if s:
-            buf.append(s)
-        if ";" in ln:
-            stmt = " ".join(buf)
-            out.append((buf_start, stmt, ctx))
-            buf = []
+        for ch in ln:
+            if ch == ";":
+                if cur.strip():
+                    out.append((cur_start, cur.strip(), ctx))
+                cur = ""
+            elif ch in "{}":
+                cur = ""
+            elif not cur and ch.isspace():
+                # 跳过前导空白：注释被 strip_noise 替换成空格后，
+                # 不能让注释行成为语句起始行。
+                continue
+            else:
+                if not cur:
+                    cur_start = i
+                cur += ch
     return out
 
 
-def declaration_kind(stmt):
-    """若语句是「未初始化的局部声明」，返回 (类型头, 声明符列表)；否则 None。"""
-    s = stmt.strip()
-    if not s.endswith(";"):
-        return None
-    body = s[:-1].strip()
-    if not body:
-        return None
-    if "=" in body:
-        return None
+def split_top_commas(s):
+    """按顶层逗号拆分（括号/方括号/花括号内的逗号不算）。"""
+    parts = []
+    depth = 0
+    cur = ""
+    for ch in s:
+        if ch in "[({":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur)
+    return parts
+
+
+def has_top_initializer(decl):
+    """声明符是否在顶层带 `=`（数组/初始化列表内的 `=` 不算）。"""
+    depth = 0
+    for ch in decl:
+        if ch in "[({":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "=" and depth == 0:
+            return True
+    return False
+
+
+def strip_top_initializer(decl):
+    """去掉声明符顶层的 `= ...` 部分，只留「*? 标识符 (数组)?」。"""
+    depth = 0
+    for i, ch in enumerate(decl):
+        if ch in "[({":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "=" and depth == 0:
+            return decl[:i].strip()
+    return decl.strip()
+
+
+def parse_declaration(body):
+    """把声明语句解析为 (类型前缀文本, [声明符文本...])；不是声明返回 None。
+
+    Parse a declaration into (type prefix, [declarator texts]); None when the
+    statement is not a declaration. Handles partially-initialised lists such as
+    `int y, ymin = 0x7fffffff, ymax = -0x7fffffff;`.
+    """
     if "(" in body or ")" in body:
         return None
     if any(body.startswith(k + " ") or body == k for k in KEYWORDS_STMT):
         return None
-    # 去掉尾随注释残留（strip_noise 已处理，稳妥起见）
-    tokens = re.findall(r'[A-Za-z_]\w*|[*\[\]]|\d+', body)
-    if not tokens:
+    parts = split_top_commas(body)
+    first = parts[0]
+    words = list(re.finditer(r'[A-Za-z_]\w*', first))
+    if len(words) < 2:
         return None
-    # 拆「类型说明符」前缀
     idx = 0
     prev = None
-    while idx < len(tokens) and is_type_token(tokens[idx], prev):
-        prev = tokens[idx]
+    last_end = 0
+    while idx < len(words) and is_type_token(words[idx].group(0), prev):
+        prev = words[idx].group(0)
+        last_end = words[idx].end()
         idx += 1
-    if idx == 0:
+    if idx == 0 or idx >= len(words):
         return None
-    # 剩余部分必须是合法声明符列表：标识符 (* [n])? (, 同构)*
-    rest = " ".join(tokens[idx:])
-    if not rest:
+    type_prefix = first[:last_end].strip()
+    decl0 = first[last_end:].strip()
+    decls = [decl0] + [p.strip() for p in parts[1:]]
+    if not all(decls):
         return None
-    if not re.match(r'^(\*?\s*[A-Za-z_]\w*(\s*(\[[^\]]*\])*)\s*,?\s*)+$', rest):
+    # 每个声明符必须是「*? 标识符 (数组)? (= ...)?」
+    for d in decls:
+        head = strip_top_initializer(d)
+        if not re.match(r'^(\*\s*)*[A-Za-z_]\w*(\s*\[[^\]]*\])*$', head):
+            return None
+    return type_prefix, decls
+
+
+def declaration_kind(stmt):
+    """若语句存在「未初始化的声明符」，返回 (类型前缀, [缺初值的声明符])；否则 None。"""
+    body = stmt.strip()
+    if body.endswith(";"):
+        body = body[:-1].strip()
+    if not body:
         return None
-    return body
+    parsed = parse_declaration(body)
+    if parsed is None:
+        return None
+    type_prefix, decls = parsed
+    missing = [d for d in decls if not has_top_initializer(d)]
+    if not missing:
+        return None
+    return type_prefix, missing
+
+
+def strip_comments_for_init(text):
+    """把注释块标记也一并抹成空白，只留代码。
+
+    check_comments 需要保留 `/**` / `*/` 标记，但语句扫描不需要——残留的
+    `*/` 会被当作普通字符累积进语句文本，干扰声明识别。
+
+    Blank out the comment delimiters too; only code remains.
+    """
+    out = []
+    i, n = 0, len(text)
+    in_block = False
+    while i < n:
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if in_block:
+            if c == "*" and nxt == "/":
+                in_block = False
+                out.append("  ")
+                i += 2
+            else:
+                out.append("\n" if c == "\n" else " ")
+                i += 1
+            continue
+        if c == "/" and nxt == "/":
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        if c == "/" and nxt == "*":
+            in_block = True
+            out.append("  ")
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def scan(path):
     """返回该文件未初始化声明列表 [(行号, 语句)]。"""
-    text = strip_noise(open(path, encoding="utf-8", errors="replace").read())
+    text = strip_comments_for_init(
+        open(path, encoding="utf-8", errors="replace").read())
     lines = text.split("\n")
     stacks = brace_contexts(text)
     findings = []
@@ -176,7 +294,6 @@ def scan(path):
         if declaration_kind(stmt) is not None:
             findings.append((start + 1, stmt.strip()))
     return findings
-
 
 def main():
     ap = argparse.ArgumentParser(description="检查局部变量是否已初始化")

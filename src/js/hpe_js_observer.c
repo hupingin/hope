@@ -51,7 +51,7 @@ static int g_pumping = 0;
  */
 static ObsState *obs_state(HpeJs *js, int create)
 {
-    ObsState *st;
+    ObsState *st = NULL;
     if (!js)
         return NULL;
     if (!js->observer_state && create) {
@@ -98,7 +98,7 @@ static float ratio_of(float x, float y, float w, float h, float vw, float vh, in
  */
 static void scan_resize(HpeJs *js, Observer *o)
 {
-    ObsEntry *e;
+    ObsEntry *e = NULL;
     for (e = o->head; e; e = e->next) {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         hpe_js_dom_node_rect(js, e->target, &x, &y, &w, &h);
@@ -121,11 +121,11 @@ static void scan_resize(HpeJs *js, Observer *o)
  */
 static void scan_intersection(HpeJs *js, Observer *o)
 {
-    ObsEntry *e;
+    ObsEntry *e = NULL;
     float vw = 0.0f, vh = 0.0f;
     hpe_js_dom_viewport(js, &vw, &vh);
     for (e = o->head; e; e = e->next) {
-        int hit = 0, now;
+        int hit = 0, now = 0;
         float r = 0;
         hpe_js_dom_node_rect(js, e->target, &e->x, &e->y, &e->w, &e->h);
         r = ratio_of(e->x, e->y, e->w, e->h, vw, vh, &hit);
@@ -147,7 +147,7 @@ static void scan_intersection(HpeJs *js, Observer *o)
  */
 static int has_changes(const Observer *o)
 {
-    const ObsEntry *e;
+    const ObsEntry *e = NULL;
     for (e = o->head; e; e = e->next)
         if (e->changed)
             return 1;
@@ -330,7 +330,7 @@ static JsValue obs_unobserve(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
 {
     Observer *o = (Observer *)ud;
     HpeDomNode *n = NULL;
-    ObsEntry **pp;
+    ObsEntry **pp = NULL;
     HPE_UNUSED(js);
     HPE_UNUSED(thisv);
     if (!o || argc < 1)
@@ -445,7 +445,7 @@ static JsValue observer_ctor(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
  */
 void hpe_js_observer_install(HpeJs *js)
 {
-    JsObj *ro, *io;
+    JsObj *ro = NULL, *io = NULL;
     if (!js)
         return;
     ro = js_native_new(js, observer_ctor, (void *)(intptr_t)0);

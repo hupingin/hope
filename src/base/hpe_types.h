@@ -29,7 +29,7 @@ typedef struct HpeColor {
  */
 static inline HpeColor hpe_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    HpeColor c;
+    HpeColor c = {0};
     c.r = r;
     c.g = g;
     c.b = b;
@@ -80,7 +80,7 @@ typedef enum HpeFontFamily {
  */
 static inline HpeRect hpe_rect(float x, float y, float w, float h)
 {
-    HpeRect r;
+    HpeRect r = {0};
     r.x = x;
     r.y = y;
     r.w = w;

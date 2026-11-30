@@ -84,7 +84,7 @@ void hpe_pixmap_free(HpePixmap *pm)
  */
 void hpe_pixmap_clear(HpePixmap *pm, HpeColor color)
 {
-    uint32_t c;
+    uint32_t c = 0;
     size_t count = 0, i = 0;
     if (!pm || !pm->pixels)
         return;
@@ -126,7 +126,7 @@ void hpe_pixmap_reset_clip(HpePixmap *pm)
  */
 void hpe_pixmap_set_clip(HpePixmap *pm, HpeRect rect)
 {
-    int x0, y0, x1, y1;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     if (!pm)
         return;
     x0 = (int)floorf(rect.x);
@@ -163,7 +163,7 @@ void hpe_pixmap_set_clip(HpePixmap *pm, HpeRect rect)
  */
 void hpe_pixmap_intersect_clip(HpePixmap *pm, HpeRect rect)
 {
-    int x0, y0, x1, y1;
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     if (!pm)
         return;
     x0 = (int)floorf(rect.x);
@@ -219,7 +219,7 @@ int hpe_pixmap_shift_v(HpePixmap *pm, int dy)
  */
 int hpe_pixmap_shift_v_rect(HpePixmap *pm, int dy, int y0, int y1)
 {
-    size_t row_bytes;
+    size_t row_bytes = 0;
     int rows = 0;
     unsigned char *base = NULL;
 

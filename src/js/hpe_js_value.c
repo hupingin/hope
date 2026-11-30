@@ -24,7 +24,7 @@
  */
 static void block_new(HpeJs *js, size_t size)
 {
-    JsBlock *b;
+    JsBlock *b = NULL;
     if (size < JS_BLOCK_SIZE)
         size = JS_BLOCK_SIZE;
     b = (JsBlock *)malloc(sizeof(JsBlock) + size);
@@ -92,7 +92,7 @@ static JsChunkHdr *gc_free_pop(HpeJs *js, size_t size)
  */
 void *hpe_js_alloc_typed(HpeJs *js, size_t size, int tag)
 {
-    JsChunkHdr *h;
+    JsChunkHdr *h = NULL;
     size = (size + 7u) & ~(size_t)7u;
     h = gc_free_pop(js, size);
     if (!h) {
@@ -194,7 +194,7 @@ static void *arena_grow(HpeJs *js, void *ptr, size_t old_count, size_t new_count
 
 JsValue js_undef(void)
 {
-    JsValue v;
+    JsValue v = {0};
     memset(&v, 0, sizeof(v));
     v.t = JS_UNDEF;
     return v;
@@ -367,7 +367,7 @@ JsObj *js_func_new(HpeJs *js, struct JsNode *code, JsEnv *closure)
     js_obj_set(js, o, "name", js_string(js, o->name ? o->name : ""));
     if (code && code->kids && code->kids[0]) {
         JsNode *params = code->kids[0];
-        int i, n = 0;
+        int i = 0, n = 0;
         for (i = 0; i < params->kid_count; i++) {
             if (params->kids[i] && params->kids[i]->kind == JS_N_PAT_REST)
                 break;
@@ -510,7 +510,7 @@ JsObj *js_module_ns_new(HpeJs *js, JsModule *mod)
 
 JsProp *js_obj_own_prop(JsObj *obj, const char *key)
 {
-    int i;
+    int i = 0;
     if (!obj || !key)
         return NULL;
     for (i = 0; i < obj->prop_count; i++) {
@@ -583,7 +583,7 @@ int js_obj_has(JsObj *obj, const char *key)
  */
 static JsProp *obj_add_prop(HpeJs *js, JsObj *obj, const char *key)
 {
-    JsProp *p;
+    JsProp *p = NULL;
     if ((size_t)obj->prop_count + 1 > obj->prop_cap) {
         size_t ncap = obj->prop_cap ? obj->prop_cap * 2 : 8;
         while (ncap < (size_t)obj->prop_count + 1)
@@ -613,7 +613,7 @@ static JsProp *obj_add_prop(HpeJs *js, JsObj *obj, const char *key)
  */
 void js_obj_set(HpeJs *js, JsObj *obj, const char *key, JsValue v)
 {
-    JsProp *p;
+    JsProp *p = NULL;
     if (!obj || !key)
         return;
     p = js_obj_own_prop(obj, key);
@@ -660,7 +660,7 @@ void js_obj_set_accessor(HpeJs *js, JsObj *obj, const char *key, JsValue getter,
  */
 int js_obj_delete(HpeJs *js, JsObj *obj, const char *key)
 {
-    int i;
+    int i = 0;
     HPE_UNUSED(js);
     if (!obj || !key)
         return 1;
@@ -703,8 +703,8 @@ int js_obj_prop_count(JsObj *obj)
  */
 int js_obj_own_keys(JsObj *obj, char ***out, int *count)
 {
-    char **keys;
-    int i, n = 0;
+    char **keys = NULL;
+    int i = 0, n = 0;
     if (!obj) {
         *out = NULL;
         *count = 0;
@@ -740,8 +740,8 @@ int js_obj_own_keys(JsObj *obj, char ***out, int *count)
  */
 int js_obj_own_symbols(JsObj *obj, long long **out, int *count)
 {
-    long long *ids;
-    int i, n = 0;
+    long long *ids = NULL;
+    int i = 0, n = 0;
     if (!obj) {
         *out = NULL;
         *count = 0;
@@ -792,7 +792,7 @@ JsValue js_obj_get(HpeJs *js, JsObj *obj, const char *key)
  */
 static char *key_from_index(HpeJs *js, double idx)
 {
-    char buf[32];
+    char buf[32] = {0};
     snprintf(buf, sizeof(buf), "%lld", (long long)idx);
     return hpe_js_strdup(js, buf);
 }
@@ -815,7 +815,7 @@ int js_iter_len(HpeJs *js, JsValue v)
         const char *s = v.str ? v.str : "";
         int n = 0;
         while (*s) {
-            uint32_t cp;
+            uint32_t cp = 0;
             s += hpe_utf8_next(s, &cp);
             n++;
         }
@@ -835,7 +835,7 @@ int js_iter_len(HpeJs *js, JsValue v)
         if (v.obj->kind == JS_OBJ_MAP) {
             JsObj *o = v.obj;
             if (o->class_name && !strcmp(o->class_name, "Set")) {
-                char **keys;
+                char **keys = NULL;
                 int nk = 0;
                 if (o->payload_obj)
                     js_obj_own_keys(o->payload_obj, &keys, &nk);
@@ -867,7 +867,7 @@ int js_iter_len(HpeJs *js, JsValue v)
  */
 static JsValue set_value_at(HpeJs *js, JsObj *o, int i)
 {
-    char **keys;
+    char **keys = NULL;
     int nk = 0;
     JsValue out = js_undef();
     if (!o->payload_obj)
@@ -931,7 +931,7 @@ static JsValue store_at(HpeJs *js, JsObj *arr, int i)
  */
 static void store_set(HpeJs *js, JsObj *arr, int i, JsValue v)
 {
-    char key[24];
+    char key[24] = {0};
     double len = 0;
     snprintf(key, sizeof(key), "%d", i);
     js_obj_set(js, arr, key, v);
@@ -1005,7 +1005,7 @@ JsValue js_iter_at(HpeJs *js, JsValue v, int i)
         const char *p = v.str ? v.str : "";
         int k = 0;
         while (k < i && *p) {
-            uint32_t cp;
+            uint32_t cp = 0;
             p += hpe_utf8_next(p, &cp);
             k++;
         }
@@ -1057,7 +1057,7 @@ JsValue js_iter_at(HpeJs *js, JsValue v, int i)
 
 char *js_num_to_string(HpeJs *js, double v)
 {
-    char buf[64];
+    char buf[64] = {0};
     if (v != v)
         return hpe_js_strdup(js, "NaN");
     if (v == 0.0)
@@ -1219,7 +1219,7 @@ static int try_to_primitive_hook(HpeJs *js, JsValue v, const char *hint, JsValue
  */
 static char *js_obj_to_string(HpeJs *js, JsObj *o)
 {
-    char buf[64];
+    char buf[64] = {0};
     const char *cn = obj_class_name(o);
     /* Symbol.toStringTag overrides the built-in class tag (spec §19.1.3.6);
        read via js_get_prop so getter (accessor) forms work too */
@@ -1370,7 +1370,7 @@ static int parse_radix_prefix(const char *digits, int base, int sign, double *ou
  */
 static int parse_decimal_prefix(const char *p, int sign, double *out, const char **end)
 {
-    char buf[64];
+    char buf[64] = {0};
     size_t n = 0;
     while ((*p >= '0' && *p <= '9') || *p == '.') {
         if (n < sizeof(buf) - 1)
@@ -1439,7 +1439,7 @@ static int parse_number_prefix(const char *s, double *out, const char **end)
  */
 static int try_to_primitive_hook(HpeJs *js, JsValue v, const char *hint, JsValue *out)
 {
-    JsProp *p;
+    JsProp *p = NULL;
     JsValue hv = {0}, r = {0};
     if (v.t != JS_OBJ || !v.obj)
         return 0;
@@ -1662,7 +1662,7 @@ int js_is_callable(JsValue v)
  */
 int js_primitive_of_checked(HpeJs *js, JsValue v, JsValue *out)
 {
-    JsValue hooked;
+    JsValue hooked = {0};
     if (v.t != JS_OBJ || !v.obj) {
         *out = v;
         return 1;
@@ -1714,7 +1714,7 @@ int js_primitive_of_checked(HpeJs *js, JsValue v, JsValue *out)
  */
 JsValue js_primitive_of(HpeJs *js, JsValue v)
 {
-    JsValue out;
+    JsValue out = {0};
     js_primitive_of_checked(js, v, &out);
     return out;
 }
@@ -1806,7 +1806,7 @@ void js_error(HpeJs *js, int line, const char *fmt, ...)
     vsnprintf(msg, sizeof(msg), fmt, ap);
     va_end(ap);
     if (line > 0) {
-        char buf[256];
+        char buf[256] = {0};
         snprintf(buf, sizeof(buf), "line %d: %s", line, msg);
         js_throw_value(js, js_make_error(js, "SyntaxError", buf));
     }
@@ -1840,7 +1840,7 @@ JsEnv *js_env_new(HpeJs *js, JsEnv *parent)
  */
 JsValue *js_env_lookup(JsEnv *env, const char *name)
 {
-    int i;
+    int i = 0;
     while (env) {
         for (i = 0; i < env->var_count; i++) {
             if (env->vars[i].name[0] == name[0] && strcmp(env->vars[i].name, name) == 0)
@@ -1893,7 +1893,7 @@ void js_env_define(HpeJs *js, JsEnv *env, const char *name, JsValue v)
  */
 void js_env_declare(HpeJs *js, JsEnv *env, const char *name, JsValue v)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < env->var_count; i++) {
         if (!strcmp(env->vars[i].name, name)) {
             env->vars[i].val = v;

@@ -44,7 +44,7 @@ static char *gc_main_base;
 #endif
 void hpe_js_gc_capture_main_base(void)
 {
-    char local;
+    char local = 0;
     gc_main_base = &local;
 }
 #if defined(__GNUC__)
@@ -119,7 +119,7 @@ static JsChunkHdr *chunk_in_block(JsBlock *b, void *p)
  */
 static JsChunkHdr *chunk_of(HpeJs *js, void *p)
 {
-    JsBlock *b;
+    JsBlock *b = NULL;
     char *c = (char *)p;
     if (!p)
         return NULL;
@@ -184,7 +184,7 @@ static void chunk_mark(HpeJs *js, JsChunkHdr *h)
  */
 static void scan_range_internal(HpeJs *js, void *lo, void *hi)
 {
-    char *p;
+    char *p = NULL;
     if (!lo || !hi || (char *)lo >= (char *)hi)
         return;
     for (p = (char *)(((uintptr_t)lo + 7u) & ~(uintptr_t)7u);
@@ -233,7 +233,7 @@ static size_t work_drain(HpeJs *js)
  */
 static size_t scan_fibers(HpeJs *js)
 {
-    JsBlock *b;
+    JsBlock *b = NULL;
     size_t found = 0;
     for (b = js->blocks; b; b = b->next) {
         char *cursor = b->mem;
@@ -269,7 +269,7 @@ static size_t scan_fibers(HpeJs *js)
  */
 static void scan_dom_node(HpeJs *js, HpeDomNode *node)
 {
-    HpeDomNode *child;
+    HpeDomNode *child = NULL;
     if (!node)
         return;
     chunk_mark(js, chunk_of(js, node->listeners));
@@ -286,7 +286,7 @@ static void scan_dom_node(HpeJs *js, HpeDomNode *node)
  */
 static void gather_roots(HpeJs *js, jmp_buf *regs)
 {
-    char sp_local;
+    char sp_local = 0;
     JsModule *m = NULL;
     /* registers first (callee-saved registers can hold the only reference) */
     scan_range_internal(js, regs, (char *)regs + sizeof(*regs));
@@ -318,7 +318,7 @@ static void gather_roots(HpeJs *js, jmp_buf *regs)
  */
 static void sweep_clear_marks(HpeJs *js)
 {
-    JsBlock *b;
+    JsBlock *b = NULL;
     for (b = js->blocks; b; b = b->next) {
         char *cursor = b->mem;
         char *end = b->mem + b->used;
@@ -480,7 +480,7 @@ static JsValue native_gc_collect(HpeJs *js, JsValue thisv, JsValue *a, int argc,
 static JsValue native_gc_stats(HpeJs *js, JsValue thisv, JsValue *a, int argc,
                                void *ud)
 {
-    JsObj *o;
+    JsObj *o = NULL;
     (void)thisv;
     (void)a;
     (void)argc;
@@ -501,7 +501,7 @@ static JsValue native_gc_stats(HpeJs *js, JsValue thisv, JsValue *a, int argc,
  */
 void hpe_js_gc_install(HpeJs *js)
 {
-    char sp_local;
+    char sp_local = 0;
     js->stack_base = &sp_local;
     js_obj_set(js, js->global_obj, "__gc",
                js_objval(js_native_new(js, native_gc_collect, NULL)));

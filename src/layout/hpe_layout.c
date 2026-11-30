@@ -54,7 +54,7 @@ static void layout_abspos(LayoutCtx *ctx, HpeBox *box); /* defined below */
  */
 static void abspos_flush(LayoutCtx *ctx)
 {
-    int i;
+    int i = 0;
     ctx->abspos_fixup = 1;
     for (i = 0; i < ctx->abspos_count; i++)
         layout_abspos(ctx, ctx->abspos[i]);
@@ -204,7 +204,7 @@ static int is_cjk(uint32_t cp)
  */
 static void resolve_margins(const LayoutCtx *ctx, const HpeStyle *st, float base, float m[4])
 {
-    int i;
+    int i = 0;
     for (i = 0; i < 4; i++)
         m[i] = margin_px(ctx, st, st->margin[i], base);
 }
@@ -248,7 +248,7 @@ typedef struct {
  */
 static TextSpacing text_spacing(const LayoutCtx *ctx, const HpeStyle *st, float base)
 {
-    TextSpacing sp;
+    TextSpacing sp = {0};
     sp.letter = resolve_len(ctx, st, st->letter_spacing, base);
     sp.word = resolve_len(ctx, st, st->word_spacing, base);
     if (sp.letter < 0.0f)
@@ -267,7 +267,7 @@ static TextSpacing text_spacing(const LayoutCtx *ctx, const HpeStyle *st, float 
  */
 static void box_shift(HpeBox *box, float dx, float dy)
 {
-    HpeBox *c;
+    HpeBox *c = NULL;
     int i = 0;
     box->border_box.x += dx;
     box->border_box.y += dy;
@@ -517,7 +517,7 @@ static void form_intrinsic_size(const HpeDomNode *node, int *w, int *h)
  */
 static HpeBox *build_form_box(HpeDomNode *node, HpeStyle style)
 {
-    HpeBox *box;
+    HpeBox *box = NULL;
     int w = 0, h = 0;
 
     if (style.position == HPE_POS_ABSOLUTE || style.position == HPE_POS_FIXED ||
@@ -596,7 +596,7 @@ static HpeBox *build_canvas_box(HpeDomNode *node, HpeStyle style)
 static HpeBox *build_pseudo_box(HpeDomNode *node, HpeStylesheet *sheet, const HpeStyle *parent_style,
                                 int which)
 {
-    HpeStyle style;
+    HpeStyle style = {0};
     HpeBox *box = NULL;
     const char *txt = NULL;
 
@@ -657,7 +657,7 @@ static HpeBox *build_pseudo_box(HpeDomNode *node, HpeStylesheet *sheet, const Hp
 static void build_children(HpeBox *box, HpeDomNode *node, HpeStylesheet *sheet,
                            const HpeStyle *style)
 {
-    HpeDomNode *child;
+    HpeDomNode *child = NULL;
     HpeBox *gen = NULL;
     int closed_details = node->tag && !strcmp(node->tag, "details") &&
                          !hpe_dom_attr(node, "open");
@@ -673,7 +673,7 @@ static void build_children(HpeBox *box, HpeDomNode *node, HpeStylesheet *sheet,
             cb = build_element(child, sheet, style);
         } else if (child->type == HPE_NODE_TEXT) {
             if (child->text && child->text[0]) {
-                HpeStyle tstyle;
+                HpeStyle tstyle = {0};
                 hpe_css_compute(sheet, NULL, style, &tstyle);
                 cb = box_new(HPE_BOX_TEXT);
                 cb->node = child;
@@ -703,7 +703,7 @@ static void build_children(HpeBox *box, HpeDomNode *node, HpeStylesheet *sheet,
  */
 static HpeBox *build_element(HpeDomNode *node, HpeStylesheet *sheet, const HpeStyle *parent_style)
 {
-    HpeStyle style;
+    HpeStyle style = {0};
     HpeBox *box = NULL;
 
     hpe_css_compute(sheet, node, parent_style, &style);
@@ -774,7 +774,7 @@ typedef struct {
  */
 static void para_add(HpeParagraph *para, const char *text, int len, const HpeStyle *style, int br)
 {
-    HpeSegment *seg;
+    HpeSegment *seg = NULL;
     para->items = (HpeSegment *)hpe_grow(para->items, &para->cap, (size_t)para->count + 1,
                                          sizeof(HpeSegment));
     seg = &para->items[para->count++];
@@ -793,7 +793,7 @@ static void para_add(HpeParagraph *para, const char *text, int len, const HpeSty
  */
 static void para_add_atomic(HpeParagraph *para, HpeBox *box)
 {
-    HpeSegment *seg;
+    HpeSegment *seg = NULL;
     para->items = (HpeSegment *)hpe_grow(para->items, &para->cap, (size_t)para->count + 1,
                                          sizeof(HpeSegment));
     seg = &para->items[para->count++];
@@ -810,7 +810,7 @@ static void para_add_atomic(HpeParagraph *para, HpeBox *box)
  */
 static void para_add_inline(HpeParagraph *para, HpeBox *box, int open)
 {
-    HpeSegment *seg;
+    HpeSegment *seg = NULL;
     para->items = (HpeSegment *)hpe_grow(para->items, &para->cap, (size_t)para->count + 1,
                                          sizeof(HpeSegment));
     seg = &para->items[para->count++];
@@ -834,7 +834,7 @@ static void para_add_inline(HpeParagraph *para, HpeBox *box, int open)
  */
 static void collect_inline(LayoutCtx *ctx, HpeBox *box, float inner_w, HpeParagraph *para)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (box->kind == HPE_BOX_TEXT) {
         para_add(para, box->text, box->text_len, &box->style, 0);
         return;
@@ -998,7 +998,7 @@ static int establishes_bfc(HpeBox *box)
 static void band_edges_inherited(HpeBox *block, float y0, float y1, float *out_left,
                                  float *out_right)
 {
-    HpeBox *b;
+    HpeBox *b = NULL;
     float L = block->content_box.x;
     float R = block->content_box.x + block->content_box.w;
     /* a BFC root walls off floats that live outside it: its line boxes dodge
@@ -1012,7 +1012,7 @@ static void band_edges_inherited(HpeBox *block, float y0, float y1, float *out_l
     b = block->parent;
     while (b) {
         if (b->floats.count > 0) {
-            float l, r;
+            float l = 0, r = 0;
             band_edges(&b->floats, b->content_box.x, b->content_box.w, y0, y1, &l, &r);
             if (l > L)
                 L = l;
@@ -1088,7 +1088,7 @@ static void line_measure(HpeLine *line, float *out_h, float *out_base, float *ou
  */
 static void line_place_atomics(LayoutCtx *ctx, HpeBox *block, HpeLine *line, float inner_w)
 {
-    int r;
+    int r = 0;
     for (r = 0; r < line->run_count; r++) {
         HpeTextRun *run = &line->runs[r];
         HpeBox *ab = NULL;
@@ -1134,7 +1134,7 @@ static void finalize_line(LayoutCtx *ctx, HpeBox *block, int li, float inner_w, 
 {
     HpeLine *line = &block->lines[li];
     float height = 0, baseline = 0, width = 0;
-    float line_x0, line_x1, offset = 0.0f;
+    float line_x0 = 0, line_x1 = 0, offset = 0.0f;
     int r = 0;
 
     line_measure(line, &height, &baseline, &width);
@@ -1298,9 +1298,9 @@ static void para_inline_open(ParaState *ps, HpeBox *box)
  */
 static void para_inline_close(ParaState *ps, HpeBox *box)
 {
-    const HpeStyle *st;
+    const HpeStyle *st = NULL;
     float adv = 0;
-    int i = ps->open_n - 1, k;
+    int i = ps->open_n - 1, k = 0;
     while (i >= 0 && ps->open_b[i] != box)
         i--;
     if (i < 0)
@@ -1330,7 +1330,7 @@ static void para_inline_close(ParaState *ps, HpeBox *box)
  */
 static void para_close_line(ParaState *ps)
 {
-    int i;
+    int i = 0;
     /* every still-open inline box gets a fragment for the line being closed */
     for (i = 0; i < ps->open_n; i++) {
         para_frag_push(ps, ps->open_b[i], ps->open_x0[i], ps->x,
@@ -1401,7 +1401,7 @@ static void para_hard_break(ParaState *ps, const HpeStyle *style)
 static void para_place_space(ParaState *ps, const HpeSegment *seg, HpeFont *font, int preserve,
                              float lh, float asc, float desc, TextSpacing sp, uint32_t cp)
 {
-    float space_w;
+    float space_w = 0;
     if (!preserve) {
         ps->pending_space = 1;
         return;
@@ -1429,7 +1429,7 @@ static void para_place_space(ParaState *ps, const HpeSegment *seg, HpeFont *font
 static const char *text_measure_cluster(HpeFont *font, const char *p, const char *end,
                                         float letter_spacing, float *out_w)
 {
-    uint32_t cp;
+    uint32_t cp = 0;
     int n = hpe_utf8_next(p, &cp);
     float w = 0.0f;
 
@@ -1442,7 +1442,7 @@ static const char *text_measure_cluster(HpeFont *font, const char *p, const char
         return p + n;
     }
     while (p < end) {
-        uint32_t c2;
+        uint32_t c2 = 0;
         int n2 = hpe_utf8_next(p, &c2);
         if (n2 <= 0)
             break;
@@ -1520,7 +1520,7 @@ static void para_place_text(ParaState *ps, const HpeSegment *seg)
     const char *end = seg->text + seg->len;
 
     while (p < end) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int n = hpe_utf8_next(p, &cp);
         int is_ws = (cp == ' ' || cp == '\t' || cp == '\r' || cp == 0x00A0);
         int is_nl = (cp == '\n');
@@ -1568,7 +1568,7 @@ static void para_place_text(ParaState *ps, const HpeSegment *seg)
 static void flush_paragraph(LayoutCtx *ctx, HpeBox *block, HpeParagraph *para, float *cur_y,
                             float inner_w)
 {
-    ParaState ps;
+    ParaState ps = {0};
     int i = 0;
 
     if (para->count == 0)
@@ -1680,7 +1680,7 @@ static float vert_col_width(const HpeStyle *st)
 static float vert_inner_height(LayoutCtx *ctx, const HpeStyle *st, float avail_height,
                                const float m[4], const float p[4], const float b[4])
 {
-    float h;
+    float h = 0;
     if (st->height.unit != HPE_LEN_AUTO)
         h = resolve_len(ctx, st, st->height, avail_height);
     else
@@ -1699,7 +1699,7 @@ static float vert_inner_height(LayoutCtx *ctx, const HpeStyle *st, float avail_h
  */
 static int vert_col_open(VertState *vs)
 {
-    HpeLine *ln;
+    HpeLine *ln = NULL;
     int idx = 0;
     if (vs->col_idx >= 0)
         return vs->col_idx;
@@ -1764,7 +1764,7 @@ static void vert_place_text(VertState *vs, const HpeSegment *seg)
     if (!font || !seg->text)
         return;
     while (p < end) {
-        uint32_t cp;
+        uint32_t cp = 0;
         const char *q = NULL;
         float w = 0.0f;
         int n = hpe_utf8_next(p, &cp);
@@ -1803,7 +1803,7 @@ static void vert_place_text(VertState *vs, const HpeSegment *seg)
 static void vert_flush(LayoutCtx *ctx, HpeBox *block, HpeParagraph *para, float inner_h,
                        float col_w, float *used)
 {
-    VertState vs;
+    VertState vs = {0};
     int i = 0;
     if (para->count == 0)
         return;
@@ -1846,7 +1846,7 @@ static void vert_flush(LayoutCtx *ctx, HpeBox *block, HpeParagraph *para, float 
 static void vert_child_measure(LayoutCtx *ctx, HpeBox *child, float inner_w, float inner_h,
                                float *used, VertChild **kids, int *count, size_t *cap)
 {
-    VertChild *arr;
+    VertChild *arr = NULL;
     float mL = margin_px(ctx, &child->style, child->style.margin[3], inner_w);
     float mR = margin_px(ctx, &child->style, child->style.margin[1], inner_w);
     layout_block(ctx, child, 0.0f, 0.0f, inner_w, inner_h);
@@ -1870,7 +1870,7 @@ static void vert_child_measure(LayoutCtx *ctx, HpeBox *child, float inner_w, flo
  */
 static void vert_columns_finalize(HpeBox *box, float base, int rl)
 {
-    int i, r;
+    int i = 0, r = 0;
     for (i = 0; i < box->line_count; i++) {
         HpeLine *ln = &box->lines[i];
         ln->col_x = rl ? base - ln->col_x - ln->width : ln->col_x;
@@ -1903,7 +1903,7 @@ static void vert_columns_finalize(HpeBox *box, float base, int rl)
 static void vert_children_place(LayoutCtx *ctx, HpeBox *box, VertChild *kids, int count,
                                 float base, float inner_w, float inner_h, int rl)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < count; i++) {
         float left = rl ? base - kids[i].prefix - kids[i].extent : kids[i].prefix;
         layout_block(ctx, kids[i].child, box->content_box.x + left, box->content_box.y, inner_w,
@@ -1935,8 +1935,8 @@ static float layout_vertical_block(LayoutCtx *ctx, HpeBox *box, float x, float y
                                    float avail_width, float avail_height)
 {
     HpeStyle *st = &box->style;
-    float m[4], p[4], b[4], inner_w, inner_h, col_w, base, used = 0.0f;
-    int no_top_sep, no_bottom_sep, kid_count = 0, rl;
+    float m[4] = {0}, p[4] = {0}, b[4] = {0}, inner_w = 0, inner_h = 0, col_w = 0, base = 0, used = 0.0f;
+    int no_top_sep = 0, no_bottom_sep = 0, kid_count = 0, rl = 0;
     size_t kid_cap = 0;
     VertChild *kids = NULL;
     HpeParagraph para = {0};
@@ -2433,7 +2433,7 @@ static void float_band_push(HpeFloatBand *band, HpeBox *fbox, float top, float b
  */
 static float float_clear_offset(HpeFloatBand *band, int clear_side, float y)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < band->count; i++) {
         HpeFloatBox *f = &band->items[i];
         int hit = (clear_side == HPE_CLEAR_BOTH) ||
@@ -2597,7 +2597,7 @@ static int flex_effective_align(const HpeStyle *st, const HpeStyle *cs)
  */
 static void flex_sort_items(FlexItem *items, int n)
 {
-    int i, j;
+    int i = 0, j = 0;
     for (i = 1; i < n; i++) {
         FlexItem key = items[i];
         j = i - 1;
@@ -2767,7 +2767,7 @@ static void flex_row_absorb_automargins(FlexItem *items, int n, float free_space
  */
 static void flex_row_apply_shrink(FlexItem *items, int n, float free_space, float shrink_sum)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < n; i++) {
         float scaled = items[i].shrink * items[i].basis;
         if (scaled > 0.0f) {
@@ -2797,7 +2797,7 @@ static void flex_row_free_space(HpeStyle *st, FlexItem *items, int n, float free
                                 float grow_sum, float shrink_sum, int autos, float *out_lead,
                                 float *out_extra)
 {
-    int i;
+    int i = 0;
     *out_lead = 0.0f;
     *out_extra = 0.0f;
     if (free_space > 0.0f && autos > 0) {
@@ -2961,7 +2961,7 @@ static float flex_line_baseline(const HpeStyle *st, const FlexItem *items, const
  */
 static void flex_row_stretch_line(HpeStyle *st, FlexLine *ln, FlexItem *items)
 {
-    int k;
+    int k = 0;
     for (k = 0; k < ln->count; k++) {
         FlexItem *it = &items[ln->start + k];
         int align = flex_effective_align(st, &it->box->style);
@@ -2996,8 +2996,8 @@ static void flex_row_measure_line(LayoutCtx *ctx, HpeBox *box, FlexLine *ln, Fle
 {
     HpeStyle *st = &box->style;
     int reverse = st->row_reverse;
-    float grow_sum = 0.0f, shrink_sum = 0.0f, free_space;
-    int autos = 0, k;
+    float grow_sum = 0.0f, shrink_sum = 0.0f, free_space = 0;
+    int autos = 0, k = 0;
     float cursor = 0;
 
     for (k = 0; k < ln->count; k++) {
@@ -3089,7 +3089,7 @@ static float flex_layout_row(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n
 {
     HpeStyle *st = &box->style;
     FlexLine *lines = NULL;
-    int nl = 0, li;
+    int nl = 0, li = 0;
     float total_cross = 0.0f;
 
     lines = flex_build_lines(items, n, inner_w, st->gap, st->flex_wrap != 0, &nl);
@@ -3133,7 +3133,7 @@ static float flex_layout_row(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n
  */
 static void flex_col_resolve_widths(HpeStyle *st, FlexItem *items, int n, float inner_w)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < n; i++) {
         FlexItem *it = &items[i];
         int align = flex_effective_align(st, &it->box->style);
@@ -3161,7 +3161,7 @@ static void flex_col_resolve_widths(HpeStyle *st, FlexItem *items, int n, float 
 static void flex_col_measure_items(LayoutCtx *ctx, HpeBox *box, FlexItem *items, int n,
                                    float inner_h)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < n; i++) {
         FlexItem *it = &items[i];
         layout_block(ctx, it->box, box->content_box.x + it->m[3], box->content_box.y,
@@ -3183,7 +3183,7 @@ static void flex_col_measure_items(LayoutCtx *ctx, HpeBox *box, FlexItem *items,
  */
 static void flex_col_flex_main(HpeStyle *st, FlexItem *items, int n, float own_h)
 {
-    float total = 0.0f, grow_sum = 0.0f, shrink_sum = 0.0f, free_space;
+    float total = 0.0f, grow_sum = 0.0f, shrink_sum = 0.0f, free_space = 0;
     int i = 0;
     if (own_h <= 0.0f)
         return;
@@ -3224,7 +3224,7 @@ static void flex_col_flex_main(HpeStyle *st, FlexItem *items, int n, float own_h
  */
 static void flex_col_line_cross(FlexLine *lines, int nl, FlexItem *items, float inner_w)
 {
-    int li;
+    int li = 0;
     for (li = 0; li < nl; li++) {
         FlexLine *ln = &lines[li];
         float max_w = 0.0f;
@@ -3253,7 +3253,7 @@ static void flex_col_line_cross(FlexLine *lines, int nl, FlexItem *items, float 
  */
 static void flex_col_stretch_line(HpeStyle *st, FlexLine *ln, FlexItem *items)
 {
-    int k;
+    int k = 0;
     for (k = 0; k < ln->count; k++) {
         FlexItem *it = &items[ln->start + k];
         if (it->box->style.align_self != HPE_ALIGN_ITEMS_AUTO &&
@@ -3288,8 +3288,8 @@ static float flex_layout_column(LayoutCtx *ctx, HpeBox *box, FlexItem *items, in
 {
     HpeStyle *st = &box->style;
     FlexLine *lines = NULL;
-    int nl = 0, i, k;
-    float cross_total = 0.0f, cursor_x;
+    int nl = 0, i = 0, k = 0;
+    float cross_total = 0.0f, cursor_x = 0;
     int wrap_reverse = st->flex_wrap == 2;
     int reverse = st->row_reverse;
 
@@ -3351,7 +3351,7 @@ static float layout_flex(LayoutCtx *ctx, HpeBox *box, float inner_w, float inner
     HpeStyle *st = &box->style;
     FlexItem *items = NULL;
     int n = 0;
-    float own_h = -1.0f, result;
+    float own_h = -1.0f, result = 0;
 
     if (st->height.unit != HPE_LEN_AUTO) {
         float h = resolve_len(ctx, st, st->height, inner_w);
@@ -3457,7 +3457,7 @@ static int grid_resolve_tracks(const HpeGridSpec *spec, float avail, float gap,
 {
     float used = 0.0f, fr_sum = 0.0f;
     float gaps = 0;
-    int i, n = spec->count;
+    int i = 0, n = spec->count;
 
     for (i = 0; i < n; i++) {
         const HpeGridTrack *t = &spec->tracks[i];
@@ -3522,7 +3522,7 @@ typedef struct {
  */
 static int grid_collect_items(HpeBox *box, GridState *g)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     g->n = 0;
     for (child = box->first_child; child && g->n < HPE_GRID_MAX_ITEMS; child = child->next) {
         HpeStyle *cs = &child->style;
@@ -3558,7 +3558,7 @@ static int grid_collect_items(HpeBox *box, GridState *g)
  */
 static void grid_resolve_ncols(HpeStyle *st, GridState *g)
 {
-    int i;
+    int i = 0;
     if (st->grid_cols.present) {
         g->ncols = st->grid_cols.count;
         return;
@@ -3590,7 +3590,7 @@ static void grid_resolve_ncols(HpeStyle *st, GridState *g)
 static void grid_mark_taken(unsigned char taken[][HPE_GRID_MAX_TRACKS], int col, int row,
                             int colspan, int rowspan)
 {
-    int r, c;
+    int r = 0, c = 0;
     for (r = row; r < row + rowspan && r < HPE_GRID_MAX_ROWS; r++)
         for (c = col; c < col + colspan && c < HPE_GRID_MAX_TRACKS; c++)
             taken[r][c] = 1;
@@ -3669,9 +3669,9 @@ static void grid_find_slot(const GridState *g, const GridItem *it,
                            unsigned char taken[][HPE_GRID_MAX_TRACKS], int col_flow, int flow_rows,
                            int *cursor_c, int *cursor_r, int *out_c, int *out_r)
 {
-    int cc, rr;
+    int cc = 0, rr = 0;
     for (;;) {
-        int r, c, ok = 1;
+        int r = 0, c = 0, ok = 1;
         cc = it->col >= 0 ? it->col : *cursor_c;
         rr = it->row >= 0 ? it->row : *cursor_r;
         if (cc < 0)
@@ -3744,7 +3744,7 @@ static void grid_advance_cursor(const GridState *g, const GridItem *it, int col_
  */
 static int grid_autoplace(GridState *g, HpeStyle *st)
 {
-    unsigned char taken[HPE_GRID_MAX_ROWS][HPE_GRID_MAX_TRACKS];
+    unsigned char taken[HPE_GRID_MAX_ROWS][HPE_GRID_MAX_TRACKS] = {0};
     int cursor_c = 0, cursor_r = 0;
     /* `grid-auto-flow: column` walks down a column before moving right, so the
      * row count comes from the row template (an implicit row is added only when
@@ -3791,7 +3791,7 @@ static int grid_autoplace(GridState *g, HpeStyle *st)
  */
 static void grid_row_tracks(HpeStyle *st, GridState *g)
 {
-    int i, r;
+    int i = 0, r = 0;
     g->nrows = 1;
     for (i = 0; i < g->n; i++) {
         int end = g->items[i].row + g->items[i].rowspan;
@@ -3824,7 +3824,7 @@ static void grid_row_tracks(HpeStyle *st, GridState *g)
  */
 static void grid_col_tracks(LayoutCtx *ctx, HpeStyle *st, GridState *g)
 {
-    int i, c;
+    int i = 0, c = 0;
     for (c = 0; c < g->ncols; c++)
         g->auto_hint[c] = 0.0f;
     for (i = 0; i < g->n; i++) {
@@ -3862,10 +3862,10 @@ static void grid_col_tracks(LayoutCtx *ctx, HpeStyle *st, GridState *g)
  */
 static void grid_measure_rows(LayoutCtx *ctx, GridState *g)
 {
-    int i, r, k;
+    int i = 0, r = 0, k = 0;
     for (r = 0; r < g->nrows; r++) {
         for (i = 0; i < g->n; i++) {
-            float cw = 0.0f, h;
+            float cw = 0.0f, h = 0;
             if (g->items[i].row != r || g->items[i].rowspan != 1)
                 continue;
             for (k = 0; k < g->items[i].colspan && g->items[i].col + k < g->ncols; k++)
@@ -3878,7 +3878,7 @@ static void grid_measure_rows(LayoutCtx *ctx, GridState *g)
         }
     }
     for (i = 0; i < g->n; i++) {
-        float cw = 0.0f, have = 0.0f, need;
+        float cw = 0.0f, have = 0.0f, need = 0;
         int last = g->items[i].row + g->items[i].rowspan - 1;
         if (g->items[i].rowspan <= 1)
             continue;
@@ -3908,7 +3908,7 @@ static void grid_measure_rows(LayoutCtx *ctx, GridState *g)
  */
 static void grid_align_content(HpeStyle *st, GridState *g)
 {
-    float total_h, extra;
+    float total_h = 0, extra = 0;
     int r = 0;
     g->row_top[0] = g->y0;
     for (r = 1; r < g->nrows; r++)
@@ -3945,7 +3945,7 @@ static void grid_align_content(HpeStyle *st, GridState *g)
  */
 static void grid_place_items(LayoutCtx *ctx, HpeStyle *st, GridState *g)
 {
-    float col_x[HPE_GRID_MAX_TRACKS];
+    float col_x[HPE_GRID_MAX_TRACKS] = {0};
     float x = g->x0;
     int i = 0, c = 0;
     for (c = 0; c < g->ncols; c++) {
@@ -3953,8 +3953,8 @@ static void grid_place_items(LayoutCtx *ctx, HpeStyle *st, GridState *g)
         x += g->col_w[c] + g->gap;
     }
     for (i = 0; i < g->n; i++) {
-        float cx, cw = 0.0f, ch;
-        int k, last = g->items[i].row + g->items[i].rowspan - 1;
+        float cx = 0, cw = 0.0f, ch = 0;
+        int k = 0, last = g->items[i].row + g->items[i].rowspan - 1;
         if (g->items[i].col + g->items[i].colspan > g->ncols)
             g->items[i].colspan = g->ncols - g->items[i].col;
         if (g->items[i].colspan < 1)
@@ -4079,7 +4079,7 @@ typedef struct {
  */
 static void table_collect_rows(HpeBox *box, TableRows *out)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     for (child = box->first_child; child; child = child->next) {
         HpeDisplay d = child->style.display;
         if (d == HPE_DISPLAY_TABLE_ROW) {
@@ -4103,7 +4103,7 @@ static void table_collect_rows(HpeBox *box, TableRows *out)
  */
 static int table_row_cells(HpeBox *row, HpeBox **out, int max)
 {
-    HpeBox *c;
+    HpeBox *c = NULL;
     int n = 0;
     for (c = row->first_child; c && n < max; c = c->next) {
         if (c->style.display == HPE_DISPLAY_TABLE_CELL)
@@ -4151,7 +4151,7 @@ static int table_attr_span(HpeBox *cell, const char *name)
  */
 static void table_slots_for_row(HpeBox *row, TableRowSlots *out, const unsigned char *covered)
 {
-    HpeBox *cells[HPE_TABLE_MAX_COLS];
+    HpeBox *cells[HPE_TABLE_MAX_COLS] = {0};
     unsigned char used[HPE_TABLE_MAX_COLS] = {0};
     int nc = table_row_cells(row, cells, HPE_TABLE_MAX_COLS);
     int c = 0, k = 0;
@@ -4316,7 +4316,7 @@ typedef struct {
  */
 static int table_place_slots(TableCtx *t)
 {
-    int r, i;
+    int r = 0, i = 0;
     t->ncols = 0;
     t->slots = (TableRowSlots *)hpe_calloc((size_t)t->rows.count, sizeof(TableRowSlots));
     for (r = 0; r < t->rows.count; r++) {
@@ -4358,7 +4358,7 @@ static int table_place_slots(TableCtx *t)
  */
 static void table_col_pref_widths(LayoutCtx *ctx, TableCtx *t)
 {
-    int r, i, c;
+    int r = 0, i = 0, c = 0;
     t->cols.w = (float *)hpe_calloc((size_t)t->ncols, sizeof(float));
     t->cols.count = t->ncols;
     for (c = 0; c < t->ncols; c++)
@@ -4377,7 +4377,7 @@ static void table_col_pref_widths(LayoutCtx *ctx, TableCtx *t)
     for (r = 0; r < t->rows.count; r++) {
         for (i = 0; i < t->slots[r].n; i++) {
             TableSlot *s = &t->slots[r].slots[i];
-            float need, have = 0.0f;
+            float need = 0, have = 0.0f;
             int k = 0;
             if (s->colspan <= 1)
                 continue;
@@ -4405,7 +4405,7 @@ static void table_col_pref_widths(LayoutCtx *ctx, TableCtx *t)
  */
 static void table_measure_rows(LayoutCtx *ctx, TableCtx *t, float *row_h)
 {
-    int r, i;
+    int r = 0, i = 0;
     for (r = 0; r < t->rows.count; r++) {
         for (i = 0; i < t->slots[r].n; i++) {
             TableSlot *s = &t->slots[r].slots[i];
@@ -4420,8 +4420,8 @@ static void table_measure_rows(LayoutCtx *ctx, TableCtx *t, float *row_h)
     for (r = 0; r < t->rows.count; r++) {
         for (i = 0; i < t->slots[r].n; i++) {
             TableSlot *s = &t->slots[r].slots[i];
-            float cw, have = 0.0f, need;
-            int k, last = r + s->rowspan - 1;
+            float cw = 0, have = 0.0f, need = 0;
+            int k = 0, last = r + s->rowspan - 1;
             if (s->rowspan <= 1)
                 continue;
             if (last >= t->rows.count)
@@ -4452,7 +4452,7 @@ static void table_measure_rows(LayoutCtx *ctx, TableCtx *t, float *row_h)
  */
 static void table_place_cells(LayoutCtx *ctx, TableCtx *t, const float *row_h, const float *row_top)
 {
-    int r, c, i;
+    int r = 0, c = 0, i = 0;
     for (r = 0; r < t->rows.count; r++) {
         for (i = 0; i < t->slots[r].n; i++) {
             TableSlot *s = &t->slots[r].slots[i];
@@ -4533,7 +4533,7 @@ static float table_layout_rows(LayoutCtx *ctx, TableCtx *t, HpeBox *caption)
  */
 static float layout_table(LayoutCtx *ctx, HpeBox *box, float inner_w, float inner_h)
 {
-    TableCtx t;
+    TableCtx t = {0};
     HpeBox *caption = NULL;
     float y = 0;
 
@@ -4630,7 +4630,7 @@ static float solve_content_width(const LayoutCtx *ctx, HpeStyle *st, float cb_wi
  */
 static void block_reset_lines(HpeBox *box)
 {
-    int li;
+    int li = 0;
     for (li = 0; li < box->line_count; li++) {
         if (box->lines[li].runs)
             hpe_free(box->lines[li].runs);
@@ -4690,7 +4690,7 @@ static void block_resolve_edges(LayoutCtx *ctx, HpeStyle *st, float avail_width,
 static void block_auto_margins(LayoutCtx *ctx, HpeStyle *st, float avail_width, float m[4],
                                const float p[4], const float b[4])
 {
-    int auto_left, auto_right;
+    int auto_left = 0, auto_right = 0;
     float outer = 0, free_space = 0;
     if (st->width.unit == HPE_LEN_AUTO)
         return;
@@ -4739,7 +4739,7 @@ static void block_flow_block_child(LayoutCtx *ctx, HpeBox *box, HpeBox *child, f
                                    float inner_h_base, const float m[4], const float b[4],
                                    int no_top_sep, BlockFlow *fl)
 {
-    float cm[4];
+    float cm[4] = {0};
     float ypass = 0;
     resolve_margins(ctx, &child->style, inner_w, cm);
     if (fl->first) {
@@ -4879,7 +4879,7 @@ static float block_flow_children(LayoutCtx *ctx, HpeBox *box, float inner_w, flo
                                  const float m[4], const float b[4], int no_top_sep,
                                  int *out_had_block, float *out_prev_bottom)
 {
-    HpeParagraph para;
+    HpeParagraph para = {0};
     HpeBox *child = NULL;
     BlockFlow fl = {0};
     float special_bottom = 0;
@@ -5095,7 +5095,7 @@ float hpe_layout_sticky_delta(const HpeBox *box, float origin, float port_h)
  */
 static void block_position_abspos_children(LayoutCtx *ctx, HpeBox *box)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     for (child = box->first_child; child; child = child->next) {
         if (child->kind == HPE_BOX_BLOCK &&
             (child->style.position == HPE_POS_ABSOLUTE ||
@@ -5134,7 +5134,7 @@ static float block_content_height(LayoutCtx *ctx, HpeBox *box, float content_h, 
                                   float avail_width, float avail_height, const float m[4],
                                   const float p[4], const float b[4])
 {
-    int fi;
+    int fi = 0;
     /* a block container extends to cover its floated children */
     for (fi = 0; fi < box->floats.count; fi++) {
         float fb = box->floats.items[fi].bottom - box->content_box.y;
@@ -5220,7 +5220,7 @@ static void block_scroll_container(LayoutCtx *ctx, HpeBox *box, float avail_widt
 
     box->is_scroll_container = 1;
     if (vscroll && gutter > 0.0f && (always || natural_h > box->pad_box.h)) {
-        float cur_y, nw = *inner_w - gutter;
+        float cur_y = 0, nw = *inner_w - gutter;
         if (nw < 0.0f)
             nw = 0.0f;
         /* re-run the child layout in the narrowed content box; every child
@@ -5381,7 +5381,7 @@ static void box_insert_after(HpeBox *parent, HpeBox *ref, HpeBox *box)
  */
 static int rebuild_box_in_place(HpeDomNode *dom, HpeStylesheet *sheet)
 {
-    HpeDomNode *pdom;
+    HpeDomNode *pdom = NULL;
     HpeBox *pbox = NULL, *old = NULL, *fresh = NULL, *ref = NULL, *c = NULL;
     HpeDomNode *psib = NULL;
 
@@ -5440,7 +5440,7 @@ static int rebuild_box_in_place(HpeDomNode *dom, HpeStylesheet *sheet)
  */
 static void relayout_existing(HpeBox *root, float vw, float vh)
 {
-    LayoutCtx ctx;
+    LayoutCtx ctx = {0};
     layout_ctx_init(&ctx, vw, vh, root->style.font_size);
     if (root->kind == HPE_BOX_BLOCK)
         layout_block(&ctx, root, 0.0f, 0.0f, vw, ctx.vh);
@@ -5465,7 +5465,7 @@ static void relayout_existing(HpeBox *root, float vw, float vh)
 HpeBox *hpe_layout_rebuild(HpeDomNode *document, HpeStylesheet *sheet, float viewport_width,
                            float viewport_height, HpeBox *old_root, HpeDomNode *reflow_root)
 {
-    HpeDomNode *html;
+    HpeDomNode *html = NULL;
     /* contract: return the (reused) root on success, or NULL when the inputs do
      * not permit a partial pass -- `old_root` is left untouched either way, so
      * the caller can fall back to a full build without leaking it. */
@@ -5499,7 +5499,7 @@ HpeBox *hpe_layout_rebuild(HpeDomNode *document, HpeStylesheet *sheet, float vie
 HpeBox *hpe_layout_build(HpeDomNode *document, HpeStylesheet *sheet, float viewport_width,
                          float viewport_height)
 {
-    HpeDomNode *html;
+    HpeDomNode *html = NULL;
     HpeBox *root = NULL;
     HpeStyle root_parent = {0};
     LayoutCtx ctx = {0};
@@ -5543,7 +5543,7 @@ HpeBox *hpe_layout_build(HpeDomNode *document, HpeStylesheet *sheet, float viewp
  */
 static void bind_boxes(HpeBox *box)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!box)
         return;
     if (box->node)
@@ -5562,7 +5562,7 @@ static void bind_boxes(HpeBox *box)
  */
 void hpe_layout_free(HpeBox *box)
 {
-    HpeBox *child, *next;
+    HpeBox *child = NULL, *next = NULL;
     int i = 0;
     if (!box)
         return;

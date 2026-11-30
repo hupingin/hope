@@ -54,7 +54,7 @@ static const char *k_in_select[] = {"option", "optgroup", "hr", "script",
  */
 static int in_list(const char **list, const char *tag)
 {
-    int i;
+    int i = 0;
     for (i = 0; list[i]; i++) {
         if (strcmp(list[i], tag) == 0)
             return 1;
@@ -125,7 +125,7 @@ static const char *entity_named(const char *name)
  */
 static int decode_one_entity(const char *s, size_t len, char out[4])
 {
-    char ent[16];
+    char ent[16] = {0};
     size_t nlen = len;
 
     if (len == 0 || len >= sizeof(ent) || s[len - 1] != ';')
@@ -364,7 +364,7 @@ static int allowed_in_table(HpeDomNode *ctx, const char *tag)
  */
 static HpeDomNode *nearest_table(Parser *p)
 {
-    int i;
+    int i = 0;
     for (i = p->stack.count - 1; i >= 0; i--) {
         HpeDomNode *n = p->stack.items[i];
         if (n->type == HPE_NODE_ELEMENT && !strcmp(n->tag, "table"))
@@ -581,7 +581,7 @@ static int is_rawtext(const char *tag)
  */
 static HpeDomNode *open_select(Parser *p)
 {
-    int i;
+    int i = 0;
     for (i = p->stack.count - 1; i >= 0; i--) {
         HpeDomNode *n = p->stack.items[i];
         if (n->type != HPE_NODE_ELEMENT)
@@ -650,7 +650,7 @@ static const CloseRule k_close_rules[] = {
  */
 static int closes_open_element(const char *open_tag, const char *tag)
 {
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < sizeof(k_close_rules) / sizeof(k_close_rules[0]); i++) {
         if (!strcmp(k_close_rules[i].open_tag, open_tag))
             return in_list(k_close_rules[i].triggers, tag);
@@ -697,7 +697,7 @@ static void auto_close_for_start(Parser *p, const char *tag)
  */
 static void synthesize_table_nodes(Parser *p, const char *tag)
 {
-    HpeDomNode *top;
+    HpeDomNode *top = NULL;
     HpeDomNode *node = NULL;
 
     if (!nearest_table(p))
@@ -781,7 +781,7 @@ static int handle_implied_container(Parser *p, const char *tag, HpeDomNode *node
  */
 static void handle_start_tag(Parser *p, const char *tag, HpeDomNode *node, int self_closing)
 {
-    HpeDomNode *sel;
+    HpeDomNode *sel = NULL;
 
     if (handle_implied_container(p, tag, node))
         return;
@@ -839,7 +839,7 @@ static void insert_empty_p(Parser *p)
  */
 static void handle_end_tag(Parser *p, const char *tag)
 {
-    HpeDomNode *sel;
+    HpeDomNode *sel = NULL;
     int i = 0;
 
     if (!strcmp(tag, "html") || !strcmp(tag, "body")) {
@@ -885,7 +885,7 @@ static void handle_end_tag(Parser *p, const char *tag)
 static void parse_attributes(Parser *p, HpeDomNode *node, int *self_closing)
 {
     while (p->pos < p->len) {
-        char aname[64];
+        char aname[64] = {0};
         int an = 0;
         char *aval = NULL;
 
@@ -942,7 +942,7 @@ static void parse_attributes(Parser *p, HpeDomNode *node, int *self_closing)
  */
 static void parse_rawtext_body(Parser *p, HpeDomNode *node, const char *tag)
 {
-    char close[80];
+    char close[80] = {0};
     size_t cend = 0;
 
     snprintf(close, sizeof(close), "</%s", tag);
@@ -973,7 +973,7 @@ static void parse_rawtext_body(Parser *p, HpeDomNode *node, const char *tag)
  */
 static int consume_end_tag(Parser *p)
 {
-    char name[64];
+    char name[64] = {0};
     size_t start = 0;
     int n = 0;
 
@@ -1001,7 +1001,7 @@ static int consume_end_tag(Parser *p)
  */
 static int consume_start_tag(Parser *p)
 {
-    char tag[64];
+    char tag[64] = {0};
     int self_closing = 0;
     HpeDomNode *node = NULL;
     int n = 0;
@@ -1123,7 +1123,7 @@ static void parse_step(Parser *p)
  */
 HpeDomNode *hpe_html_parse(const char *source, size_t length)
 {
-    Parser p;
+    Parser p = {0};
 
     parser_init(&p, source, length);
     while (p.pos < p.len)

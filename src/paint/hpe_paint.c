@@ -85,7 +85,7 @@ static float sel_run_x_to(const HpeTextRun *run, int n)
     const char *end = run->text + n;
     float w = 0.0f;
     while (p < end) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(p, &cp);
         if (k <= 0)
             break;
@@ -106,7 +106,7 @@ static float sel_run_x_to(const HpeTextRun *run, int n)
  */
 static const HpePaintSelEntry *sel_entry_of_run(const HpeTextRun *run)
 {
-    int i;
+    int i = 0;
     if (!g_sel || !run->text)
         return NULL;
     for (i = 0; i < g_sel->count; i++) {
@@ -142,7 +142,7 @@ static int sel_is_space_run(const HpeTextRun *run)
  */
 static int sel_line_fully_selected(const HpeLine *line)
 {
-    int r;
+    int r = 0;
     for (r = 0; r < line->run_count; r++) {
         const HpeTextRun *run = &line->runs[r];
         const HpePaintSelEntry *e = NULL;
@@ -273,7 +273,7 @@ static int is_list_item(HpeBox *box)
  */
 static int list_index(HpeBox *box)
 {
-    HpeBox *sib;
+    HpeBox *sib = NULL;
     int index = 0;
     if (!box->parent || !box->parent->node || strcmp(box->parent->node->tag, "ol") != 0)
         return 0;
@@ -413,7 +413,7 @@ static void paint_list_marker(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float s
 static void paint_text_decorations(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll,
                                    HpeTextDecoration dec)
 {
-    int i, r;
+    int i = 0, r = 0;
     if (dec == HPE_TD_NONE || box->line_count == 0)
         return;
     for (i = 0; i < box->line_count; i++) {
@@ -613,7 +613,7 @@ static void sample_bilinear(const uint32_t *row0, const uint32_t *row1, int ix0,
  */
 static void blend_pixel(uint32_t *dst, float r, float g, float b, float wsum)
 {
-    uint32_t sa;
+    uint32_t sa = 0;
     float inv = 0, dr = 0, dg = 0, db = 0;
 
     if (wsum <= 0.0f)
@@ -670,7 +670,7 @@ static void blend_pixel(uint32_t *dst, float r, float g, float b, float wsum)
 static void blit_image(HpePixmap *pm, const HpeImage *img, float dx, float dy, float dw, float dh,
                        float sx0, float sy0, float sx1, float sy1)
 {
-    int x0, y0, w, h, px, py;
+    int x0 = 0, y0 = 0, w = 0, h = 0, px = 0, py = 0;
     float sw = sx1 - sx0, sh = sy1 - sy0;
 
     if (!pm || !pm->pixels || !img || !img->pixels || dw <= 0.0f || dh <= 0.0f)
@@ -789,7 +789,7 @@ static float clamp01(float v)
 static void object_fit_size(HpeObjectFit fit, int iw, int ih, float cw, float ch, float *out_w,
                             float *out_h)
 {
-    float scale;
+    float scale = 0;
     if (fit == HPE_OBJECT_FIT_FILL) {
         *out_w = cw;
         *out_h = ch;
@@ -842,7 +842,7 @@ static void object_fit_rects(HpeObjectFit fit, const HpeBgPos *pos, int iw, int 
                              float ch, float *out_x, float *out_y, float *out_w, float *out_h,
                              float *sx0, float *sy0, float *sx1, float *sy1)
 {
-    float dw, dh, ox = 0.5f, oy = 0.5f;
+    float dw = 0, dh = 0, ox = 0.5f, oy = 0.5f;
 
     *sx0 = 0.0f;
     *sy0 = 0.0f;
@@ -1043,7 +1043,7 @@ static void bg_tile_counts(HpeBgRepeat repeat, float area_w, float area_h, float
 static void bg_blit_tiles(HpePixmap *pm, const HpeImage *img, HpeRect bb, float w, float h, float ox,
                           float oy, int nx, int ny)
 {
-    int saved[4];
+    int saved[4] = {0};
     int tile_x = 0, tile_y = 0;
 
     saved[0] = pm->clip_x0;
@@ -1083,7 +1083,7 @@ static void bg_blit_tiles(HpePixmap *pm, const HpeImage *img, HpeRect bb, float 
  */
 static void paint_background_image(HpePixmap *pm, HpeStyle *bs, HpeRect bb)
 {
-    const HpeImage *img;
+    const HpeImage *img = NULL;
     char path[1024] = {0};
     float w = 0, h = 0, ox = 0, oy = 0;
     int nx = 0, ny = 0;
@@ -1129,7 +1129,7 @@ static void paint_background_image(HpePixmap *pm, HpeStyle *bs, HpeRect bb)
  */
 static int bg_raster_stops(const HpeBackground *bg, HpeRasterStop *out)
 {
-    int i;
+    int i = 0;
 
     for (i = 0; i < bg->stop_count; i++) {
         out[i].pos = bg->stops[i].pos;
@@ -1219,7 +1219,7 @@ static void paint_first_layer(HpeStyle *bs, HpePixmap *pm, HpeRect bb, float rad
  */
 static void paint_extra_layer(HpePixmap *pm, HpeRect bb, float radius, const HpeBgLayer *lay)
 {
-    HpeBgGeom g;
+    HpeBgGeom g = {0};
     HpeRasterStop stops[HPE_MAX_GRADIENT_STOPS] = {0};
     const HpeBackground *bi = &lay->image;
 
@@ -1253,7 +1253,7 @@ static void paint_extra_layer(HpePixmap *pm, HpeRect bb, float radius, const Hpe
  */
 static void paint_background(HpeStyle *bs, HpePixmap *pm, HpeRect bb, float radius)
 {
-    int i;
+    int i = 0;
 
     /* the colour is the bottom layer; an image / gradient sits above it */
     if (bs->background.a > 0) {
@@ -1450,7 +1450,7 @@ static void group_composite(HpePixmap *pm, const HpePixmap *scratch, int x0, int
 static void paint_group(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll, HpeRect bbox,
                         float opacity, HpeTransform *xf, int anchor_x, int anchor_y)
 {
-    HpePixmap scratch;
+    HpePixmap scratch = {0};
     PaintCtx sub = {0};
     int pad = 2;
     int x0 = 0, y0 = 0, w = 0, h = 0;
@@ -1502,7 +1502,7 @@ static void paint_group(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll,
  */
 static HpeRect transform_bounds(HpeRect bb, HpeTransform *xf)
 {
-    float cx[4], cy[4];
+    float cx[4] = {0}, cy[4] = {0};
     float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
     int i = 0;
     if (xf->identity)
@@ -1679,7 +1679,7 @@ static void paint_run_emoji(HpePixmap *pm, HpeTextRun *run, float pen_x, float p
             {
                 const char *q = p + el;
                 while (p < q) {
-                    uint32_t cp;
+                    uint32_t cp = 0;
                     int n = hpe_utf8_next(p, &cp);
                     if (n <= 0)
                         break;
@@ -1814,7 +1814,7 @@ static void paint_vert_glyph(HpePixmap *pm, HpeFont *font, const char *ch, int n
 static void paint_box_line_runs_vertical(PaintCtx *ctx, HpePixmap *pm, HpeBox *box,
                                          float own_scroll)
 {
-    int i, r;
+    int i = 0, r = 0;
     for (i = 0; i < box->line_count; i++) {
         HpeLine *line = &box->lines[i];
         float col_x = box->content_box.x + ctx->dev_x + line->col_x;
@@ -1832,7 +1832,7 @@ static void paint_box_line_runs_vertical(PaintCtx *ctx, HpePixmap *pm, HpeBox *b
             p = run->text;
             end = run->text + run->len;
             while (p < end) {
-                uint32_t cp;
+                uint32_t cp = 0;
                 int n = hpe_utf8_next(p, &cp);
                 if (n <= 0)
                     break;
@@ -1863,7 +1863,7 @@ static void paint_box_line_runs_vertical(PaintCtx *ctx, HpePixmap *pm, HpeBox *b
 static int paint_line_run_sel(HpePixmap *pm, const HpeTextRun *run, float fx, float line_top,
                               float line_h, int full, int carry)
 {
-    const HpePaintSelEntry *se;
+    const HpePaintSelEntry *se = NULL;
     if (full)
         return carry;
     se = sel_entry_of_run(run);
@@ -1892,7 +1892,7 @@ static int paint_line_run_sel(HpePixmap *pm, const HpeTextRun *run, float fx, fl
  */
 static void paint_box_line_runs(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll)
 {
-    int i, r;
+    int i = 0, r = 0;
     /* vertical writing modes paint per-glyph columns / 竖排按列逐字形绘制 */
     if (box->style.writing_mode != 0) {
         paint_box_line_runs_vertical(ctx, pm, box, own_scroll);
@@ -1903,7 +1903,7 @@ static void paint_box_line_runs(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float
         float baseline = snap_y(ctx_dev_y(ctx, line->y + line->baseline, own_scroll));
         float line_top = snap_y(ctx_dev_y(ctx, line->y, own_scroll));
         float line_bottom = line_top + line->height;
-        int full, carry = 0;
+        int full = 0, carry = 0;
 
         if (line_bottom < (float)pm->clip_y0 || line_top > (float)pm->clip_y1)
             continue;
@@ -1987,7 +1987,7 @@ static int frag_box_depth(HpeBox *box)
  */
 static void paint_frags_sort_by_depth(HpeInlineFrag *frags, int n)
 {
-    int i, j;
+    int i = 0, j = 0;
     for (i = 1; i < n; i++) {
         HpeInlineFrag key = frags[i];
         int kd = frag_box_depth(key.box);
@@ -2012,7 +2012,7 @@ static void paint_frags_sort_by_depth(HpeInlineFrag *frags, int n)
  */
 static void paint_box_inline_frags(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll)
 {
-    int i, r;
+    int i = 0, r = 0;
     for (i = 0; i < box->line_count; i++) {
         HpeLine *line = &box->lines[i];
         float line_top = snap_y(ctx_dev_y(ctx, line->y, own_scroll));
@@ -2148,7 +2148,7 @@ static int stack_batch(HpeBox *child)
  */
 static void stacked_insert_sorted(HpeBox **stacked, int *batch, int n)
 {
-    HpeBox *key;
+    HpeBox *key = NULL;
     int keyb = 0, j = 0;
     if (n <= 1)
         return;
@@ -2436,7 +2436,7 @@ static void paint_ctx_init(PaintCtx *ctx, float origin_y)
 void hpe_paint_document(HpePixmap *pm, HpeBox *root, float scroll_y, HpeColor page_background,
                         float origin_y)
 {
-    PaintCtx ctx;
+    PaintCtx ctx = {0};
     if (!pm || !pm->pixels)
         return;
     hpe_pixmap_reset_clip(pm);
@@ -2466,7 +2466,7 @@ void hpe_paint_document(HpePixmap *pm, HpeBox *root, float scroll_y, HpeColor pa
 void hpe_paint_region(HpePixmap *pm, HpeBox *root, float scroll_y, HpeColor page_background,
                       HpeRect clip, float origin_y)
 {
-    PaintCtx ctx;
+    PaintCtx ctx = {0};
     if (!pm || !pm->pixels || hpe_rect_empty(clip))
         return;
     /* never paint into the chrome strip */
@@ -2501,7 +2501,7 @@ void hpe_paint_region(HpePixmap *pm, HpeBox *root, float scroll_y, HpeColor page
 void hpe_paint_page_scrollbar(HpePixmap *pm, float view_top, float view_h, float scroll_y,
                               float content_h, float width)
 {
-    HpeRect track, thumb;
+    HpeRect track = {0}, thumb = {0};
     float max_scroll = 0, thumb_h = 0, pos = 0;
 
     if (!pm || !pm->pixels || !(width > 0.0f) || !(view_h > 0.0f))

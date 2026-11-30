@@ -89,7 +89,7 @@ typedef struct {
  */
 static Flow flow_none(void)
 {
-    Flow f;
+    Flow f = {0};
     f.action = FLOW_NONE;
     f.ret = js_undef();
     f.label = NULL;
@@ -218,7 +218,7 @@ static JsValue bind_native(HpeJs *js, JsNativeFn fn, void *ud)
  */
 static JsValue array_get_index(HpeJs *js, JsObj *arr, int i)
 {
-    char key[24];
+    char key[24] = {0};
     snprintf(key, sizeof(key), "%d", i);
     return js_obj_get(js, arr, key);
 }
@@ -235,7 +235,7 @@ static JsValue array_get_index(HpeJs *js, JsObj *arr, int i)
  */
 static void array_set_index(HpeJs *js, JsObj *arr, int i, JsValue v)
 {
-    char key[24];
+    char key[24] = {0};
     double len = 0;
     snprintf(key, sizeof(key), "%d", i);
     js_obj_set(js, arr, key, v);
@@ -332,7 +332,7 @@ static int utf8_len(const char *s)
     const char *p = s ? s : "";
     int n = 0;
     while (*p) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(p, &cp);
         p += k > 0 ? k : 1;
         n++;
@@ -354,7 +354,7 @@ static JsValue utf8_char_at(HpeJs *js, const char *s, int i)
     const char *p = s ? s : "";
     int k = 0;
     while (k < i && *p) {
-        uint32_t cp;
+        uint32_t cp = 0;
         p += hpe_utf8_next(p, &cp);
         k++;
     }
@@ -421,7 +421,7 @@ static JsJob *job_new(HpeJs *js, int kind)
  */
 void hpe_js_queue_microtask(HpeJs *js, JsValue fn, JsValue arg)
 {
-    JsJob *j;
+    JsJob *j = NULL;
     if (!js)
         return;
     j = job_new(js, JOB_CALL);
@@ -476,7 +476,7 @@ static void reaction_push(HpeJs *js, JsObj *p, JsValue on_ok, JsValue on_err, Js
  */
 void js_settle_promise(HpeJs *js, JsObj *p, int state, JsValue value)
 {
-    JsReaction *r, *next;
+    JsReaction *r = NULL, *next = NULL;
     if (!p || p->kind != JS_OBJ_PROMISE || p->promise_state)
         return;
     p->promise_state = state;
@@ -618,7 +618,7 @@ void hpe_js_drain_jobs(HpeJs *js)
             js->jobs_tail = NULL;
         job->next = NULL;
         if (job->kind == JOB_CALL) {
-            JsValue args[1];
+            JsValue args[1] = {0};
             int n = 0;
             if (job->arg.t != JS_UNDEF) {
                 args[0] = job->arg;
@@ -905,7 +905,7 @@ static JsValue member_get(HpeJs *js, JsEnv *env, JsValue base, const char *prop,
     if (base.t == JS_OBJ && base.obj) {
         JsObj *o = base.obj;
         if (o->kind == JS_OBJ_PROXY) {
-            JsValue out;
+            JsValue out = {0};
             if (proxy_get(js, o, base, prop, &out))
                 return out;
         }
@@ -963,7 +963,7 @@ static void member_set(HpeJs *js, JsEnv *env, JsValue base, const char *prop, Js
         }
         p = js_obj_find_prop(o, prop);
         if (p && p->setter.t != JS_UNDEF) {
-            JsValue args[1];
+            JsValue args[1] = {0};
             args[0] = value;
             call_value(js, NULL, p->setter, base, args, 1, line);
             return;
@@ -1128,7 +1128,7 @@ static JsValue make_arguments_object(HpeJs *js, JsObj *fn, JsValue *args, int ar
  */
 static void bind_params(HpeJs *js, JsEnv *fenv, JsNode *params, JsValue *args, int argc)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < params->kid_count; i++) {
         JsNode *p = params->kids[i];
         JsValue v = i < argc ? args[i] : js_undef();
@@ -1353,7 +1353,7 @@ static JsValue run_async(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue this_v, J
 static JsValue call_value(HpeJs *js, JsEnv *env, JsValue callee, JsValue thisv, JsValue *args,
                           int argc, int line)
 {
-    JsObj *fn;
+    JsObj *fn = NULL;
     HPE_UNUSED(env);
     if (callee.t == JS_OBJ && callee.obj && callee.obj->kind == JS_OBJ_PROXY)
         return proxy_apply_call(js, callee.obj, thisv, args, argc, line);
@@ -1366,7 +1366,7 @@ static JsValue call_value(HpeJs *js, JsEnv *env, JsValue callee, JsValue thisv, 
     }
     fn = callee.obj;
     if (fn->fn_flags & FN_BOUND) {
-        JsValue *all;
+        JsValue *all = NULL;
         int i = 0;
         JsObj *target = fn->bound_target;
         JsValue this_for_call = fn->bound_this.t == JS_UNDEF ? thisv : fn->bound_this;
@@ -1435,7 +1435,7 @@ JsValue js_invoke(HpeJs *js, JsValue fn, JsValue thisv, JsValue *args, int argc,
 static JsValue run_ctor_body(HpeJs *js, JsObj *ctor, JsValue this_v, JsValue *args, int argc,
                              int derived, JsValue new_target)
 {
-    JsValue out;
+    JsValue out = {0};
     if (!derived)
         apply_class_fields(js, ctor, this_v);
     out = run_function_body(js, ctor, ctor->closure, this_v, args, argc, new_target);
@@ -1460,7 +1460,7 @@ static JsValue run_ctor_body(HpeJs *js, JsObj *ctor, JsValue this_v, JsValue *ar
  */
 JsValue js_construct(HpeJs *js, JsValue callee, JsValue *args, int argc, int line)
 {
-    JsObj *fn;
+    JsObj *fn = NULL;
     if (!js_is_callable(callee))
         js_error(js, line, "value is not a constructor");
     fn = callee.obj;
@@ -1469,7 +1469,7 @@ JsValue js_construct(HpeJs *js, JsValue callee, JsValue *args, int argc, int lin
     if (fn->kind == JS_OBJ_NATIVE)
         return fn->native(js, js_undef(), args, argc, fn->native_ud);
     if (fn->fn_flags & FN_BOUND) {
-        JsValue *all;
+        JsValue *all = NULL;
         int i = 0;
         JsObj *target = fn->bound_target;
         if (!target)
@@ -1512,7 +1512,7 @@ JsValue js_construct(HpeJs *js, JsValue callee, JsValue *args, int argc, int lin
  */
 static int env_find_binding(HpeJs *js, JsEnv *env, const char *name, JsValue **slot, JsObj **obj)
 {
-    JsEnv *e;
+    JsEnv *e = NULL;
     int i = 0;
     for (e = env; e; e = e->parent) {
         if (e->with_obj && js_obj_has(e->with_obj, name)) {
@@ -1627,7 +1627,7 @@ static void pattern_bind_plain(HpeJs *js, JsEnv *env, JsNode *pat, JsValue value
 static void pattern_each_array(HpeJs *js, JsEnv *env, JsNode *pat, JsValue value,
                                void (*apply)(HpeJs *, JsEnv *, JsNode *, JsValue))
 {
-    int i, n = pat->kid_count;
+    int i = 0, n = pat->kid_count;
     JsObj *expanded = NULL;
 
     if (iter_is_pullable(value)) {
@@ -1666,7 +1666,7 @@ static void pattern_each_array(HpeJs *js, JsEnv *env, JsNode *pat, JsValue value
 static void pattern_each_object(HpeJs *js, JsEnv *env, JsNode *pat, JsValue value, JsObj *exclude,
                                 void (*apply)(HpeJs *, JsEnv *, JsNode *, JsValue))
 {
-    int i;
+    int i = 0;
 
     for (i = 0; i < pat->kid_count; i++) {
         JsNode *pair = pat->kids[i];
@@ -1675,7 +1675,7 @@ static void pattern_each_object(HpeJs *js, JsEnv *env, JsNode *pat, JsValue valu
         if (pair->kind == JS_N_PAT_REST) {
             JsObj *rest = js_object_new(js);
             if (value.t == JS_OBJ && value.obj) {
-                char **keys;
+                char **keys = NULL;
                 int nk = 0, k = 0;
                 js_obj_own_keys(value.obj, &keys, &nk);
                 for (k = 0; k < nk; k++) {
@@ -1866,7 +1866,7 @@ static uint32_t to_u32(HpeJs *js, JsValue v)
  */
 static JsValue js_instanceof(HpeJs *js, JsValue obj, JsValue ctor, int line)
 {
-    JsObj *proto;
+    JsObj *proto = NULL;
     JsObj *o = NULL;
     JsValue pv = {0};
     if (!js_is_callable(ctor))
@@ -1875,7 +1875,7 @@ static JsValue js_instanceof(HpeJs *js, JsValue obj, JsValue ctor, int line)
         /* the exotic hook wins, even for a primitive left operand */
         JsProp *h = js_obj_find_prop(ctor.obj, "Symbol.hasInstance");
         if (h && js_is_callable(h->val)) {
-            JsValue args[1];
+            JsValue args[1] = {0};
             JsValue r = {0};
             args[0] = obj;
             r = js_invoke(js, h->val, ctor, args, 1, line);
@@ -2048,11 +2048,11 @@ static JsValue eval_arithmetic(HpeJs *js, JsNode *n, JsValue l, JsValue r)
  */
 static JsValue eval_in_operator(HpeJs *js, JsNode *n, JsValue l, JsValue r)
 {
-    const char *key;
+    const char *key = NULL;
     if (r.t != JS_OBJ || !r.obj)
         js_error(js, n->line, "cannot use 'in' operator on a non-object");
     if (l.t == JS_NUM && l.num == (double)(long long)l.num) {
-        char buf[32];
+        char buf[32] = {0};
         snprintf(buf, sizeof(buf), "%lld", (long long)l.num);
         return js_bool(fund_has(js, r, buf));
     }
@@ -2340,7 +2340,7 @@ static void write_target(HpeJs *js, JsEnv *env, JsNode *target, JsValue value)
  */
 static JsValue eval_compound(HpeJs *js, JsNode *n, JsValue old, JsValue rhs)
 {
-    double a, b;
+    double a = 0, b = 0;
 
     switch (n->op) {
     case JS_OP_ADDA:
@@ -2391,7 +2391,7 @@ static JsValue eval_compound(HpeJs *js, JsNode *n, JsValue old, JsValue rhs)
  */
 static JsValue eval_shortassign(HpeJs *js, JsEnv *env, JsNode *n, JsValue old)
 {
-    int skip;
+    int skip = 0;
 
     if (n->op == JS_OP_ANDASSIGN)
         skip = !js_truthy(old);
@@ -2612,7 +2612,7 @@ static void class_install_member(HpeJs *js, JsEnv *env, JsNode *m, JsObj *proto,
  */
 static JsNode *class_find_ctor_node(JsNode *members)
 {
-    int i;
+    int i = 0;
 
     if (!members)
         return NULL;
@@ -2670,7 +2670,7 @@ static JsObj *class_synth_ctor(HpeJs *js, JsEnv *env, JsNode *n, JsObj *proto)
 static void class_install_members(HpeJs *js, JsEnv *env, JsNode *members, JsObj *proto,
                                   JsObj *ctor)
 {
-    int i;
+    int i = 0;
 
     if (!members)
         return;
@@ -2795,7 +2795,7 @@ static JsValue object_literal(HpeJs *js, JsEnv *env, JsNode *n)
         if (pair->kind == JS_N_SPREAD) {
             JsValue src = eval_expr(js, env, pair->kids[0]);
             if (src.t == JS_OBJ && src.obj) {
-                char **keys;
+                char **keys = NULL;
                 int nk = 0, k = 0;
                 js_obj_own_keys(src.obj, &keys, &nk);
                 for (k = 0; k < nk; k++)
@@ -3004,7 +3004,7 @@ static void args_push(ArgList *al, HpeJs *js, JsValue v)
  */
 static void args_build(ArgList *al, HpeJs *js, JsEnv *env, JsNode *n, int first)
 {
-    int i;
+    int i = 0;
     for (i = first; i < n->kid_count; i++) {
         JsNode *a = n->kids[i];
         if (a && a->kind == JS_N_SPREAD) {
@@ -3819,7 +3819,7 @@ static const struct {
  */
 static JsValue eval_expr(HpeJs *js, JsEnv *env, JsNode *n)
 {
-    size_t i;
+    size_t i = 0;
 
     if (!n)
         return js_undef();
@@ -3861,7 +3861,7 @@ static JsValue eval_expr(HpeJs *js, JsEnv *env, JsNode *n)
  */
 static void hoist_decls(HpeJs *js, JsEnv *env, JsNode *n)
 {
-    int i;
+    int i = 0;
     if (!n)
         return;
     switch (n->kind) {
@@ -3921,7 +3921,7 @@ static void hoist_decls(HpeJs *js, JsEnv *env, JsNode *n)
  */
 static void exec_var_decl(HpeJs *js, JsEnv *env, JsNode *n)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < n->kid_count; i++) {
         JsNode *one = n->kids[i];
         JsValue v = js_undef();
@@ -3995,7 +3995,7 @@ static int is_loop_node(JsNode *n)
  */
 static int label_matches(const char *const *labels, int nlabels, const char *name)
 {
-    int i;
+    int i = 0;
     if (!name)
         return 0;
     for (i = 0; i < nlabels; i++)
@@ -4240,7 +4240,7 @@ static int iter_is_pullable(JsValue v)
  */
 static int iter_is_protocol(JsValue v)
 {
-    JsProp *p;
+    JsProp *p = NULL;
     if (v.t != JS_OBJ || !v.obj)
         return 0;
     if (v.obj->kind == JS_OBJ_ARRAY || v.obj->kind == JS_OBJ_MAP ||
@@ -4322,7 +4322,7 @@ static JsObj *iter_collect(HpeJs *js, JsObj *v)
  */
 static JsObj *iter_expand(HpeJs *js, JsValue v)
 {
-    JsObj *arr;
+    JsObj *arr = NULL;
     int k = 0, len = 0;
     if (iter_is_pullable(v))
         return iter_collect(js, v.obj);
@@ -4432,7 +4432,7 @@ static Flow exec_forof(HpeJs *js, JsEnv *env, JsNode *n, const char *const *labe
     if (n->op)
         return exec_forawait(js, env, it, n, labels, nlabels, out);
     if (iter_is_pullable(it)) {
-        JsValue res;
+        JsValue res = {0};
         while (hpe_js_gen_pull(js, it.obj, &res)) {
             int act = loop_body_step(js, env, n->kids[0], js_obj_get(js, res.obj, "value"),
                                      n->kids[2], labels, nlabels, out);
@@ -4529,8 +4529,8 @@ static Flow exec_forin_string(HpeJs *js, JsEnv *env, JsNode *n, JsValue obj,
 static Flow exec_forin_object(HpeJs *js, JsEnv *env, JsNode *n, JsValue obj,
                               const char *const *labels, int nlabels, Flow *out)
 {
-    char **keys;
-    int nk = 0, k;
+    char **keys = NULL;
+    int nk = 0, k = 0;
 
     js_obj_own_keys(obj.obj, &keys, &nk);
     for (k = 0; k < nk; k++) {
@@ -4633,7 +4633,7 @@ static Flow exec_loop(HpeJs *js, JsEnv *env, JsNode *n, const char *const *label
 static void exec_try_guard(HpeJs *js, JsEnv *env, JsNode *stmts, JsEnv *block_env, Flow *flow,
                            int *pending, JsValue *thrown)
 {
-    JsTryFrame f;
+    JsTryFrame f = {0};
     f.prev = js->try_top;
     f.depth = js->call_depth;
     js->try_top = &f;
@@ -4716,7 +4716,7 @@ static void exec_try_catch(HpeJs *js, JsEnv *env, JsNode *cc, JsValue thrown, Fl
 static void exec_try_finally(HpeJs *js, JsEnv *env, JsNode *fb, Flow *flow, int *pending,
                              JsValue *rethrown)
 {
-    JsTryFrame f;
+    JsTryFrame f = {0};
     f.prev = js->try_top;
     f.depth = js->call_depth;
     js->try_top = &f;
@@ -4786,7 +4786,7 @@ static Flow exec_switch(HpeJs *js, JsEnv *env, JsNode *n)
     Flow none = flow_none();
     JsValue test = eval_expr(js, env, n->kids[0]);
     JsEnv *senv = js_env_new(js, env);
-    int i, matched = -1, default_idx = -1;
+    int i = 0, matched = -1, default_idx = -1;
 
     for (i = 1; i < n->kid_count; i++) {
         JsNode *clause = n->kids[i];
@@ -4842,7 +4842,7 @@ static Flow exec_label(HpeJs *js, JsEnv *env, JsNode *n)
     JsNode *inner = n->kids[0];
 
     if (is_loop_node(inner)) {
-        const char *stack[32];
+        const char *stack[32] = {0};
         int depth = 0;
         JsNode *cur = n;
 
@@ -5054,7 +5054,7 @@ static const struct {
  */
 static Flow exec_stmt(HpeJs *js, JsEnv *env, JsNode *n)
 {
-    size_t i;
+    size_t i = 0;
 
     if (!n)
         return flow_none();
@@ -5112,7 +5112,7 @@ enum { MOD_PENDING = 0, MOD_RUNNING = 1, MOD_DONE = 2 };
  */
 static JsModule *module_find(HpeJs *js, const char *path)
 {
-    JsModule *m;
+    JsModule *m = NULL;
     for (m = js->modules; m; m = m->next)
         if (!strcmp(m->path, path))
             return m;
@@ -5137,7 +5137,7 @@ static JsModule *module_find(HpeJs *js, const char *path)
  */
 static JsModule *module_load(HpeJs *js, const char *spec, const char *from_dir)
 {
-    char path[1024];
+    char path[1024] = {0};
     char *src = NULL;
     JsModule *m = NULL;
 
@@ -5200,7 +5200,7 @@ static void module_fill_ns(HpeJs *js, JsModule *m, JsNode *prog);
  */
 static JsModule *module_run(HpeJs *js, JsModule *m)
 {
-    JsNode *prog;
+    JsNode *prog = NULL;
     JsModule *prev_mod = NULL;
     const char *prev_dir = NULL;
     char cur_dir[1024] = {0};
@@ -5282,7 +5282,7 @@ static void ns_define_local_decl(HpeJs *js, JsModule *m, JsEnv *env, JsNode *d)
         if (d->str && slot)
             ns_define(js, m, d->str, *slot);
     } else if (d->kind == JS_N_VAR) {
-        int k;
+        int k = 0;
         for (k = 0; k < d->kid_count; k++) {
             JsNode *one = d->kids[k];
             if (one && one->kids[0] && one->kids[0]->kind == JS_N_IDENT) {
@@ -5386,7 +5386,7 @@ static void ns_fill_star(HpeJs *js, JsModule *m, JsNode *ex)
     JsModule *from = (ex->kids[0] && ex->kids[0]->kind == JS_N_STR)
                          ? module_run(js, module_load(js, ex->kids[0]->str, js->current_dir))
                          : NULL;
-    char **keys;
+    char **keys = NULL;
     int nk = 0, k = 0;
 
     if (!from)
@@ -5493,7 +5493,7 @@ static Flow export_stmt(HpeJs *js, JsEnv *env, JsNode *n)
  */
 static Flow import_stmt(HpeJs *js, JsEnv *env, JsNode *n)
 {
-    JsModule *m;
+    JsModule *m = NULL;
     Flow flow = flow_none();
     if (n->op == 1) {
         if (n->kids[0] && n->kids[0]->kind == JS_N_STR)
@@ -6105,7 +6105,7 @@ static JsValue native_parse_float(HpeJs *js, JsValue thisv, JsValue *args, int a
  */
 static JsValue native_is_nan(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
-    double d;
+    double d = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     d = js_to_number(js, arg_at(args, argc, 0));
@@ -6128,7 +6128,7 @@ static JsValue native_is_nan(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
  */
 static JsValue native_is_finite(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud)
 {
-    double d;
+    double d = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     d = js_to_number(js, arg_at(args, argc, 0));
@@ -6317,7 +6317,7 @@ static int unescape_at(const char **p)
     if (s[0] != '%' || s[1] == '\0')
         return -1;
     if (s[1] == 'u') {
-        int i;
+        int i = 0;
         for (i = 0; i < 4; i++) {
             int d = s[2 + i] ? uri_hex((unsigned char)s[2 + i]) : -1;
             if (d < 0)
@@ -6457,7 +6457,7 @@ static JsValue string_charCodeAt(HpeJs *js, JsValue thisv, JsValue *a, int argc,
     int k = 0;
     HPE_UNUSED(ud);
     while (k < i && *p) {
-        uint32_t cp;
+        uint32_t cp = 0;
         p += hpe_utf8_next(p, &cp);
         k++;
     }
@@ -6497,7 +6497,7 @@ static JsValue string_indexOf(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
             const char *p = s;
             int k = 0;
             while (k < from && *p) {
-                uint32_t cp;
+                uint32_t cp = 0;
                 p += hpe_utf8_next(p, &cp);
                 k++;
             }
@@ -6555,7 +6555,7 @@ static size_t utf8_offset(const char *s, int i)
     const char *p = s;
     int k = 0;
     while (k < i && *p) {
-        uint32_t cp;
+        uint32_t cp = 0;
         p += hpe_utf8_next(p, &cp);
         k++;
     }
@@ -6813,7 +6813,7 @@ static JsValue string_pad(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
     int target = argc > 0 ? (int)js_to_number(js, a[0]) : 0;
     char *pad = argc > 1 ? js_to_string(js, a[1]) : " ";
     int cur = utf8_len(s);
-    int fill, plen, i, o = 0;
+    int fill = 0, plen = 0, i = 0, o = 0;
     char *out = NULL;
     HPE_UNUSED(ud);
     if (target <= cur || !pad || !*pad)
@@ -6943,7 +6943,7 @@ static char *repl_grow(HpeJs *js, char *out, size_t o, size_t *cap, size_t need)
 static char *repl_value(HpeJs *js, JsValue rep, const char *n, const char *s, const char *hit)
 {
     if (js_is_callable(rep)) {
-        JsValue args[3];
+        JsValue args[3] = {0};
 
         args[0] = js_string(js, n);
         args[1] = js_num((double)(hit - s));
@@ -7181,7 +7181,7 @@ static JsObj *arr_of(JsValue thisv)
  */
 static JsObj *species_ctor(HpeJs *js, JsValue thisv, JsObj *fallback)
 {
-    JsValue ctor, species, made;
+    JsValue ctor = {0}, species = {0}, made = {0};
     if (thisv.t != JS_OBJ || !thisv.obj)
         return fallback;
     ctor = member_get(js, NULL, thisv, "constructor", 0);
@@ -7226,7 +7226,7 @@ static JsObj *species_array(HpeJs *js, JsValue thisv, JsObj *fallback)
  */
 static JsValue array_join_impl(HpeJs *js, JsObj *src, const char *sep)
 {
-    char buf[8];
+    char buf[8] = {0};
     size_t cap = 64, o = 0;
     char *out = (char *)hpe_js_alloc(js, cap);
     int i, len = array_length(js, src);
@@ -7854,7 +7854,7 @@ static JsValue array_findIndex(HpeJs *js, JsValue thisv, JsValue *a, int argc, v
 static JsValue array_reduce(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     JsObj *src = arr_of(thisv);
-    int len, i = 0;
+    int len = 0, i = 0;
     JsValue acc = {0};
     HPE_UNUSED(ud);
     if (!src || !js_is_callable(arg_at(a, argc, 0)))
@@ -8149,7 +8149,7 @@ static JsValue array_sort(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
             JsValue y = array_get_index(js, src, j);
             int c = 0;
             if (has_cmp) {
-                JsValue args[2];
+                JsValue args[2] = {0};
                 double d = 0;
                 args[0] = x;
                 args[1] = y;
@@ -8401,7 +8401,7 @@ static JsValue native_array_from(HpeJs *js, JsValue thisv, JsValue *a, int argc,
     for (i = 0; i < n; i++) {
         JsValue v = js_iter_at(js, src, i);
         if (js_is_callable(fn)) {
-            JsValue args[2];
+            JsValue args[2] = {0};
             args[0] = v;
             args[1] = js_num((double)i);
             v = call_value(js, NULL, fn, js_undef(), args, 2, 0);
@@ -8499,7 +8499,7 @@ static JsValue object_values(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (v.t == JS_OBJ && v.obj) {
-        char **keys;
+        char **keys = NULL;
         int nk = 0, i = 0;
         js_obj_own_keys(v.obj, &keys, &nk);
         for (i = 0; i < nk; i++)
@@ -8527,7 +8527,7 @@ static JsValue object_entries(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (v.t == JS_OBJ && v.obj) {
-        char **keys;
+        char **keys = NULL;
         int nk = 0, i = 0;
         js_obj_own_keys(v.obj, &keys, &nk);
         for (i = 0; i < nk; i++) {
@@ -8781,7 +8781,7 @@ static JsValue object_set_prototype_of(HpeJs *js, JsValue thisv, JsValue *a, int
  */
 static JsValue object_this_toString(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    char buf[64];
+    char buf[64] = {0};
     HPE_UNUSED(a);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
@@ -8880,7 +8880,7 @@ static JsValue object_get_own_property_names(HpeJs *js, JsValue thisv, JsValue *
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (v.t == JS_OBJ && v.obj) {
-        int i;
+        int i = 0;
         if (v.obj->kind == JS_OBJ_ARRAY) {
             int len = array_length(js, v.obj);
             for (i = 0; i < len; i++) {
@@ -9376,7 +9376,7 @@ static void json_quote(JSBuf *b, const char *s)
             break;
         default:
             if (*p < 0x20) {
-                char tmp[8];
+                char tmp[8] = {0};
                 snprintf(tmp, sizeof(tmp), "\\u%04x", *p);
                 jsbuf_add(b, tmp, 6);
             } else {
@@ -9441,8 +9441,8 @@ static void json_write_array(HpeJs *js, JSBuf *b, JsObj *o, int depth)
  */
 static void json_write_object(HpeJs *js, JSBuf *b, JsValue v, JsObj *o, int depth)
 {
-    char **keys;
-    int nk, i, first = 1;
+    char **keys = NULL;
+    int nk = 0, i = 0, first = 1;
 
     js_obj_own_keys(o, &keys, &nk);
     jsbuf_add(b, "{", 1);
@@ -9509,7 +9509,7 @@ static int json_write_date(HpeJs *js, JSBuf *b, JsValue v, int depth)
  */
 static void json_write_num(HpeJs *js, JSBuf *b, JsValue v)
 {
-    char *s;
+    char *s = NULL;
     if (v.num != v.num || isinf(v.num)) {
         jsbuf_add(b, "null", 4);
         return;
@@ -9593,7 +9593,7 @@ static int json_write(HpeJs *js, JSBuf *b, JsValue v, int depth)
  */
 static JsValue json_stringify(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JSBuf b;
+    JSBuf b = {0};
     JsValue v = arg_at(a, argc, 0);
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
@@ -9715,7 +9715,7 @@ static char json_escape_simple(char e, char c)
  */
 static JsValue json_parse_string(JsonP *j)
 {
-    char *buf;
+    char *buf = NULL;
     size_t cap = 64, n = 0;
     j->p++; /* opening quote */
     buf = (char *)hpe_js_alloc(j->js, cap);
@@ -9872,7 +9872,7 @@ static JsValue json_parse_value(JsonP *j)
  */
 static JsValue json_parse(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JsonP j;
+    JsonP j = {0};
     JsValue v = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
@@ -9920,7 +9920,7 @@ static JsValue regex_obj_new(HpeJs *js, const char *pattern, const char *flags)
 
 static int regex_is_global(JsValue thisv)
 {
-    JsValue fl;
+    JsValue fl = {0};
     const char *s = NULL;
     if (thisv.t != JS_OBJ || !thisv.obj)
         return 0;
@@ -9944,7 +9944,7 @@ static int regex_is_global(JsValue thisv)
  */
 static int regex_uses_last_index(JsValue thisv)
 {
-    JsValue fl;
+    JsValue fl = {0};
     const char *s = NULL;
     if (thisv.t != JS_OBJ || !thisv.obj)
         return 0;
@@ -9966,7 +9966,7 @@ static int regex_uses_last_index(JsValue thisv)
  */
 static int regex_last_index(JsValue thisv)
 {
-    JsValue li;
+    JsValue li = {0};
     double d = 0;
     if (thisv.t != JS_OBJ || !thisv.obj)
         return 0;
@@ -10443,7 +10443,7 @@ static JsValue string_replace_plain(HpeJs *js, const char *s, JsValue needle, Js
     if (!hit)
         return js_string(js, s);
     if (js_is_callable(rep)) {
-        JsValue args[3];
+        JsValue args[3] = {0};
         JsValue r = {0};
 
         args[0] = js_string(js, n);
@@ -10492,7 +10492,7 @@ static JsValue string_replace_plain(HpeJs *js, const char *s, JsValue needle, Js
 static int string_symbol_delegate(HpeJs *js, JsValue needle, const char *sym,
                                   JsValue *args, int argc, JsValue *out)
 {
-    JsValue method;
+    JsValue method = {0};
     if (needle.t != JS_OBJ || !needle.obj)
         return 0;
     method = member_get(js, NULL, needle, sym, 0);
@@ -10581,7 +10581,7 @@ static JsValue match_regex_global(HpeJs *js, HpeRegex *re, const char *s)
  */
 static JsValue match_regex_once(HpeJs *js, HpeRegex *re, const char *s, int total)
 {
-    int caps[RE_CAPS];
+    int caps[RE_CAPS] = {0};
     int i = 0, m = 0;
     for (i = 0; i < RE_CAPS; i++)
         caps[i] = -1;
@@ -10786,7 +10786,7 @@ static JsValue map_set_impl(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
         return thisv;
     idx = map_locate(js, o, key, 1);
     if (idx.t == JS_NUM && idx.num >= 0) {
-        char buf[24];
+        char buf[24] = {0};
         snprintf(buf, sizeof(buf), "v%d", (int)idx.num);
         js_obj_set(js, o, buf, val);
     } else {
@@ -11142,7 +11142,7 @@ static JsValue all_hook_err(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
  */
 static JsValue promise_ctor_native(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JsObj *p;
+    JsObj *p = NULL;
     PromiseHooks *h = NULL;
     HPE_UNUSED(ud);
     if (thisv.t == JS_OBJ && thisv.obj && thisv.obj->kind == JS_OBJ_PROMISE)
@@ -11405,7 +11405,7 @@ static JsValue function_call(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 static JsValue function_apply(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     JsValue arr = arg_at(a, argc, 1);
-    int n = 0, i;
+    int n = 0, i = 0;
     JsValue *args = NULL;
     HPE_UNUSED(ud);
     if (!js_is_callable(thisv))
@@ -11500,10 +11500,10 @@ static JsValue function_this_toString(HpeJs *js, JsValue thisv, JsValue *a, int 
  */
 static JsValue function_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JSBuf src;
+    JSBuf src = {0};
     int i = 0;
     const char *body = "";
-    JsNode *prog, *fn_node = NULL;
+    JsNode *prog = NULL, *fn_node = NULL;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     jsbuf_init(&src);
@@ -11553,7 +11553,7 @@ static JsValue function_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
 
 static JsValue native_string_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JsValue v;
+    JsValue v = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (argc == 0)
@@ -11583,7 +11583,7 @@ static JsValue native_string_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc
  */
 static JsValue string_from_char_code(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JSBuf b;
+    JSBuf b = {0};
     int i = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
@@ -11616,7 +11616,7 @@ static JsValue string_from_char_code(HpeJs *js, JsValue thisv, JsValue *a, int a
  */
 static JsValue string_from_code_point(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JSBuf b;
+    JSBuf b = {0};
     int i = 0;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
@@ -11741,7 +11741,7 @@ static int utf8_strlen_n(const char *s, size_t bytes)
     size_t i = 0;
     int n = 0;
     while (i < bytes && s[i]) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(s + i, &cp);
         (void)cp;
         i += (size_t)k;
@@ -12288,7 +12288,7 @@ static JsValue set_foreach(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
     JsValue cb = arg_at(a, argc, 0);
     HPE_UNUSED(ud);
     if (o && o->payload_obj && js_is_callable(cb)) {
-        char **keys;
+        char **keys = NULL;
         int nk = 0, i = 0;
         js_obj_own_keys(o->payload_obj, &keys, &nk);
         for (i = 0; i < nk; i++) {
@@ -12326,7 +12326,7 @@ static JsValue map_size_fn(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
         return js_num(0);
     if (o->class_name && !strcmp(o->class_name, "Set")) {
         int n = 0;
-        char **keys;
+        char **keys = NULL;
         if (o->payload_obj) {
             js_obj_own_keys(o->payload_obj, &keys, &n);
             free(keys);
@@ -12825,7 +12825,7 @@ static JsObj *ctor_of(HpeJs *js, const char *name)
  */
 static void install_object_ctor(HpeJs *js)
 {
-    JsObj *oc;
+    JsObj *oc = NULL;
 
     make_ctor(js, "Object", native_object_ctor, NULL, js->object_proto);
     oc = ctor_of(js, "Object");
@@ -12858,7 +12858,7 @@ static void install_object_ctor(HpeJs *js)
  */
 static void install_array_ctor(HpeJs *js)
 {
-    JsObj *ac;
+    JsObj *ac = NULL;
 
     make_ctor(js, "Array", native_array_ctor, NULL, js->array_proto);
     ac = ctor_of(js, "Array");
@@ -12929,7 +12929,7 @@ static JsValue string_raw(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
  */
 static void install_string_ctor(HpeJs *js)
 {
-    JsObj *sc;
+    JsObj *sc = NULL;
 
     make_ctor(js, "String", native_string_ctor, NULL, js->string_proto);
     sc = ctor_of(js, "String");
@@ -12984,7 +12984,7 @@ static int bigint_str_ok(const char *s, int radix)
  */
 static JsValue native_bigint_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    char buf[64];
+    char buf[64] = {0};
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (argc == 0)
@@ -13133,7 +13133,7 @@ static void install_bigint_ctor(HpeJs *js)
  */
 static void install_number_ctor(HpeJs *js)
 {
-    JsObj *nc;
+    JsObj *nc = NULL;
 
     make_ctor(js, "Number", native_number_ctor, NULL, js->number_proto);
     nc = ctor_of(js, "Number");
@@ -13178,7 +13178,7 @@ static void install_error_ctors(HpeJs *js)
  */
 static void install_promise_ctor(HpeJs *js)
 {
-    JsObj *pc;
+    JsObj *pc = NULL;
 
     make_ctor(js, "Promise", promise_ctor_native, NULL, js->promise_proto);
     pc = ctor_of(js, "Promise");
@@ -13243,7 +13243,7 @@ typedef struct MathFn {
  */
 static void install_math_fn_table(HpeJs *js, JsObj *math)
 {
-    size_t i;
+    size_t i = 0;
     static const MathFn fns[] = {
         { "abs", math_abs, NULL },     { "ceil", math_ceil, NULL },
         { "floor", math_floor, NULL }, { "trunc", math_trunc, NULL },
@@ -13373,7 +13373,7 @@ static struct {
  */
 static int console_slot(const char *label, int create)
 {
-    int i, free_slot = -1;
+    int i = 0, free_slot = -1;
     for (i = 0; i < HPE_CONSOLE_SLOTS; i++) {
         if (g_console_timers[i].label[0] && !strcmp(g_console_timers[i].label, label))
             return i;
@@ -13801,7 +13801,7 @@ static JsValue proxy_new_call(HpeJs *js, JsObj *proxy, JsValue *args, int argc, 
 static JsValue fund_get(HpeJs *js, JsValue target, const char *key, JsValue receiver)
 {
     if (target.t == JS_OBJ && proxy_is(target.obj)) {
-        JsValue out;
+        JsValue out = {0};
         if (proxy_get(js, target.obj, receiver, key, &out))
             return out;
         target = js_objval(target.obj->proxy_target);
@@ -13865,7 +13865,7 @@ static JsValue fund_own_keys(HpeJs *js, JsValue target)
 {
     JsObj *arr = js_array_new(js);
     char **keys = NULL;
-    int nk = 0, i;
+    int nk = 0, i = 0;
     if (target.t != JS_OBJ || !target.obj)
         return js_objval(arr);
     if (proxy_is(target.obj)) {
@@ -14299,7 +14299,7 @@ static void install_proxy_reflect(HpeJs *js)
  */
 static const char *weak_key(HpeJs *js, JsValue v)
 {
-    char buf[64];
+    char buf[64] = {0};
     if (v.t != JS_OBJ || !v.obj)
         return NULL;
     snprintf(buf, sizeof(buf), "o:%p", (void *)v.obj);
@@ -14319,7 +14319,7 @@ static const char *weak_key(HpeJs *js, JsValue v)
 static JsObj *weak_store(HpeJs *js, JsValue thisv, const char *cls, int line)
 {
     if (thisv.t != JS_OBJ || !thisv.obj || thisv.obj->kind != JS_OBJ_WEAKMAP) {
-        char msg[64];
+        char msg[64] = {0};
         snprintf(msg, sizeof(msg), "Method %s called on incompatible receiver", cls);
         js_error(js, line, "%s", msg);
         return NULL;
@@ -14589,7 +14589,7 @@ static JsValue weakref_deref(HpeJs *js, JsValue thisv, JsValue *a, int argc, voi
  */
 static JsValue native_finreg_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JsObj *o;
+    JsObj *o = NULL;
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (!js_is_callable(arg_at(a, argc, 0)))
@@ -14618,7 +14618,7 @@ static JsValue native_finreg_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc
  */
 static JsValue finreg_register(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    char buf[64];
+    char buf[64] = {0};
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj || !thisv.obj->payload_obj)
         return js_undef();
@@ -14644,7 +14644,7 @@ static JsValue finreg_register(HpeJs *js, JsValue thisv, JsValue *a, int argc, v
  */
 static JsValue finreg_unregister(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    char buf[64];
+    char buf[64] = {0};
     HPE_UNUSED(ud);
     if (thisv.t != JS_OBJ || !thisv.obj || !thisv.obj->payload_obj)
         return js_bool(0);
@@ -14785,7 +14785,7 @@ HpeJs *hpe_js_create(void)
  */
 void hpe_js_destroy(HpeJs *js)
 {
-    JsBlock *b;
+    JsBlock *b = NULL;
     JsModule *m = NULL;
     if (!js)
         return;
@@ -14846,7 +14846,7 @@ void hpe_js_set_global_host(HpeJs *js, const char *name, void *ptr, int type,
  */
 static int eval_common(HpeJs *js, const char *source, int module, char *errbuf, size_t errbuf_size)
 {
-    JsNode *prog;
+    JsNode *prog = NULL;
     JsTryFrame frame = {0};
     int i = 0;
 
@@ -14956,7 +14956,7 @@ static int eval_source_has_strict(const char *src)
  */
 static JsValue js_eval_in_env(HpeJs *js, const char *source, JsEnv *env)
 {
-    JsNode *prog;
+    JsNode *prog = NULL;
     JsValue result = js_undef();
     int i = 0;
     if (env->strict && !eval_source_has_strict(source)) {
@@ -15044,7 +15044,7 @@ int hpe_js_eval_module(HpeJs *js, const char *source, const char *dir, char *err
  */
 int hpe_js_call(HpeJs *js, JsValue callee, JsValue thisv, JsValue *args, int argc)
 {
-    JsTryFrame frame;
+    JsTryFrame frame = {0};
     if (!js)
         return -1;
     frame.prev = js->try_top;

@@ -68,7 +68,7 @@ void hpe_canvas_notify(void)
 
 HpeCanvas *hpe_canvas_find(const HpeDomNode *node)
 {
-    size_t i;
+    size_t i = 0;
     if (!node)
         return NULL;
     for (i = 0; i < g_count; i++)
@@ -134,7 +134,7 @@ static int canvas_attr_size(const HpeDomNode *node, const char *name, int fallba
  */
 HpeCanvas *hpe_canvas_get(HpeDomNode *node)
 {
-    HpeCanvas *c;
+    HpeCanvas *c = NULL;
     int w = 0, h = 0;
     if (!node || !node->tag || strcmp(node->tag, "canvas"))
         return NULL;
@@ -166,7 +166,7 @@ HpeCanvas *hpe_canvas_get(HpeDomNode *node)
  */
 void hpe_canvas_shutdown(void)
 {
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < g_count; i++) {
         hpe_pixmap_free(&g_entries[i].surface->pm);
         hpe_free(g_entries[i].surface);
@@ -247,7 +247,7 @@ static float max4f(float a, float b, float c2, float d)
 
 static void canvas_put_pixel(HpeCanvas *c, int x, int y, HpeColor col)
 {
-    uint32_t src, dst, sr, sa, dr, da, out;
+    uint32_t src = 0, dst = 0, sr = 0, sa = 0, dr = 0, da = 0, out = 0;
     unsigned r = 0, g = 0, b = 0, a = 0;
     if (x < 0 || y < 0 || x >= c->pm.width || y >= c->pm.height)
         return;
@@ -339,7 +339,7 @@ static HpeColor canvas_with_alpha(const HpeCanvas *c, HpeColor col)
 static void canvas_fill_quad(HpeCanvas *c, float x0, float y0, float x1, float y1,
                              float x2, float y2, float x3, float y3, HpeColor col)
 {
-    int y, ymin, ymax;
+    int y = 0, ymin = 0, ymax = 0;
     col = canvas_with_alpha(c, col);
     ymin = (int)floorf(min4f(y0, y1, y2, y3));
     ymax = (int)ceilf(max4f(y0, y1, y2, y3));
@@ -383,7 +383,7 @@ static void canvas_fill_quad(HpeCanvas *c, float x0, float y0, float x1, float y
  */
 void hpe_canvas_fill_rect(HpeCanvas *c, float x, float y, float w, float h)
 {
-    float ax, ay, bx, by, cx2, cy2, dx, dy;
+    float ax = 0, ay = 0, bx = 0, by = 0, cx2 = 0, cy2 = 0, dx = 0, dy = 0;
     if (!c || w <= 0.0f || h <= 0.0f)
         return;
     canvas_tf(c, x, y, &ax, &ay);
@@ -413,14 +413,14 @@ void hpe_canvas_fill_rect(HpeCanvas *c, float x, float y, float w, float h)
 static void canvas_erase_quad(HpeCanvas *c, float x0, float y0, float x1, float y1,
                               float x2, float y2, float x3, float y3)
 {
-    int ymin, ymax, y, x, xa, xb;
+    int ymin = 0, ymax = 0, y = 0, x = 0, xa = 0, xb = 0;
     float ey[4] = {y0, y1, y2, y3};
     float ex[4] = {x0, x1, x2, x3};
     ymin = (int)floorf(min4f(y0, y1, y2, y3));
     ymax = (int)ceilf(max4f(y0, y1, y2, y3));
     for (y = ymin; y <= ymax; y++) {
         float ty = (float)y + 0.5f, xs[2];
-        int nx = 0, i;
+        int nx = 0, i = 0;
         for (i = 0; i < 4; i++) {
             int j = (i + 1) & 3;
             if ((ey[i] <= ty && ey[j] > ty) || (ey[j] <= ty && ey[i] > ty)) {
@@ -453,7 +453,7 @@ static void canvas_erase_quad(HpeCanvas *c, float x0, float y0, float x1, float 
  */
 void hpe_canvas_clear_rect(HpeCanvas *c, float x, float y, float w, float h)
 {
-    float ax, ay, bx, by, cx2, cy2, dx, dy;
+    float ax = 0, ay = 0, bx = 0, by = 0, cx2 = 0, cy2 = 0, dx = 0, dy = 0;
     if (!c || w <= 0.0f || h <= 0.0f)
         return;
     canvas_tf(c, x, y, &ax, &ay);
@@ -480,7 +480,7 @@ void hpe_canvas_clear_rect(HpeCanvas *c, float x, float y, float w, float h)
 static void canvas_brush_line(HpeCanvas *c, float x0, float y0, float x1, float y1,
                               HpeColor col)
 {
-    float ax, ay, bx, by, dx, dy, len, step, t;
+    float ax = 0, ay = 0, bx = 0, by = 0, dx = 0, dy = 0, len = 0, step = 0, t = 0;
     int r = (int)ceilf(c->line_width * 0.5f);
     int ix = 0, iy = 0;
     if (r < 0) r = 0;
@@ -584,7 +584,7 @@ void hpe_canvas_move_to(HpeCanvas *c, float x, float y)
  */
 void hpe_canvas_line_to(HpeCanvas *c, float x, float y)
 {
-    int i;
+    int i = 0;
     if (!c || c->path_count >= HPE_CANVAS_PATH_MAX)
         return;
     if (c->path_count == 0) {
@@ -615,7 +615,7 @@ void hpe_canvas_line_to(HpeCanvas *c, float x, float y)
  */
 void hpe_canvas_arc(HpeCanvas *c, float x, float y, float r, float a0, float a1, int ccw)
 {
-    float sweep, steps, t, px, py, ang;
+    float sweep = 0, steps = 0, t = 0, px = 0, py = 0, ang = 0;
     int i = 0, n = 0;
     if (!c || r <= 0.0f)
         return;
@@ -655,7 +655,7 @@ void hpe_canvas_arc(HpeCanvas *c, float x, float y, float r, float a0, float a1,
  */
 static void canvas_fill_subpath(HpeCanvas *c, int start, int end, HpeColor col)
 {
-    int y, ymin = 0x7fffffff, ymax = -0x7fffffff;
+    int y = 0, ymin = 0x7fffffff, ymax = -0x7fffffff;
     float miny = 0, maxy = 0;
     int i = 0;
     col = canvas_with_alpha(c, col);
@@ -676,7 +676,7 @@ static void canvas_fill_subpath(HpeCanvas *c, int start, int end, HpeColor col)
         ymax = (int)ceilf(maxy);
         for (y = ymin; y <= ymax; y++) {
             float tyv = (float)y + 0.5f, xs[HPE_CANVAS_PATH_MAX];
-            int nx = 0, j;
+            int nx = 0, j = 0;
             for (j = start; j < end; j++) {
                 int k = j + 1 >= end ? start : j + 1;
                 if ((ty[j] <= tyv && ty[k] > tyv) || (ty[k] <= tyv && ty[j] > tyv)) {
@@ -714,7 +714,7 @@ static void canvas_fill_subpath(HpeCanvas *c, int start, int end, HpeColor col)
  */
 void hpe_canvas_fill_path(HpeCanvas *c)
 {
-    int start, i;
+    int start = 0, i = 0;
     if (!c || c->path_count < 3)
         return;
     start = 0;
@@ -737,7 +737,7 @@ void hpe_canvas_fill_path(HpeCanvas *c)
  */
 void hpe_canvas_stroke_path(HpeCanvas *c)
 {
-    int i;
+    int i = 0;
     if (!c || c->path_count < 2)
         return;
     for (i = 1; i < c->path_count; i++) {
@@ -804,7 +804,7 @@ void hpe_canvas_save(HpeCanvas *c)
  */
 void hpe_canvas_restore(HpeCanvas *c)
 {
-    int i;
+    int i = 0;
     if (!c || c->stack_count <= 0)
         return;
     i = --c->stack_count;
@@ -925,7 +925,7 @@ void hpe_canvas_set_transform(HpeCanvas *c, float a, float b, float cc, float d,
 
 void hpe_canvas_get_image_data(HpeCanvas *c, int x, int y, int w, int h, uint8_t *out)
 {
-    int i, j, k = 0;
+    int i = 0, j = 0, k = 0;
     if (!c || !out)
         return;
     for (j = y; j < y + h; j++) {
@@ -957,7 +957,7 @@ void hpe_canvas_get_image_data(HpeCanvas *c, int x, int y, int w, int h, uint8_t
  */
 void hpe_canvas_put_image_data(HpeCanvas *c, int x, int y, int w, int h, const uint8_t *in)
 {
-    int i, j, k = 0;
+    int i = 0, j = 0, k = 0;
     if (!c || !in)
         return;
     for (j = y; j < y + h; j++) {

@@ -55,7 +55,7 @@ static int bi_digit(char c)
  */
 static HpeBigInt *bi_new(HpeJs *js, int cap)
 {
-    HpeBigInt *a;
+    HpeBigInt *a = NULL;
     if (cap < 1)
         cap = 1;
     a = (HpeBigInt *)hpe_js_alloc(js, sizeof(HpeBigInt));
@@ -139,7 +139,7 @@ static void bi_apply_sign(HpeBigInt *a, int sign)
  */
 static int bi_cmp_abs(const HpeBigInt *a, const HpeBigInt *b)
 {
-    int i;
+    int i = 0;
     if (a->n != b->n)
         return a->n < b->n ? -1 : 1;
     for (i = a->n - 1; i >= 0; i--)
@@ -159,7 +159,7 @@ static int bi_cmp_abs(const HpeBigInt *a, const HpeBigInt *b)
  */
 static HpeBigInt *bi_add_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
 {
-    int i, m = a->n > b->n ? a->n : b->n;
+    int i = 0, m = a->n > b->n ? a->n : b->n;
     HpeBigInt *r = bi_new(js, m + 1);
     uint64_t carry = 0;
     for (i = 0; i < m; i++) {
@@ -191,7 +191,7 @@ static HpeBigInt *bi_add_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
  */
 static void bi_sub_abs_inplace(HpeBigInt *a, const HpeBigInt *b)
 {
-    int i;
+    int i = 0;
     int64_t borrow = 0;
     for (i = 0; i < a->n; i++) {
         int64_t d = (int64_t)a->limb[i] - borrow - (i < b->n ? (int64_t)b->limb[i] : 0);
@@ -237,7 +237,7 @@ static HpeBigInt *bi_sub_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
  */
 static HpeBigInt *bi_mul_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
 {
-    int i, j, n = a->n + b->n;
+    int i = 0, j = 0, n = a->n + b->n;
     HpeBigInt *r = bi_new(js, n + 1);
     for (i = 0; i < a->n; i++) {
         uint64_t carry = 0;
@@ -293,7 +293,7 @@ static void bi_set_bit(HpeBigInt *a, int i)
  */
 static void bi_shl1(HpeBigInt *a)
 {
-    int i;
+    int i = 0;
     uint32_t carry = 0;
     for (i = 0; i < a->n; i++) {
         uint32_t v = (uint32_t)(a->limb[i] >> 31);
@@ -381,7 +381,7 @@ static void bi_divmod_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b, Hpe
  */
 static void bi_to_twos(const HpeBigInt *a, uint32_t *out, int nl)
 {
-    int i;
+    int i = 0;
     memset(out, 0, (size_t)nl * sizeof(uint32_t));
     if (a->sign >= 0) {
         for (i = 0; i < a->n && i < nl; i++)
@@ -473,7 +473,7 @@ static char *bi_to_radix(HpeJs *js, const HpeBigInt *a, int radix)
 {
     char *buf = (char *)hpe_js_alloc(js, (size_t)a->n * 33 + 8);
     HpeBigInt *t = NULL;
-    int len = 0, i;
+    int len = 0, i = 0;
     if (bi_is_zero(a)) {
         buf[0] = '0';
         buf[1] = '\0';
@@ -553,7 +553,7 @@ int js_is_bigint(JsValue v)
  */
 static JsValue bi_value(HpeBigInt *a)
 {
-    JsValue v;
+    JsValue v = {0};
     v.t = JS_BIGINT;
     v.num = 0;
     v.str = NULL;
@@ -659,7 +659,7 @@ int js_bigint_sign(JsValue v)
  */
 double js_bigint_to_number(JsValue v)
 {
-    const HpeBigInt *a;
+    const HpeBigInt *a = NULL;
     double d = 0.0;
     int i = 0;
     if (!js_is_bigint(v))
@@ -756,7 +756,7 @@ JsValue js_bigint_mul(HpeJs *js, JsValue l, JsValue r)
  */
 JsValue js_bigint_divmod(HpeJs *js, JsValue l, JsValue r, int want_rem)
 {
-    HpeBigInt *q, *rem;
+    HpeBigInt *q = NULL, *rem = NULL;
     if (js_bigint_is_zero(r))
         js_throw_value(js, js_make_error(js, "RangeError", "Division by zero"));
     bi_divmod_abs(js, (const HpeBigInt *)l.big, (const HpeBigInt *)r.big, &q, &rem);
@@ -815,7 +815,7 @@ int js_bigint_cmp(JsValue l, JsValue r)
  */
 static int bi_bitlen(const HpeBigInt *a)
 {
-    int i;
+    int i = 0;
     if (a->sign == 0)
         return 0;
     for (i = a->n * 32; i > 0; i--)
@@ -1008,7 +1008,7 @@ JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
     const HpeBigInt *src = (const HpeBigInt *)l.big;
     double dv = js_bigint_to_number(r);
     long long n = 0;
-    int sign = src->sign, i, lost = 0;
+    int sign = src->sign, i = 0, lost = 0;
     HpeBigInt *a = NULL;
     if (dv < 0)
         js_throw_value(js, js_make_error(js, "RangeError", "BigInt shift count must be non-negative"));
@@ -1051,7 +1051,7 @@ JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
  */
 JsValue js_bigint_asn(HpeJs *js, double bits, JsValue v, int signedp)
 {
-    int nb, nl;
+    int nb = 0, nl = 0;
     uint32_t *t = NULL;
     if (bits != bits || bits < 0 || bits > 1e15)
         js_throw_value(js, js_make_error(js, "RangeError", "Invalid bit length"));

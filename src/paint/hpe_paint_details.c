@@ -80,7 +80,7 @@ static void fill_triangle(HpePixmap *pm, float x, float y, int open, HpeColor co
  */
 void hpe_paint_summary_marker(HpePixmap *pm, const HpeBox *box, HpeRect bb, int open)
 {
-    float size, y, x;
+    float size = 0, y = 0, x = 0;
 
     if (!pm || !box)
         return;
@@ -105,7 +105,7 @@ void hpe_paint_summary_marker(HpePixmap *pm, const HpeBox *box, HpeRect bb, int 
  */
 void hpe_paint_dialog_backdrop(HpePixmap *pm, float y)
 {
-    HpeRect area;
+    HpeRect area = {0};
     if (!pm || !pm->pixels)
         return;
     if (y < 0.0f)

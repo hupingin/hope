@@ -73,7 +73,7 @@ int hpe_sel_has(const HpeEngine *engine)
  */
 static HpeBox *sel_hit_box(HpeBox *box, float x, float y)
 {
-    HpeBox *child, *r;
+    HpeBox *child = NULL, *r = NULL;
     if (!box)
         return NULL;
     for (child = box->first_child; child; child = child->next) {
@@ -100,7 +100,7 @@ static HpeBox *sel_hit_box(HpeBox *box, float x, float y)
  */
 static HpeBox *sel_run_owner(HpeBox *box, const HpeTextRun *run)
 {
-    HpeBox *child, *r;
+    HpeBox *child = NULL, *r = NULL;
     if (!box || !run->text)
         return NULL;
     if (box->kind == HPE_BOX_TEXT && box->node && box->text &&
@@ -132,7 +132,7 @@ static int sel_run_boff(const HpeTextRun *run, float x, float fx)
     float acc = 0.0f;
     int boff = 0;
     while (p < end) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(p, &cp);
         float w = k > 0 ? hpe_font_advance(run->font, cp) : 0.0f;
         if (x <= fx + acc + w * 0.5f)
@@ -213,7 +213,7 @@ static int sel_caret_at(HpeBox *box, float x, float y, HpeSelPos *out)
  */
 static int sel_hit_test(HpeEngine *engine, int x, int y, HpeSelPos *out)
 {
-    HpeBox *box;
+    HpeBox *box = NULL;
     float cy = (float)y - (float)engine->chrome_h;
     if (cy < 0.0f)
         return 0;
@@ -245,7 +245,7 @@ static void sel_word_range(const char *text, int len, int off, int *ws, int *we)
     while (e < len && !sel_is_sep((unsigned char)text[e]))
         e++;
     if (s == e && e < len) { /* the offset sits on a separator: take it */
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(text + e, &cp);
         e += k > 0 ? k : 1;
     }
@@ -296,7 +296,7 @@ static const HpeBox *sel_block_of(const HpeBox *box)
  */
 int hpe_sel_mouse_down(HpeEngine *engine, int x, int y, int mods)
 {
-    HpeSelPos pos, old_a, old_f;
+    HpeSelPos pos = {0}, old_a = {0}, old_f = {0};
     int hit = 0;
     if (!engine || !engine->root)
         return 0;
@@ -354,7 +354,7 @@ int hpe_sel_mouse_down(HpeEngine *engine, int x, int y, int mods)
  */
 int hpe_sel_mouse_move(HpeEngine *engine, int x, int y)
 {
-    HpeSelPos pos;
+    HpeSelPos pos = {0};
     if (!engine || !engine->sel_drag || !engine->root)
         return 0;
     if (!sel_hit_test(engine, x, y, &pos))
@@ -402,7 +402,7 @@ int hpe_sel_clear(HpeEngine *engine)
  */
 static HpeBox *sel_text_first(HpeBox *box)
 {
-    HpeBox *child, *r;
+    HpeBox *child = NULL, *r = NULL;
     if (!box)
         return NULL;
     if (box->kind == HPE_BOX_TEXT && box->node && box->text_len > 0)
@@ -427,7 +427,7 @@ static HpeBox *sel_text_first(HpeBox *box)
  */
 static void sel_text_last(HpeBox *box, HpeBox **last)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!box)
         return;
     if (box->kind == HPE_BOX_TEXT && box->node && box->text_len > 0)
@@ -445,7 +445,7 @@ static void sel_text_last(HpeBox *box, HpeBox **last)
  */
 int hpe_sel_select_all(HpeEngine *engine)
 {
-    HpeBox *first, *last = NULL;
+    HpeBox *first = NULL, *last = NULL;
     if (!engine || !engine->root)
         return 0;
     first = sel_text_first(engine->root);
@@ -474,7 +474,7 @@ int hpe_sel_select_all(HpeEngine *engine)
  */
 static void sel_map_push(HpeEngine *engine, const HpeBox *box, int start, int end)
 {
-    HpePaintSelEntry *e;
+    HpePaintSelEntry *e = NULL;
     if (start < 0 || end <= start)
         return;
     if (start > (int)box->text_len)
@@ -505,7 +505,7 @@ static void sel_map_push(HpeEngine *engine, const HpeBox *box, int start, int en
  */
 static int sel_map_order(HpeBox *root, const HpeSelPos *a, const HpeSelPos *f)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!root)
         return 0;
     if (root->kind == HPE_BOX_TEXT && root->node) {
@@ -538,7 +538,7 @@ static int sel_map_order(HpeBox *root, const HpeSelPos *a, const HpeSelPos *f)
 static void sel_map_walk(HpeEngine *engine, HpeBox *box, const HpeSelPos *p1,
                          const HpeSelPos *p2, int *state)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!box || *state == 2)
         return;
     for (child = box->first_child; child; child = child->next)
@@ -578,7 +578,7 @@ static void sel_map_walk(HpeEngine *engine, HpeBox *box, const HpeSelPos *p1,
 static void sel_map_walk_same(HpeEngine *engine, HpeBox *box, const HpeDomNode *node, int lo,
                               int hi)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!box)
         return;
     if (box->kind == HPE_BOX_TEXT && box->node == node) {
@@ -598,7 +598,7 @@ static void sel_map_walk_same(HpeEngine *engine, HpeBox *box, const HpeDomNode *
  */
 void hpe_sel_prepare(HpeEngine *engine)
 {
-    int state = 0, dir;
+    int state = 0, dir = 0;
     if (!engine)
         return;
     engine->sel_map_count = 0;
@@ -623,7 +623,7 @@ void hpe_sel_prepare(HpeEngine *engine)
     engine->sel_ps.count = engine->sel_map_count;
     hpe_paint_set_selection(engine->sel_map_count ? &engine->sel_ps : NULL);
     if (getenv("HPE_TRACE_SEL")) {
-        int i;
+        int i = 0;
         fprintf(stderr, "sel: a=node#%s off=%d f=node#%s off=%d entries=%d\n",
                 engine->sel_anchor.node && engine->sel_anchor.node->text
                     ? engine->sel_anchor.node->text : "?",

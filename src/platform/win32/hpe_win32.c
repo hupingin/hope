@@ -34,7 +34,7 @@ struct HpeWindow {
 
 static int utf8_to_wide_n(const char *s, int len, wchar_t *out, int out_count)
 {
-    int n;
+    int n = 0;
     if (len <= 0)
         return 0;
     n = MultiByteToWideChar(CP_UTF8, 0, s, len, out, out_count);
@@ -119,7 +119,7 @@ static int hope_register_class(HINSTANCE inst)
 static HWND hope_create_hwnd(HINSTANCE inst, const char *title, int width, int height,
                              HpeWindow *win)
 {
-    wchar_t wtitle[512];
+    wchar_t wtitle[512] = {0};
     RECT rc = {0};
     utf8_to_wide(title ? title : "Hope", wtitle, 512);
     rc.left = 0;
@@ -151,7 +151,7 @@ static HWND hope_create_hwnd(HINSTANCE inst, const char *title, int width, int h
 HpeWindow *hpe_window_create(const char *title, int width, int height,
                              const HpeWindowCallbacks *callbacks, void *user)
 {
-    HpeWindow *win;
+    HpeWindow *win = NULL;
     HINSTANCE inst = GetModuleHandleW(NULL);
 
     if (width < 64)
@@ -221,7 +221,7 @@ void hpe_window_present(HpeWindow *win, const void *bgra_pixels, int width, int 
  */
 void hpe_window_set_title(HpeWindow *win, const char *title)
 {
-    wchar_t wtitle[512];
+    wchar_t wtitle[512] = {0};
     if (!win || !win->hwnd)
         return;
     utf8_to_wide(title, wtitle, 512);
@@ -286,7 +286,7 @@ static int hope_mods(void)
  */
 static void hope_blit(HpeWindow *win)
 {
-    HDC hdc;
+    HDC hdc = {0};
     BITMAPINFO bmi = {0};
     PAINTSTRUCT ps = {0};
 
@@ -382,11 +382,11 @@ static LRESULT hope_on_mouse(HpeWindow *win, HWND hwnd, LPARAM lparam, int butto
  */
 static LRESULT hope_on_drop_files(HpeWindow *win, HDROP drop)
 {
-    POINT pt;
+    POINT pt = {0};
     UINT n = {0}, i = {0}, len = {0};
-    int count = 0, bytes;
-    const char **paths;
-    char **owned;
+    int count = 0, bytes = 0;
+    const char **paths = NULL;
+    char **owned = NULL;
     wchar_t wpath[MAX_PATH] = {0};
     char utf8[MAX_PATH * 4] = {0};
 
@@ -698,7 +698,7 @@ static LRESULT hope_wnd_dispatch(HpeWindow *win, HWND hwnd, UINT msg, WPARAM wpa
  */
 static LRESULT CALLBACK hope_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
-    HpeWindow *win;
+    HpeWindow *win = NULL;
 
     if (msg == WM_CREATE) {
         CREATESTRUCTW *cs = (CREATESTRUCTW *)lparam;
@@ -725,7 +725,7 @@ static LRESULT CALLBACK hope_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM
  */
 int hpe_window_run(HpeWindow *win)
 {
-    MSG msg;
+    MSG msg = {0};
     if (!win)
         return 1;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
@@ -765,7 +765,7 @@ void hpe_window_destroy(HpeWindow *win)
 
 double hpe_time_seconds(void)
 {
-    static LARGE_INTEGER freq;
+    static LARGE_INTEGER freq = {0};
     LARGE_INTEGER now = {0};
     if (freq.QuadPart == 0)
         QueryPerformanceFrequency(&freq);
@@ -785,7 +785,7 @@ double hpe_time_seconds(void)
 double hpe_time_epoch_ms(void)
 {
     /* FILETIME counts 100 ns ticks since 1601-01-01 UTC; shift to the Unix epoch */
-    FILETIME ft;
+    FILETIME ft = {0};
     ULARGE_INTEGER u = {0};
     GetSystemTimeAsFileTime(&ft);
     u.LowPart = ft.dwLowDateTime;
@@ -824,7 +824,7 @@ static void tz_name_utf8(const WCHAR *w, char *out, int cap)
  */
 static int tz_offset_for(const TIME_ZONE_INFORMATION *tzi, const SYSTEMTIME *utc, int *out_dst)
 {
-    SYSTEMTIME loc;
+    SYSTEMTIME loc = {0};
     FILETIME fa = {0}, fb = {0};
     ULARGE_INTEGER ua = {0}, ub = {0};
     double diff = 0;
@@ -856,7 +856,7 @@ static int tz_offset_for(const TIME_ZONE_INFORMATION *tzi, const SYSTEMTIME *utc
  */
 int hpe_time_utc_offset_minutes(double epoch_ms, char *out_name, size_t cap, int *out_dst)
 {
-    DYNAMIC_TIME_ZONE_INFORMATION dyn;
+    DYNAMIC_TIME_ZONE_INFORMATION dyn = {0};
     TIME_ZONE_INFORMATION tzi = {0};
     ULARGE_INTEGER u = {0};
     SYSTEMTIME utc = {0};
@@ -928,7 +928,7 @@ static void CALLBACK coro_trampoline(void *ud)
  */
 static void *coro_self(void)
 {
-    void **teb;
+    void **teb = NULL;
 #if defined(_WIN64)
     __asm__ volatile("movq %%gs:0x30, %0" : "=r"(teb));
 #else
@@ -1000,7 +1000,7 @@ void hpe_coro_yield(HpeCoro *coro)
          * 0x30 on x64, 0x18 on x86); the TIB's StackBase and StackLimit then
          * sit at +8 and +16 bytes in both pointer widths. */
         if (!coro->stack_hi) {
-            void **teb;
+            void **teb = NULL;
 #if defined(_WIN64)
             __asm__ volatile("movq %%gs:0x30, %0" : "=r"(teb));
 #else
@@ -1064,7 +1064,7 @@ void hpe_coro_destroy(HpeCoro *coro)
  */
 char *hpe_read_file(const char *path, size_t *out_size)
 {
-    FILE *f;
+    FILE *f = NULL;
     long size = 0;
     char *buf = NULL;
     size_t got = 0;
@@ -1183,7 +1183,7 @@ void hpe_path_join(char *out, size_t out_size, const char *dir, const char *rel)
  */
 void hpe_path_absolute(char *out, size_t out_size, const char *path)
 {
-    char full[MAX_PATH * 2];
+    char full[MAX_PATH * 2] = {0};
     DWORD n = {0};
 
     if (!out || out_size == 0)
@@ -1215,7 +1215,7 @@ void hpe_path_absolute(char *out, size_t out_size, const char *path)
 
 static char *wide_to_utf8_dup(const wchar_t *w, int len)
 {
-    int n;
+    int n = 0;
     char *out = NULL;
 
     if (!w)
@@ -1270,7 +1270,7 @@ char *hpe_clipboard_get_text(void)
         if (getenv("HPE_TRACE_CLIPBOARD"))
             fprintf(stderr, "clip: hdrop handle=%p\n", (void *)h);
         if (h) {
-            wchar_t wpath[MAX_PATH * 2];
+            wchar_t wpath[MAX_PATH * 2] = {0};
             UINT n = DragQueryFileW((HDROP)h, 0, wpath,
                                     (UINT)(sizeof(wpath) / sizeof(wpath[0])));
             if (getenv("HPE_TRACE_CLIPBOARD"))
@@ -1298,10 +1298,10 @@ char *hpe_clipboard_get_text(void)
  */
 int hpe_clipboard_set_text(const char *utf8)
 {
-    wchar_t *w;
+    wchar_t *w = NULL;
     HGLOBAL mem = {0};
     SIZE_T bytes = {0};
-    int wlen, ok = 0;
+    int wlen = 0, ok = 0;
 
     if (!utf8)
         utf8 = "";
@@ -1385,7 +1385,7 @@ static const wchar_t *face_for_family(HpeFontFamily family)
  */
 static HpePlatFont *plat_font_create_named(float pixel_size, int weight, const wchar_t *face)
 {
-    HpePlatFont *font;
+    HpePlatFont *font = NULL;
     TEXTMETRICW tm = {0};
     int px = (int)(pixel_size + 0.5f);
 
@@ -1456,7 +1456,7 @@ HpePlatFont *hpe_plat_font_create(float pixel_size, int weight, HpeFontFamily fa
  */
 HpePlatFont *hpe_plat_font_create_face(float pixel_size, int weight, const char *face_utf8)
 {
-    wchar_t wface[64];
+    wchar_t wface[64] = {0};
     if (!face_utf8 || !face_utf8[0])
         return plat_font_create_named(pixel_size, weight, face_for_family(HPE_FONT_SANS));
     utf8_to_wide(face_utf8, wface, 64);
@@ -1477,7 +1477,7 @@ HpePlatFont *hpe_plat_font_create_face(float pixel_size, int weight, const char 
  */
 int hpe_plat_font_covers(HpePlatFont *font, uint32_t codepoint)
 {
-    wchar_t buf[2];
+    wchar_t buf[2] = {0};
     WORD glyph = 0xFFFF;
     int n = 0;
     if (!font)
@@ -1580,7 +1580,7 @@ static int cp_to_wchars(uint32_t cp, wchar_t out[2])
  */
 float hpe_plat_font_advance(HpePlatFont *font, uint32_t codepoint)
 {
-    wchar_t buf[2];
+    wchar_t buf[2] = {0};
     int n = 0;
     SIZE sz = {0};
     if (!font)
@@ -1626,7 +1626,7 @@ static int mask_empty(HpeTextMask *out)
 static void *mask_render(HpePlatFont *font, const wchar_t *wbuf, int wlen, float dx, int w, int h,
                          HBITMAP *out_bm)
 {
-    BITMAPINFO bmi;
+    BITMAPINFO bmi = {0};
     void *bits = NULL;
     HBITMAP hbm = {0};
     HDC memdc = {0};
@@ -1659,7 +1659,7 @@ static void *mask_render(HpePlatFont *font, const wchar_t *wbuf, int wlen, float
     if (dx > 0.0f && dx < 1.0f) {
         /* sub-pixel phase: GDI honours the world transform when rendering
          * text, so a fractional translate shifts the antialiased glyphs */
-        XFORM xf;
+        XFORM xf = {0};
         xf.eM11 = 1.0f;
         xf.eM12 = 0.0f;
         xf.eM21 = 0.0f;
@@ -1720,7 +1720,7 @@ static unsigned char *mask_coverage(const void *bits, int count)
  */
 int hpe_plat_font_mask(HpePlatFont *font, const char *utf8, int len, float dx, HpeTextMask *out)
 {
-    wchar_t wbuf[8192];
+    wchar_t wbuf[8192] = {0};
     int wlen = 0, w = 0, h = 0;
     SIZE sz = {0};
     void *bits = NULL;
@@ -1796,7 +1796,7 @@ struct HpePlatEmojiFont {
  */
 HpePlatEmojiFont *hpe_plat_emoji_font_create(float pixel_size)
 {
-    HpePlatEmojiFont *ef;
+    HpePlatEmojiFont *ef = NULL;
     WCHAR face[64] = {0};
     int px = (int)(pixel_size + 0.5f);
     if (px < 6)
@@ -1843,7 +1843,7 @@ HpePlatEmojiFont *hpe_plat_emoji_font_create(float pixel_size)
  */
 int hpe_plat_emoji_glyph(HpePlatEmojiFont *font, uint32_t glyph_id, HpeGlyphOutline *out)
 {
-    GLYPHMETRICS gm;
+    GLYPHMETRICS gm = {0};
     /* identity MAT2: each FIXED is {fract, value} / 单位 MAT2：FIXED 为 {小数, 整数} */
     MAT2 mat = {{0, 1}, {0, 0}, {0, 0}, {0, 1}};
     DWORD size = {0};

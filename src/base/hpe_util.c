@@ -46,7 +46,7 @@ static void alloc_stats_report(void)
     fprintf(stderr, "[hpe-alloc] total allocations: %zu (%zu bytes)\n",
             g_alloc_total, g_alloc_total_bytes);
     if (g_alloc_live > 0) {
-        const HpeAllocNode *n;
+        const HpeAllocNode *n = NULL;
         fprintf(stderr,
                 "[hpe-alloc] LEAK: %zu live allocation(s), %zu byte(s) not freed\n",
                 g_alloc_live, g_alloc_live_bytes);
@@ -263,7 +263,7 @@ void hpe_free(void *ptr)
  */
 void *hpe_grow(void *ptr, size_t *cap, size_t need, size_t elem_size)
 {
-    size_t newcap;
+    size_t newcap = 0;
     if (need <= *cap)
         return ptr;
     newcap = *cap ? *cap : 8;
@@ -320,7 +320,7 @@ int hpe_str_ieq(const char *a, const char *b)
  */
 int hpe_str_ieq_n(const char *a, const char *b, size_t n)
 {
-    size_t i;
+    size_t i = 0;
     for (i = 0; i < n; i++) {
         if (hpe_ascii_lower((unsigned char)a[i]) != hpe_ascii_lower((unsigned char)b[i]))
             return 0;
@@ -368,7 +368,7 @@ int hpe_is_space(char c)
  */
 char *hpe_trim(char *s)
 {
-    char *end;
+    char *end = NULL;
     if (!s)
         return s;
     while (*s && hpe_is_space(*s))
@@ -489,7 +489,7 @@ int hpe_utf8_encode(uint32_t cp, char out[4])
 
 HpeLength hpe_len_auto(void)
 {
-    HpeLength l;
+    HpeLength l = {0};
     l.value = 0.0f;
     l.unit = HPE_LEN_AUTO;
     return l;
@@ -504,7 +504,7 @@ HpeLength hpe_len_auto(void)
  */
 HpeLength hpe_len_px(float v)
 {
-    HpeLength l;
+    HpeLength l = {0};
     l.value = v;
     l.unit = HPE_LEN_PX;
     return l;
@@ -519,7 +519,7 @@ HpeLength hpe_len_px(float v)
  */
 HpeLength hpe_len_pct(float v)
 {
-    HpeLength l;
+    HpeLength l = {0};
     l.value = v;
     l.unit = HPE_LEN_PCT;
     return l;
@@ -535,7 +535,7 @@ HpeLength hpe_len_pct(float v)
  */
 HpeLength hpe_len_unit(float v, HpeLenUnit unit)
 {
-    HpeLength l;
+    HpeLength l = {0};
     l.value = v;
     l.unit = unit;
     return l;
@@ -613,7 +613,7 @@ static int len_unit_from_suffix(const char *s, HpeLenUnit *out)
  */
 HpeLength hpe_len_parse(const char *s)
 {
-    char buf[64];
+    char buf[64] = {0};
     size_t n = 0;
     char *end = NULL;
     float v = 0;
@@ -836,7 +836,7 @@ static int hex_val(char c)
 char *hpe_latin1_to_utf8(const char *src, size_t len, size_t *out_len)
 {
     char *out = (char *)hpe_alloc(len * 2 + 1);
-    size_t i, o = 0;
+    size_t i = 0, o = 0;
     for (i = 0; i < len; i++) {
         unsigned char c = (unsigned char)src[i];
         uint32_t cp = 0;
@@ -1158,7 +1158,7 @@ static int color_parse_hsl(const char *s, HpeColor *out)
  */
 static int color_parse_named(const char *s, size_t len, HpeColor *out)
 {
-    size_t i;
+    size_t i = 0;
 
     for (i = 0; i < sizeof(g_named_colors) / sizeof(g_named_colors[0]); i++) {
         if (strlen(g_named_colors[i].name) == len &&
@@ -1186,7 +1186,7 @@ static int color_parse_named(const char *s, size_t len, HpeColor *out)
  */
 int hpe_color_parse(const char *s, HpeColor *out)
 {
-    size_t len;
+    size_t len = 0;
 
     if (!s || !out)
         return 0;
@@ -1262,7 +1262,7 @@ int hpe_drag_threshold_reached(int dx, int dy)
  */
 int hpe_is_legacy_octal(const char *s, size_t len)
 {
-    size_t i;
+    size_t i = 0;
     if (!s || len < 2 || s[0] != '0')
         return 0;
     if (s[1] == 'x' || s[1] == 'X' || s[1] == 'b' || s[1] == 'B' || s[1] == 'o' || s[1] == 'O')
@@ -1377,7 +1377,7 @@ float hpe_sticky_clamp_shift(float box_top, float box_h, float inset_top, float 
 void hpe_radial_radii(int mode, int shape_circle, float cx, float cy, float w, float h,
                       float *rx, float *ry)
 {
-    float dx, dy, fx, fy;
+    float dx = 0, dy = 0, fx = 0, fy = 0;
 
     if (cx < 0.0f)
         cx = 0.0f;
@@ -1409,7 +1409,7 @@ void hpe_radial_radii(int mode, int shape_circle, float cx, float cy, float w, f
         break;
     }
     if (shape_circle) {
-        float r;
+        float r = 0;
         /* side keywords give two axis distances; a circle must pick one */
         if (mode == HPE_RADIAL_CLOSEST_SIDE)
             r = *rx < *ry ? *rx : *ry;

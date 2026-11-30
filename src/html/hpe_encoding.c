@@ -21,7 +21,7 @@
  */
 static HpeDocEncoding encoding_from_label(const char *label, size_t len)
 {
-    char buf[32];
+    char buf[32] = {0};
     size_t i = 0;
 
     if (len >= sizeof(buf))
@@ -175,14 +175,14 @@ static char *utf16_to_utf8(const char *raw, size_t len, int big_endian, size_t *
     size_t i = 0, o = 0;
 
     while (i + 2 <= len) {
-        uint32_t u;
+        uint32_t u = 0;
         if (big_endian)
             u = ((uint32_t)(unsigned char)raw[i] << 8) | (unsigned char)raw[i + 1];
         else
             u = ((uint32_t)(unsigned char)raw[i + 1] << 8) | (unsigned char)raw[i];
         i += 2;
         if (u >= 0xD800 && u <= 0xDBFF && i + 2 <= len) {
-            uint32_t lo;
+            uint32_t lo = 0;
             if (big_endian)
                 lo = ((uint32_t)(unsigned char)raw[i] << 8) | (unsigned char)raw[i + 1];
             else
@@ -299,7 +299,7 @@ static char *decode_by_bom(const char *raw, size_t len, HpeDocEncoding *enc, siz
 static char *decode_by_meta(const char *raw, size_t len, size_t *out_len, HpeDocEncoding *out_enc,
                             int *out_from_meta, int *handled)
 {
-    HpeDocEncoding enc;
+    HpeDocEncoding enc = {0};
     int from_meta = 0;
     enc = sniff_meta_charset(raw, len, &from_meta);
     if (from_meta && out_from_meta)

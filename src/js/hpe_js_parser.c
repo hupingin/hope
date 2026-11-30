@@ -188,7 +188,7 @@ static int lex_escape_simple(char e)
  */
 static void lex_unicode_escape(Lexer *lx, char *buf, size_t *n, size_t cap)
 {
-    uint32_t cp;
+    uint32_t cp = 0;
     char utf[4] = {0};
     int m = 0;
 
@@ -255,7 +255,7 @@ static void lex_escape(Lexer *lx, char *buf, size_t *n, size_t cap)
  */
 static void lex_string(Lexer *lx, char quote)
 {
-    char *buf;
+    char *buf = NULL;
     size_t n = 0, cap = lx->len + 1;
     int start_line = lx->line;
 
@@ -400,7 +400,7 @@ static double lex_decimal_number(Lexer *lx, char *buf, size_t cap, size_t *n)
  */
 static void lex_bigint_literal(Lexer *lx, size_t start, size_t end, int line)
 {
-    char buf[160];
+    char buf[160] = {0};
     size_t i = start, n = 0;
     int radix = 10;
 
@@ -448,7 +448,7 @@ static void lex_bigint_literal(Lexer *lx, size_t start, size_t end, int line)
  */
 static void lex_number(Lexer *lx)
 {
-    char buf[160];
+    char buf[160] = {0};
     size_t n = 0;
     size_t start = lx->pos;
     int start_line = lx->line;
@@ -505,7 +505,7 @@ static const char *k_puncts1[] = {"+", "-", "*", "/", "%", "=", "<", ">", "!", "
  */
 static int lex_regex_allowed(Lexer *lx)
 {
-    Tok *t;
+    Tok *t = NULL;
     if (lx->ntok == 0)
         return 1;
     t = &lx->toks[lx->ntok - 1];
@@ -810,7 +810,7 @@ static int lex_skip_trivia(Lexer *lx)
  */
 static int lex_match_punct(Lexer *lx)
 {
-    int i;
+    int i = 0;
 
     for (i = 0; k_puncts4[i]; i++)
         if (lx->pos + 4 <= lx->len && strncmp(lx->src + lx->pos, k_puncts4[i], 4) == 0) {
@@ -1224,7 +1224,7 @@ static JsNode *p_binding_array(P *p)
  */
 static void p_binding_obj_pair(P *p, JsNode *obj)
 {
-    char *key;
+    char *key = NULL;
     JsNode *pair = NULL;
 
     if (p_cur(p)->type == T_IDENT || p_cur(p)->type == T_STR) {
@@ -1467,7 +1467,7 @@ static void chunk_escape(const char *s, size_t n, size_t *i, char *out, size_t c
     int simple = 0;
 
     if (e == 'x' || e == 'u') {
-        uint32_t cp;
+        uint32_t cp = 0;
         if (e == 'u' && *i < n && s[*i] == '{')
             cp = chunk_read_hex_braced(s, n, i);
         else
@@ -1537,7 +1537,7 @@ static size_t decode_chunk(HpeJs *js, const char *s, size_t n, char *out, size_t
  */
 static JsNode *parse_sub_expression(HpeJs *js, const char *src, size_t len)
 {
-    Lexer lx;
+    Lexer lx = {0};
     P p = {0};
     JsNode *n = NULL;
     memset(&lx, 0, sizeof(lx));
@@ -1577,7 +1577,7 @@ static void p_template_add_chunk(P *p, JsNode *cooked, JsNode *raw, const char *
     char *norm = (char *)malloc(end - start + 1);
     char *buf = NULL;
     size_t n = end - start;
-    size_t i, no = 0, cn;
+    size_t i = 0, no = 0, cn = 0;
     JsNode *str = NULL, *rstr = NULL;
 
     if (!norm)
@@ -1749,7 +1749,7 @@ static JsNode *p_tagged_template(P *p, JsNode *tag)
  */
 static void p_check_dup_params(P *p, JsNode *params)
 {
-    const char *names[64];
+    const char *names[64] = {0};
     int n = 0;
     int i = 0, j = 0;
 
@@ -1971,7 +1971,7 @@ static int p_property_name(P *p, char **out, JsNode **computed)
     *computed = NULL;
     *out = NULL;
     if (p_is(p, "[")) {
-        JsNode *k;
+        JsNode *k = NULL;
         p_advance(p);
         k = p_assignment(p);
         p_expect(p, "]");
@@ -2182,7 +2182,7 @@ static void p_obj_shorthand_prop(P *p, JsNode *obj, char *key)
 static void p_object_props(P *p, JsNode *obj)
 {
     while (!p_is(p, "}")) {
-        ObjMemberFlags f;
+        ObjMemberFlags f = {0};
         char *key = NULL;
         JsNode *computed = NULL;
 
@@ -2434,7 +2434,7 @@ static void p_class_body(P *p, JsNode *cls)
     js_node_add(p->js, cls, members);
     p_expect(p, "{");
     while (!p_is(p, "}")) {
-        ClassMemberFlags f;
+        ClassMemberFlags f = {0};
         char *key = NULL;
         JsNode *computed = NULL;
 
@@ -2885,7 +2885,7 @@ static JsNode *p_array_literal(P *p)
  */
 static JsNode *p_paren_expr(P *p)
 {
-    JsNode *n;
+    JsNode *n = NULL;
 
     if (p_paren_arrow(p, p->pos)) {
         JsNode *params = p_arrow_params(p);
@@ -2920,7 +2920,7 @@ static JsNode *p_paren_expr(P *p)
  */
 static JsNode *p_literal(P *p, Tok *t)
 {
-    JsNode *n;
+    JsNode *n = NULL;
     if (t->type == T_NUM) {
         if (p->strict && t->legacy_octal)
             js_error(p->js, p_line(p), "legacy octal literals are not allowed in strict mode");
@@ -3429,7 +3429,7 @@ static JsNode *p_ternary(P *p)
 {
     JsNode *cond = p_nullish(p);
     if (p_is(p, "?")) {
-        JsNode *n;
+        JsNode *n = NULL;
         p_advance(p);
         n = p_node(p, JS_N_TERNARY);
         js_node_add(p->js, n, cond);
@@ -3499,7 +3499,7 @@ static JsNode *p_assignment(P *p)
  */
 static JsNode *p_expr(P *p)
 {
-    JsNode *first;
+    JsNode *first = NULL;
     /* nesting guard: one nesting level costs roughly 10-20 C frames through
      * p_expr -> p_assignment -> ... -> p_unary, so cap it far above any
      * reasonable source before the C stack is at risk */
@@ -3833,7 +3833,7 @@ static void p_export_default(P *p, JsNode *ex)
         int gen = p_at(p, 1)->type == T_PUNCT && !strcmp(p_at(p, 1)->text, "*");
         js_node_add(p->js, ex, p_function(p, 0, 0, gen));
     } else if (p_is_ident(p, "async") && p_is_ident_at(p, 1, "function")) {
-        int gen;
+        int gen = 0;
         p_advance(p);
         gen = p_at(p, 1)->type == T_PUNCT && !strcmp(p_at(p, 1)->text, "*");
         js_node_add(p->js, ex, p_function(p, 0, 1, gen));
@@ -3977,7 +3977,7 @@ static void p_import_named(P *p, JsNode *list)
  */
 static void p_import_default(P *p, JsNode *list)
 {
-    JsNode *pair;
+    JsNode *pair = NULL;
 
     if (p_cur(p)->type != T_IDENT || p_is_ident(p, "from"))
         return;
@@ -4233,7 +4233,7 @@ static JsNode *p_label_stmt(P *p)
  */
 static JsNode *p_function_stmt(P *p, int is_async)
 {
-    int gen;
+    int gen = 0;
 
     if (is_async)
         p_advance(p); /* async */
@@ -4341,7 +4341,7 @@ static JsNode *p_statement(P *p)
     }
 
     if (t->type == T_IDENT) {
-        JsNode *kw;
+        JsNode *kw = NULL;
         if (p_at(p, 1)->type == T_PUNCT && !strcmp(p_at(p, 1)->text, ":") &&
             strcmp(t->text, "default") != 0 && strcmp(t->text, "case") != 0)
             return p_label_stmt(p);
@@ -4376,7 +4376,7 @@ static JsNode *p_statement(P *p)
 
 static JsNode *parse_common(HpeJs *js, const char *source, int module)
 {
-    Lexer lx;
+    Lexer lx = {0};
     P p = {0};
     JsNode *prog = js_node_new(js, JS_N_BLOCK, 0);
 
@@ -4449,7 +4449,7 @@ JsNode *js_parse_module(HpeJs *js, const char *source)
  */
 JsNode *js_parse_expression(HpeJs *js, const char *source)
 {
-    Lexer lx;
+    Lexer lx = {0};
     P p = {0};
     JsNode *n = NULL;
     memset(&lx, 0, sizeof(lx));

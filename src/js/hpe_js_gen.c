@@ -145,7 +145,7 @@ static JsValue gen_result(HpeJs *js, JsValue value, int done)
  */
 static JsValue gen_wrap_result(HpeJs *js, HpeJsGen *g, JsValue result)
 {
-    JsObj *p;
+    JsObj *p = NULL;
     if (!g || !g->is_async)
         return result;
     p = js_promise_new(js);
@@ -238,7 +238,7 @@ static int gen_resume(HpeJsGen *g)
  */
 static JsValue gen_step(HpeJs *js, HpeJsGen *g, JsValue sent)
 {
-    JsValue out;
+    JsValue out = {0};
 
     if (!g || g->state == 2)
         return gen_result(js, js_undef(), 1);

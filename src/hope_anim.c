@@ -60,7 +60,7 @@ static uint64_t anim_prop_bit(int prop, int *word2)
  */
 static int stop_declares(const HpeStyle *s, int prop)
 {
-    uint64_t bit;
+    uint64_t bit = 0;
     int w2 = 0;
     bit = anim_prop_bit(prop, &w2);
     if (!bit)
@@ -102,7 +102,7 @@ static float run_progress_u(const HpeAnimDecl *decl, double local, float dur, do
  */
 static HpeAnimNodeState *anim_state_find(HpeAnimWorld *w, const HpeDomNode *node)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < w->count; i++) {
         if (w->nodes[i].used && w->nodes[i].node == node)
             return &w->nodes[i];
@@ -290,7 +290,7 @@ static void anim_start_transitions(HpeEngine *engine, HpeAnimNodeState *st, cons
         const HpeTransition *t = trans_for(style, prop);
         HpeAnimTransRun *run = NULL;
         HpeAnimValue probe = {0};
-        int i, slot = -1;
+        int i = 0, slot = -1;
 
         if (!t)
             continue;
@@ -385,7 +385,7 @@ static void anim_sync_runs(HpeEngine *engine, HpeAnimNodeState *st, const HpeSty
 static int kf_bounds(const HpeKeyframes *kf, int prop, float u, const HpeStyle **lo,
                      float *lo_pct, const HpeStyle **hi, float *hi_pct)
 {
-    int i, found = 0;
+    int i = 0, found = 0;
 
     for (i = 0; i < kf->stop_count; i++) {
         const HpeKeyframeStop *stop = &kf->stops[i];
@@ -410,7 +410,7 @@ static int kf_bounds(const HpeKeyframes *kf, int prop, float u, const HpeStyle *
 static void kf_lerp(const HpeStyle *lo, const HpeStyle *hi, float lo_pct, float hi_pct,
                     const HpeEasing *ease, float u, int prop, HpeAnimValue *out)
 {
-    HpeAnimValue a, b, res;
+    HpeAnimValue a = {0}, b = {0}, res = {0};
     float t = 0;
 
     hpe_anim_value_get(lo, prop, &a);
@@ -611,7 +611,7 @@ void hpe_anim_install(HpeEngine *engine)
  */
 int hpe_anim_tick(HpeEngine *engine)
 {
-    HpeAnimWorld *w;
+    HpeAnimWorld *w = NULL;
     const char *step = NULL;
     double dt = 0;
 
@@ -668,7 +668,7 @@ void hpe_anim_shutdown(HpeEngine *engine)
  */
 static HpeDomNode *anim_find_by_id(HpeDomNode *node, const char *id)
 {
-    HpeDomNode *child;
+    HpeDomNode *child = NULL;
     for (child = node; child; child = child->next_sibling) {
         HpeDomNode *sub = NULL;
         if (child->type == HPE_NODE_ELEMENT) {
@@ -688,7 +688,7 @@ static HpeDomNode *anim_find_by_id(HpeDomNode *node, const char *id)
  */
 static HpeBox *anim_box_for(HpeBox *box, const HpeDomNode *node)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!box)
         return NULL;
     if (box->node == node)
@@ -706,7 +706,7 @@ static HpeBox *anim_box_for(HpeBox *box, const HpeDomNode *node)
  */
 static void anim_trace_boxes(HpeBox *box)
 {
-    HpeBox *child;
+    HpeBox *child = NULL;
     if (!box)
         return;
     if (box->node && box->node->type == HPE_NODE_ELEMENT)
@@ -721,7 +721,7 @@ static void anim_trace_boxes(HpeBox *box)
  */
 void hpe_anim_snapshot_dump(HpeEngine *engine, const char *id)
 {
-    HpeDomNode *node;
+    HpeDomNode *node = NULL;
     HpeBox *box = NULL;
 
     if (!engine || !id || !*id)

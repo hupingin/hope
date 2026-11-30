@@ -303,7 +303,7 @@ void hpe_anim_parse_easing(const char *v, HpeEasing *out)
  */
 void hpe_anim_parse_time(const char *v, float *out)
 {
-    char tmp[32];
+    char tmp[32] = {0};
     size_t n = 0;
     *out = 0.0f;
     if (!v || !*v)
@@ -354,7 +354,7 @@ static int anim_tok(const char *q, int wl, char *buf, int cap)
  */
 static void anim_tok_time(const char *q, int wl, int *times, float *dur, float *delay)
 {
-    char buf[32];
+    char buf[32] = {0};
     float sec = 0;
     anim_tok(q, wl, buf, (int)sizeof(buf));
     hpe_anim_parse_time(buf, &sec);
@@ -370,7 +370,7 @@ static void anim_tok_time(const char *q, int wl, int *times, float *dur, float *
  */
 static void trans_tok_ease_group(const char *q, int wl, HpeEasing *ease)
 {
-    char buf[96];
+    char buf[96] = {0};
     anim_tok(q, wl, buf, (int)sizeof(buf));
     hpe_anim_parse_easing(buf, ease);
 }
@@ -384,7 +384,7 @@ static void trans_tok_ease_group(const char *q, int wl, HpeEasing *ease)
  */
 static void trans_tok_ident(const char *q, int wl, HpeEasing *ease, int *prop)
 {
-    char buf[48];
+    char buf[48] = {0};
     int n = anim_tok(q, wl, buf, (int)sizeof(buf));
     if (anim_word_is(buf, n, "linear") || anim_word_is(buf, n, "ease") ||
         anim_word_is(buf, n, "ease-in") || anim_word_is(buf, n, "ease-out") ||
@@ -419,7 +419,7 @@ static int trans_item(const char *p, int len, HpeTransition *t)
 
     hpe_anim_parse_easing("ease", &ease);
     while (q < end) {
-        int wl;
+        int wl = 0;
         q = anim_ws(q);
         if (q >= end || *q == ',')
             break;
@@ -521,7 +521,7 @@ void hpe_anim_parse_transition_longhand(const char *prop, const char *value, Hpe
         memcpy(buf, p, (size_t)n);
         buf[n] = '\0';
         if (is_dur || is_delay) {
-            float sec;
+            float sec = 0;
             hpe_anim_parse_time(buf, &sec);
             if (is_dur)
                 d->transitions[slot].duration = sec;
@@ -558,7 +558,7 @@ static void anim_store(HpeStyle *d, int i, const HpeAnimDecl *a)
  */
 static HpeAnimDecl anim_decl_default(void)
 {
-    HpeAnimDecl a;
+    HpeAnimDecl a = {0};
     memset(&a, 0, sizeof(a));
     hpe_anim_parse_easing("ease", &a.easing);
     a.duration = 0.0f;
@@ -664,7 +664,7 @@ static int anim_item(const char *p, int len, HpeAnimDecl *a)
 
     *a = anim_decl_default();
     while (q < end) {
-        int wl;
+        int wl = 0;
         q = anim_ws(q);
         if (q >= end || *q == ',')
             break;
@@ -674,7 +674,7 @@ static int anim_item(const char *p, int len, HpeAnimDecl *a)
         if (anim_word_is_time(q, wl)) {
             anim_tok_time(q, wl, &times, &a->duration, &a->delay);
         } else if (wl > 0 && *q != '"') {
-            char buf[96];
+            char buf[96] = {0};
             int n = anim_tok(q, wl, buf, (int)sizeof(buf));
             anim_kw(buf, n, a, &name_set);
         }
@@ -808,7 +808,7 @@ void hpe_anim_parse_animation_longhand(const char *prop, const char *value, HpeS
  */
 HpeKeyframes *hpe_anim_find_keyframes(HpeStylesheet *sheet, const char *name)
 {
-    int i;
+    int i = 0;
     if (!sheet)
         return NULL;
     for (i = 0; i < sheet->kf_count; i++) {
@@ -826,7 +826,7 @@ HpeKeyframes *hpe_anim_sheet_keyframes_slot(HpeStylesheet *sheet, const char *na
     HpeKeyframes *kf = hpe_anim_find_keyframes(sheet, name);
     if (kf) {
         /* a later definition replaces the earlier one wholesale */
-        int i;
+        int i = 0;
         for (i = 0; i < kf->stop_count; i++) {
             if (kf->stops[i].decl)
                 hpe_free(kf->stops[i].decl);
@@ -954,7 +954,7 @@ void hpe_anim_value_set(HpeStyle *s, int prop, const HpeAnimValue *v)
 static void value_lerp_colors(const HpeAnimValue *a, const HpeAnimValue *b, float t,
                               HpeAnimValue *out)
 {
-    int i;
+    int i = 0;
     out->color.r = (uint8_t)(a->color.r + (b->color.r - a->color.r) * t);
     out->color.g = (uint8_t)(a->color.g + (b->color.g - a->color.g) * t);
     out->color.b = (uint8_t)(a->color.b + (b->color.b - a->color.b) * t);
@@ -1003,7 +1003,7 @@ static int transform_decompose(const HpeTransform *tf, float *tx, float *ty, flo
  */
 static HpeTransform transform_compose(float tx, float ty, float angle, float sx, float sy)
 {
-    HpeTransform tf;
+    HpeTransform tf = {0};
     float c = cosf(angle), s = sinf(angle);
     tf.a = c * sx;
     tf.b = s * sx;
@@ -1023,7 +1023,7 @@ static HpeTransform transform_compose(float tx, float ty, float angle, float sx,
 static void value_lerp_transform(const HpeAnimValue *a, const HpeAnimValue *b, float t,
                                  HpeAnimValue *out)
 {
-    float tx1, ty1, an1, sx1, sy1, tx2, ty2, an2, sx2, sy2;
+    float tx1 = 0, ty1 = 0, an1 = 0, sx1 = 0, sy1 = 0, tx2 = 0, ty2 = 0, an2 = 0, sx2 = 0, sy2 = 0;
 
     if (transform_decompose(&a->tf, &tx1, &ty1, &an1, &sx1, &sy1) &&
         transform_decompose(&b->tf, &tx2, &ty2, &an2, &sx2, &sy2)) {

@@ -125,7 +125,7 @@ typedef struct {
  */
 static int addr_layout(HpeEngine *engine, AddrLayout *L)
 {
-    float ascent, descent;
+    float ascent = 0, descent = 0;
 
     memset(L, 0, sizeof(*L));
     if (!engine || engine->chrome_h <= 0)
@@ -170,7 +170,7 @@ static float addr_width_to(HpeFont *font, const char *text, int len, int index)
     if (index > len)
         index = len;
     while (i < index) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int n = hpe_utf8_next(text + i, &cp);
         if (n <= 0)
             break;
@@ -200,7 +200,7 @@ static int addr_index_at(HpeEngine *engine, const AddrLayout *L, float x)
     int i = 0;
 
     while (i < engine->addr_len) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int n = hpe_utf8_next(engine->addr + i, &cp);
         float adv = 0;
         if (n <= 0)
@@ -334,7 +334,7 @@ static int addr_prev_index(const char *text, int i)
  */
 static int addr_next_index(const char *text, int i, int len)
 {
-    uint32_t cp;
+    uint32_t cp = 0;
     int n = 0;
     if (i >= len)
         return len;
@@ -457,7 +457,7 @@ static int addr_word_right(const char *text, int len, int i)
  */
 static void addr_word_at(const char *text, int len, int i, int *out_a, int *out_b)
 {
-    uint32_t cp;
+    uint32_t cp = 0;
     int a = 0, b = 0;
     int word = 0;
 
@@ -499,7 +499,7 @@ static void addr_word_at(const char *text, int len, int i, int *out_a, int *out_
 
 void hpe_chrome_set_text(HpeEngine *engine, const char *text)
 {
-    size_t n;
+    size_t n = 0;
     if (!engine)
         return;
     if (!text)
@@ -669,7 +669,7 @@ static int addr_paste(HpeEngine *engine)
  */
 static int addr_copy(HpeEngine *engine, int cut)
 {
-    int a, b, written = 0;
+    int a = 0, b = 0, written = 0;
 
     if (!addr_has_selection(engine))
         return cut ? 0 : (engine->addr_len ? hpe_clipboard_set_text(engine->addr) : 0);
@@ -705,7 +705,7 @@ static int addr_copy(HpeEngine *engine, int cut)
 static void draw_run(HpePixmap *pm, HpeFont *font, const char *text, int len, float x, float baseline,
                      HpeColor color)
 {
-    const HpeTextMask *mask;
+    const HpeTextMask *mask = NULL;
     if (len <= 0)
         return;
     mask = hpe_font_mask(font, text, len);
@@ -794,7 +794,7 @@ static void nav_paint_button(HpeEngine *engine, HpePixmap *pm, int i)
  */
 static void nav_paint_all(HpeEngine *engine, HpePixmap *pm)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < NAV_BTN_COUNT; i++)
         nav_paint_button(engine, pm, i);
 }
@@ -838,7 +838,7 @@ static HpeRect tab_plus_rect(const HpeEngine *engine)
  */
 static void tab_title_of(const HpeTab *t, char *buf, size_t n)
 {
-    const char *p;
+    const char *p = NULL;
     if (!t->path[0]) {
         snprintf(buf, n, "%s", TAB_BLANK_LABEL);
         return;
@@ -860,7 +860,7 @@ static void tab_title_fit(HpeFont *font, char *buf, float max_w)
 {
     int len = (int)strlen(buf);
     while (len > 0 && hpe_font_measure(font, buf, len) > max_w) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int k = hpe_utf8_next(buf + len - 1, &cp); /* step back one code point */
         len -= k > 0 ? k : 1;
         while (len > 0 && ((unsigned char)buf[len - 1]) >= 0x80 &&
@@ -996,7 +996,7 @@ static void chrome_paint_field_text(HpeEngine *engine, HpePixmap *pm, const Addr
 static void chrome_paint_caret(HpeEngine *engine, HpePixmap *pm, const AddrLayout *L,
                                HpeColor color)
 {
-    float cx;
+    float cx = 0;
     /* `caret_on` already encodes "focused, selection collapsed, blink phase on";
      * the collapsed-selection test is kept so a stale phase never paints over
      * a fresh selection before the next tick */
@@ -1021,7 +1021,7 @@ static void chrome_paint_caret(HpeEngine *engine, HpePixmap *pm, const AddrLayou
  */
 void hpe_chrome_paint(HpeEngine *engine)
 {
-    HpePixmap *pm;
+    HpePixmap *pm = NULL;
     HpeColor bar_bg = hpe_rgb(232, 235, 239);
     HpeColor bar_line = hpe_rgb(201, 208, 216);
     HpeColor field_bg = hpe_rgb(255, 255, 255);
@@ -1113,7 +1113,7 @@ static void addr_press(HpeEngine *engine, const AddrLayout *L, float x, int mods
         engine->addr_press_index = engine->addr_anchor;
         engine->addr_drag_live = 1;
     } else if (engine->addr_click_count == 2) {
-        int a, b;
+        int a = 0, b = 0;
         addr_word_at(engine->addr, engine->addr_len, index, &a, &b);
         engine->addr_anchor = a;
         engine->addr_caret = b;
@@ -1160,7 +1160,7 @@ static void addr_press(HpeEngine *engine, const AddrLayout *L, float x, int mods
  */
 static int nav_btn_at(const HpeEngine *engine, float x, float y)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < NAV_BTN_COUNT; i++) {
         HpeRect r = nav_btn_rect(engine, i);
         if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
@@ -1209,7 +1209,7 @@ static int nav_activate(HpeEngine *engine, int i)
 #define TAB_HIT_PLUS (-2)
 static int tab_hit(const HpeEngine *engine, float x, float y, int *close)
 {
-    int i;
+    int i = 0;
     *close = 0;
     if (y < 0.0f || y >= (float)HPE_TAB_H)
         return TAB_HIT_NONE;
@@ -1383,7 +1383,7 @@ int hpe_chrome_mouse_move(HpeEngine *engine, int x, int y)
  */
 int hpe_chrome_cursor_at(HpeEngine *engine, int x, int y)
 {
-    HpeRect field;
+    HpeRect field = {0};
     if (!engine || engine->chrome_h <= 0 || y >= engine->chrome_h || y < 0)
         return -1;
     /* nav buttons are clickable: the hand cursor tells the user so */
@@ -1408,7 +1408,7 @@ int hpe_chrome_cursor_at(HpeEngine *engine, int x, int y)
  */
 static void normalize_input(char *s)
 {
-    size_t n;
+    size_t n = 0;
     char *start = s;
 
     while (*start == ' ' || *start == '\t')
@@ -1445,7 +1445,7 @@ static void normalize_input(char *s)
  */
 int hpe_chrome_navigate(HpeEngine *engine)
 {
-    char typed[HPE_ADDR_MAX];
+    char typed[HPE_ADDR_MAX] = {0};
     char abs[HPE_ADDR_MAX * 2] = {0};
 
     if (!engine)
@@ -1473,7 +1473,7 @@ int hpe_chrome_navigate(HpeEngine *engine)
  */
 static void body_ime_compose(HpeEngine *engine, const char *utf8)
 {
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
     const char *s = utf8 ? utf8 : "";
     if (!engine->body_composing) {
         engine->body_composing = 1;
@@ -1499,7 +1499,7 @@ static void body_ime_compose(HpeEngine *engine, const char *utf8)
  */
 static int body_ime_commit(HpeEngine *engine, const char *utf8)
 {
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
     const char *s = utf8 ? utf8 : "";
     int changed = 0;
     if (!engine->body_composing)
@@ -1562,7 +1562,7 @@ void hpe_engine_ime_compose(HpeEngine *engine, const char *utf8)
  */
 int hpe_engine_ime_commit(HpeEngine *engine, const char *utf8)
 {
-    int len, changed;
+    int len = 0, changed = 0;
     if (!engine)
         return 0;
     if (!engine->addr_focus && engine->form_focus && engine->js)
@@ -1713,7 +1713,7 @@ static int addr_key_edit(HpeEngine *engine, int key, int ctrl, int shift)
         return addr_paste(engine);
     default:
         if (key >= 32 && key <= 0x10FFFF) {
-            char enc[4];
+            char enc[4] = {0};
             int n = hpe_utf8_encode((uint32_t)key, enc);
             return addr_insert_at_caret(engine, enc, n);
         }
@@ -2000,7 +2000,7 @@ int hpe_engine_nav_pos(HpeEngine *engine)
  */
 int hpe_engine_address_selection(HpeEngine *engine, int *start, int *end)
 {
-    int a, b;
+    int a = 0, b = 0;
 
     if (!engine || !addr_has_selection(engine))
         return 0;

@@ -32,7 +32,7 @@ static int g_mut_sink_count;
  */
 void hpe_dom_add_mutation_sink(HpeDomMutationFn fn, void *ud)
 {
-    int i;
+    int i = 0;
     if (!fn)
         return;
     for (i = 0; i < g_mut_sink_count; i++)
@@ -57,10 +57,10 @@ void hpe_dom_add_mutation_sink(HpeDomMutationFn fn, void *ud)
  */
 void hpe_dom_remove_mutation_sink(HpeDomMutationFn fn, void *ud)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < g_mut_sink_count; i++) {
         if (g_mut_sinks[i].fn == fn && g_mut_sinks[i].ud == ud) {
-            int j;
+            int j = 0;
             for (j = i; j + 1 < g_mut_sink_count; j++)
                 g_mut_sinks[j] = g_mut_sinks[j + 1];
             g_mut_sink_count--;
@@ -117,7 +117,7 @@ void hpe_dom_set_mutation_sink(HpeDomMutationFn fn, void *ud)
 static void notify_sinks(int kind, HpeDomNode *target, const char *name,
                          const char *old_value, HpeDomNode *added, HpeDomNode *removed)
 {
-    int i;
+    int i = 0;
     if (!g_mut_sink_count)
         return;
     /* copy the count/ud up front: a sink may add a listener that mutates again */
@@ -288,7 +288,7 @@ void hpe_dom_append(HpeDomNode *parent, HpeDomNode *child)
      * frees the (now empty) fragment -- the fragment itself never enters the
      * tree (DOM spec "insert" with a fragment node). */
     if (child->type == HPE_NODE_FRAGMENT) {
-        HpeDomNode *c, *next;
+        HpeDomNode *c = NULL, *next = NULL;
         for (c = child->first_child; c; c = next) {
             next = c->next_sibling;
             hpe_dom_detach(c); /* unlinks from the fragment */
@@ -321,7 +321,7 @@ void hpe_dom_append(HpeDomNode *parent, HpeDomNode *child)
  */
 void hpe_dom_detach(HpeDomNode *node)
 {
-    HpeDomNode *prev, *cur;
+    HpeDomNode *prev = NULL, *cur = NULL;
     HpeDomNode *owner = NULL;
     if (!node || !node->parent)
         return;
@@ -358,7 +358,7 @@ void hpe_dom_detach(HpeDomNode *node)
  */
 static int is_child_of(const HpeDomNode *parent, const HpeDomNode *ref)
 {
-    const HpeDomNode *c;
+    const HpeDomNode *c = NULL;
     if (!parent || !ref)
         return 0;
     for (c = parent->first_child; c; c = c->next_sibling)
@@ -382,12 +382,12 @@ static int is_child_of(const HpeDomNode *parent, const HpeDomNode *ref)
  */
 void hpe_dom_insert_before(HpeDomNode *parent, HpeDomNode *child, HpeDomNode *ref)
 {
-    HpeDomNode *prev;
+    HpeDomNode *prev = NULL;
     if (!parent || !child)
         return;
     /* a fragment splices its children in order before `ref` */
     if (child->type == HPE_NODE_FRAGMENT) {
-        HpeDomNode *c, *next;
+        HpeDomNode *c = NULL, *next = NULL;
         for (c = child->first_child; c; c = next) {
             next = c->next_sibling;
             hpe_dom_detach(c);
@@ -454,7 +454,7 @@ HpeDomNode *hpe_dom_replace_child(HpeDomNode *parent, HpeDomNode *new_child,
  */
 HpeDomNode *hpe_dom_clone(const HpeDomNode *node, int deep)
 {
-    HpeDomNode *copy;
+    HpeDomNode *copy = NULL;
     int i = 0;
     if (!node)
         return NULL;
@@ -475,7 +475,7 @@ HpeDomNode *hpe_dom_clone(const HpeDomNode *node, int deep)
         break;
     }
     if (deep) {
-        const HpeDomNode *c;
+        const HpeDomNode *c = NULL;
         for (c = node->first_child; c; c = c->next_sibling)
             hpe_dom_append(copy, hpe_dom_clone(c, 1));
     }
@@ -494,7 +494,7 @@ HpeDomNode *hpe_dom_clone(const HpeDomNode *node, int deep)
  */
 const char *hpe_dom_attr(const HpeDomNode *node, const char *name)
 {
-    int i;
+    int i = 0;
     if (!node || !name)
         return NULL;
     for (i = 0; i < node->attr_count; i++) {
@@ -515,7 +515,7 @@ const char *hpe_dom_attr(const HpeDomNode *node, const char *name)
  */
 HpeDomNode *hpe_dom_prev_sibling(const HpeDomNode *node)
 {
-    const HpeDomNode *p, *prev;
+    const HpeDomNode *p = NULL, *prev = NULL;
     if (!node || !node->parent)
         return NULL;
     prev = NULL;
@@ -540,7 +540,7 @@ HpeDomNode *hpe_dom_prev_sibling(const HpeDomNode *node)
  */
 void hpe_dom_set_attr(HpeDomNode *node, const char *name, const char *value)
 {
-    int i;
+    int i = 0;
     if (!node || !name)
         return;
     for (i = 0; i < node->attr_count; i++) {
@@ -573,7 +573,7 @@ void hpe_dom_set_attr(HpeDomNode *node, const char *name, const char *value)
  */
 void hpe_dom_remove_attr(HpeDomNode *node, const char *name)
 {
-    int i;
+    int i = 0;
     if (!node || !name)
         return;
     for (i = 0; i < node->attr_count; i++) {
@@ -632,7 +632,7 @@ void hpe_dom_set_text(HpeDomNode *node, const char *text)
  */
 HpeDomNode *hpe_dom_find_tag(HpeDomNode *root, const char *tag)
 {
-    HpeDomNode *child, *found;
+    HpeDomNode *child = NULL, *found = NULL;
     if (!root || !tag)
         return NULL;
     for (child = root->first_child; child; child = child->next_sibling) {
@@ -668,7 +668,7 @@ int hpe_dom_is_element(const HpeDomNode *node)
  */
 void hpe_dom_free(HpeDomNode *node)
 {
-    HpeDomNode *child, *next;
+    HpeDomNode *child = NULL, *next = NULL;
     int i = 0;
     if (!node)
         return;

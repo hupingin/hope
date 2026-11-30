@@ -88,7 +88,7 @@ static int g_font_count = 0;
  */
 static HpeAdvEntry *adv_slot(HpeFont *font, uint32_t cp, int create)
 {
-    size_t mask, idx, i;
+    size_t mask = 0, idx = 0, i = 0;
     if (!font->adv) {
         if (!create)
             return NULL;
@@ -129,7 +129,7 @@ static HpeAdvEntry *adv_slot(HpeFont *font, uint32_t cp, int create)
  */
 HpeFont *hpe_font_get(float pixel_size, int weight, HpeFontFamily family)
 {
-    int i;
+    int i = 0;
     int px = (int)(pixel_size + 0.5f);
     HpeFont *font = NULL;
 
@@ -236,7 +236,7 @@ float hpe_font_line_height(HpeFont *font)
  */
 static HpeCovEntry *cov_slot(HpeFont *font, uint32_t cp, int create)
 {
-    size_t mask, idx, i;
+    size_t mask = 0, idx = 0, i = 0;
     if (!font->cov) {
         if (!create)
             return NULL;
@@ -292,7 +292,7 @@ static int font_covers(HpeFont *font, uint32_t cp)
  */
 HpeFont *hpe_font_resolve(HpeFont *font, uint32_t codepoint)
 {
-    int i;
+    int i = 0;
     if (!font || !font->plat || font->is_fb)
         return font;
     if (font_covers(font, codepoint))
@@ -334,7 +334,7 @@ HpeFont *hpe_font_resolve(HpeFont *font, uint32_t codepoint)
  */
 float hpe_font_advance(HpeFont *font, uint32_t codepoint)
 {
-    HpeAdvEntry *e;
+    HpeAdvEntry *e = NULL;
     HpeFont *src = NULL;
     if (!font)
         return 0.0f;
@@ -368,14 +368,14 @@ float hpe_font_advance(HpeFont *font, uint32_t codepoint)
  */
 float hpe_font_measure(HpeFont *font, const char *text, int len)
 {
-    const char *p, *end;
+    const char *p = NULL, *end = NULL;
     float w = 0.0f;
     if (!font || !text || len <= 0)
         return 0.0f;
     p = text;
     end = text + len;
     while (p < end) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int n = hpe_utf8_next(p, &cp);
         if (n <= 0)
             break;
@@ -449,7 +449,7 @@ static void mask_slot(HpeFont *font, uint64_t key, HpeMaskEntry **out_empty, Hpe
  */
 static void mask_flush(HpeFont *font)
 {
-    int i;
+    int i = 0;
     if (!font->masks)
         return;
     for (i = 0; i < HPE_MASK_CACHE_SIZE; i++) {
@@ -501,7 +501,7 @@ static int run_is_simple(HpeFont *font, const char *text, int len)
     if (!font || !font->plat || !text || len <= 0)
         return 0;
     while (p < end) {
-        uint32_t cp;
+        uint32_t cp = 0;
         int n = 0;
         if (hpe_emoji_seq_len(p, (int)(end - p)) > 0)
             return 0;
@@ -552,7 +552,7 @@ static int segments_build(HpeFont *font, const char *text, int len, HpeFontSeg *
             segs[n_segs].adv_start = acc;
             n_segs++;
             while (p < q) {
-                uint32_t cp;
+                uint32_t cp = 0;
                 int n = hpe_utf8_next(p, &cp);
                 if (n <= 0)
                     break;
@@ -598,7 +598,7 @@ static int segments_build(HpeFont *font, const char *text, int len, HpeFontSeg *
  */
 static void mask_blit(unsigned char *dst, int dw, int dh, int dx0, int dy0, const HpeTextMask *m)
 {
-    int x, y;
+    int x = 0, y = 0;
     for (y = 0; y < m->height; y++) {
         int ty = dy0 + y;
         if (ty < 0 || ty >= dh)
@@ -635,7 +635,7 @@ static void mask_blit(unsigned char *dst, int dw, int dh, int dx0, int dy0, cons
 static int mask_compose(HpeFont *font, const char *text, int len, float dx, HpeTextMask *out)
 {
     HpeFontSeg *segs = (HpeFontSeg *)hpe_alloc(sizeof(HpeFontSeg) * (size_t)(len + 1));
-    float acc, max_asc = 0.0f, max_desc = 0.0f;
+    float acc = 0, max_asc = 0.0f, max_desc = 0.0f;
     unsigned char *cov = NULL;
     int n = 0, i = 0, w = 0, h = 0, dest_baseline = 0;
     if (!segs)
@@ -754,7 +754,7 @@ static const HpeTextMask *mask_build_uncached(HpeFont *font, const char *text, i
  */
 const HpeTextMask *hpe_font_mask_phase(HpeFont *font, const char *text, int len, float frac_x)
 {
-    HpeMaskEntry *empty, *hit;
+    HpeMaskEntry *empty = NULL, *hit = NULL;
     uint64_t key = 0;
     int phase = 0, composed = 0;
     static HpeTextMask uncached = {0};
@@ -809,7 +809,7 @@ const HpeTextMask *hpe_font_mask_phase(HpeFont *font, const char *text, int len,
  */
 static void font_destroy(HpeFont *f)
 {
-    int i;
+    int i = 0;
     if (!f)
         return;
     for (i = 0; i < HPE_FONT_FB_MAX; i++) {
@@ -844,7 +844,7 @@ static void font_destroy(HpeFont *f)
  */
 void hpe_font_shutdown(void)
 {
-    int i;
+    int i = 0;
     for (i = 0; i < g_font_count; i++) {
         font_destroy(g_fonts[i]);
         g_fonts[i] = NULL;

@@ -26,7 +26,7 @@ static const HpeJsHostVt g_ctx_vt;
  */
 static HpeCanvas *ctx_node(HpeJs *js, JsValue thisv)
 {
-    HpeCanvas *c;
+    HpeCanvas *c = NULL;
     HPE_UNUSED(js);
     c = (HpeCanvas *)js_host_ptr(thisv, HPE_HOST_CANVAS_CTX);
     /* every 2D method touches its context: mark the canvas dirty so the
@@ -556,7 +556,7 @@ static const CtxMethod ctx_methods[] = {
  */
 JsValue hpe_js_canvas_get_context(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
-    HpeCanvas *c;
+    HpeCanvas *c = NULL;
     JsValue obj = {0};
     const CtxMethod *m = NULL;
     char *kind = NULL;

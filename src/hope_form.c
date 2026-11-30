@@ -53,7 +53,7 @@ static HpeFormKind input_kind(const HpeDomNode *node)
  */
 HpeFormKind hpe_form_kind(const HpeDomNode *node)
 {
-    const char *tag;
+    const char *tag = NULL;
     if (!node || node->type != HPE_NODE_ELEMENT || !node->tag)
         return HPE_FK_OTHER;
     tag = node->tag;
@@ -87,7 +87,7 @@ static int kind_is_editable(HpeFormKind k)
  */
 static HpeDomNode *selected_option(HpeDomNode *node)
 {
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
     for (c = node->first_child; c; c = c->next_sibling) {
         if (c->type == HPE_NODE_ELEMENT && c->tag && !strcmp(c->tag, "option") &&
             hpe_dom_attr(c, "selected"))
@@ -101,7 +101,7 @@ static HpeDomNode *selected_option(HpeDomNode *node)
  */
 static void append_child_text(HpeDomNode *node, char *out, int cap, int *len)
 {
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
     for (c = node->first_child; c; c = c->next_sibling) {
         if (c->type != HPE_NODE_TEXT || !c->text)
             continue;
@@ -127,7 +127,7 @@ static void append_child_text(HpeDomNode *node, char *out, int cap, int *len)
 
 void hpe_form_value_get(const HpeDomNode *node, char *out, int cap)
 {
-    HpeDomNode *opt;
+    HpeDomNode *opt = NULL;
     const char *v = NULL;
     HpeDomNode *mut = NULL;
     int len = 0;
@@ -186,7 +186,7 @@ static void remove_children(HpeDomNode *node)
  */
 static void select_pick(HpeDomNode *select, HpeDomNode *opt)
 {
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
     for (c = select->first_child; c; c = c->next_sibling) {
         if (c->type != HPE_NODE_ELEMENT || !c->tag || strcmp(c->tag, "option"))
             continue;
@@ -207,7 +207,7 @@ static void select_pick(HpeDomNode *select, HpeDomNode *opt)
  */
 void hpe_form_value_set(HpeDomNode *node, const char *v)
 {
-    HpeDomNode *c;
+    HpeDomNode *c = NULL;
     if (!node)
         return;
     switch (hpe_form_kind(node)) {
@@ -278,7 +278,7 @@ void hpe_form_checked_set(HpeDomNode *node, int on)
  */
 HpeDomNode *hpe_form_owner(const HpeDomNode *node)
 {
-    const HpeDomNode *n;
+    const HpeDomNode *n = NULL;
     for (n = node ? node->parent : NULL; n; n = n->parent) {
         if (n->type == HPE_NODE_ELEMENT && n->tag && !strcmp(n->tag, "form"))
             return (HpeDomNode *)n;
@@ -305,7 +305,7 @@ static void record_one_default(HpeDomNode *n)
         hpe_dom_set_attr(n, DEFCHK_ATTR, hpe_form_checked_get(n) ? "1" : "0");
     /* every option remembers its default selectedness for reset */
     if (k == HPE_FK_SELECT) {
-        HpeDomNode *c;
+        HpeDomNode *c = NULL;
         for (c = n->first_child; c; c = c->next_sibling) {
             if (c->type != HPE_NODE_ELEMENT || !c->tag || strcmp(c->tag, "option"))
                 continue;
@@ -359,7 +359,7 @@ static void reset_one(HpeDomNode *n)
     if (defchk)
         hpe_form_checked_set(n, defchk[0] == '1');
     if (k == HPE_FK_SELECT) {
-        HpeDomNode *c;
+        HpeDomNode *c = NULL;
         for (c = n->first_child; c; c = c->next_sibling) {
             if (c->type != HPE_NODE_ELEMENT || !c->tag || strcmp(c->tag, "option"))
                 continue;
@@ -408,7 +408,7 @@ void hpe_form_reset(HpeDomNode *doc, HpeDomNode *form)
  */
 static int fire_event(HpeEngine *engine, HpeDomNode *node, const char *type, int *prevented)
 {
-    HpeJsEventInit init;
+    HpeJsEventInit init = {0};
     if (!engine || !engine->js || !node)
         return 0;
     memset(&init, 0, sizeof(init));
@@ -444,7 +444,7 @@ static float attr_float(const HpeDomNode *n, const char *name, float dflt)
  */
 void hpe_form_blur(HpeEngine *engine)
 {
-    char now[1024];
+    char now[1024] = {0};
 
     if (!engine || !engine->form_focus)
         return;
@@ -465,7 +465,7 @@ void hpe_form_blur(HpeEngine *engine)
  */
 static void focus_text_control(HpeEngine *engine, HpeDomNode *node)
 {
-    char buf[1024];
+    char buf[1024] = {0};
 
     if (engine->form_focus == node)
         return;
@@ -504,7 +504,7 @@ static void radio_walk_exclusive(HpeDomNode *n, HpeDomNode *keep, const char *na
  */
 static void radio_exclusive(HpeDomNode *radio)
 {
-    const char *name;
+    const char *name = NULL;
     HpeDomNode *scope = NULL;
 
     if (!radio->parent)
@@ -571,7 +571,7 @@ static void select_cycle(HpeEngine *engine, HpeDomNode *sel)
 static HpeDomNode *find_by_id(HpeDomNode *n, const char *id)
 {
     while (n) {
-        HpeDomNode *hit;
+        HpeDomNode *hit = NULL;
         const char *aid = hpe_dom_attr(n, "id");
         if (aid && !strcmp(aid, id))
             return n;
@@ -657,7 +657,7 @@ static int button_activate(HpeEngine *engine, HpeDomNode *btn)
 static HpeBox *box_for_node(HpeBox *root, const HpeDomNode *node)
 {
     while (root) {
-        HpeBox *hit;
+        HpeBox *hit = NULL;
         if (root->node == node)
             return root;
         if (root->first_child) {
@@ -752,7 +752,7 @@ static int activate_kind(HpeEngine *engine, HpeDomNode *node, int x)
  */
 int hpe_form_click(HpeEngine *engine, HpeDomNode *node, int x, int y)
 {
-    HpeDomNode *target;
+    HpeDomNode *target = NULL;
 
     if (!engine || !node) {
         hpe_form_blur(engine);
@@ -794,7 +794,7 @@ static int utf8_prev_off(const char *s, int pos)
  */
 static int utf8_next_off(const char *s, int pos)
 {
-    uint32_t cp;
+    uint32_t cp = 0;
     int n = 0;
     if (!s[pos])
         return pos;
@@ -832,7 +832,7 @@ static void edit_insert(HpeEngine *engine, char *buf, int cap, const char *ins)
  */
 int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
 {
-    HpeDomNode *node;
+    HpeDomNode *node = NULL;
     char buf[1024] = {0};
     int changed = 0;
 
@@ -843,7 +843,7 @@ int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
         return 0;
     hpe_form_value_get(node, buf, (int)sizeof(buf));
     if (printable > 0) {
-        char ins[8];
+        char ins[8] = {0};
         int n = hpe_utf8_encode(printable, ins);
         ins[n] = '\0';
         edit_insert(engine, buf, (int)sizeof(buf), ins);
@@ -894,7 +894,7 @@ int hpe_form_key(HpeEngine *engine, int vk, int printable, int mods)
 int hpe_form_replace_text(HpeEngine *engine, int start, int len, const char *ins,
                           int fire_input)
 {
-    HpeDomNode *node;
+    HpeDomNode *node = NULL;
     char buf[1024] = {0};
     int blen = 0, ilen = 0;
     if (!engine || !ins)
@@ -947,7 +947,7 @@ void hpe_form_focus_notify(HpeEngine *engine, HpeDomNode *node)
  */
 static void inject_button_label(HpeDomNode *n)
 {
-    const char *type;
+    const char *type = NULL;
     const char *value = NULL;
 
     if (n->type != HPE_NODE_ELEMENT || !n->tag)

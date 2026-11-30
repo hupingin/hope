@@ -135,7 +135,7 @@ static int node_accept(HpeJs *js, JsObj *self, HpeDomNode *n, int *reject)
  */
 static HpeDomNode *tree_next(HpeDomNode *root, HpeDomNode *cur)
 {
-    HpeDomNode *n;
+    HpeDomNode *n = NULL;
     if (!cur)
         return NULL;
     if (cur->first_child)
@@ -159,7 +159,7 @@ static HpeDomNode *tree_next(HpeDomNode *root, HpeDomNode *cur)
  */
 static HpeDomNode *prev_sibling(HpeDomNode *n)
 {
-    HpeDomNode *c, *prev = NULL;
+    HpeDomNode *c = NULL, *prev = NULL;
     if (!n || !n->parent)
         return NULL;
     for (c = n->parent->first_child; c; c = c->next_sibling) {
@@ -182,7 +182,7 @@ static HpeDomNode *prev_sibling(HpeDomNode *n)
  */
 static HpeDomNode *tree_prev(HpeDomNode *root, HpeDomNode *cur)
 {
-    HpeDomNode *s;
+    HpeDomNode *s = NULL;
     if (!cur || cur == root)
         return NULL;
     s = prev_sibling(cur);
@@ -205,7 +205,7 @@ static HpeDomNode *tree_prev(HpeDomNode *root, HpeDomNode *cur)
  */
 static int is_under(HpeDomNode *n, HpeDomNode *anc)
 {
-    HpeDomNode *p;
+    HpeDomNode *p = NULL;
     for (p = n; p; p = p->parent)
         if (p == anc)
             return 1;
@@ -224,7 +224,7 @@ static int is_under(HpeDomNode *n, HpeDomNode *anc)
  */
 static HpeDomNode *skip_subtree(HpeDomNode *root, HpeDomNode *n)
 {
-    HpeDomNode *p;
+    HpeDomNode *p = NULL;
     for (p = n; p && p != root; p = p->parent)
         if (p->next_sibling)
             return p->next_sibling;
@@ -313,7 +313,7 @@ static HpeDomNode *ancestor_visible(HpeJs *js, JsObj *self, HpeDomNode *root,
 static HpeDomNode *first_child_visible(HpeJs *js, JsObj *self, HpeDomNode *root,
                                        HpeDomNode *cur)
 {
-    HpeDomNode *found;
+    HpeDomNode *found = NULL;
     if (!cur || !cur->first_child)
         return NULL;
     found = scan_visible(js, self, root, cur, 1);
@@ -399,7 +399,7 @@ static HpeDomNode *sibling_visible(HpeJs *js, JsObj *self, HpeDomNode *root,
  */
 static void install_methods(HpeJs *js, JsObj *o, const MethodDef *defs, JsNativeFn fn)
 {
-    int i;
+    int i = 0;
     for (i = 0; defs[i].name; i++)
         js_obj_set(js, o, defs[i].name,
                    js_objval(js_native_new(js, fn, (void *)(intptr_t)defs[i].code)));
@@ -486,7 +486,7 @@ static JsValue walker_method(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
 {
     int mode = (int)(intptr_t)ud;
     JsObj *self = NULL;
-    HpeDomNode *root, *cur, *found = NULL;
+    HpeDomNode *root = NULL, *cur = NULL, *found = NULL;
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
     if (thisv.t != JS_OBJ || !thisv.obj)
