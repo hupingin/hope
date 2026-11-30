@@ -27,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from check_init import (scan, parse_declaration, has_top_initializer,  # noqa: E402
                         BUILTIN, is_type_token)
+from check_global_init import scan as global_scan  # noqa: E402
 
 NUMERIC = BUILTIN - {"void", "FILE"}
 
@@ -96,6 +97,7 @@ def process(path, dry):
     raw = open(path, encoding="utf-8").read()
     lines = raw.split("\n")
     flagged = {ln for ln, _ in scan(path)}
+    flagged |= {ln for ln, _, _ in global_scan(path)}
     if not flagged:
         return 0, []
     changed = 0

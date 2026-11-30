@@ -157,18 +157,18 @@ typedef struct {
     uint16_t num_palettes;
 } HpeEmojiFile;
 
-static HpeEmojiFile g_file;
+static HpeEmojiFile g_file = {0};
 static int g_file_loaded = 0; /* 1 = attempted / 1 表示已尝试加载 */
 static int g_file_ok = 0;
 
-static HpeSpriteEntry g_sprites[HPE_EMOJI_SPRITE_MAX];
+static HpeSpriteEntry g_sprites[HPE_EMOJI_SPRITE_MAX] = {0};
 
 #define HPE_EMOJI_FONT_MAX 8
 typedef struct {
     float px;
     HpePlatEmojiFont *font;
 } HpeEmojiFontSlot;
-static HpeEmojiFontSlot g_fonts[HPE_EMOJI_FONT_MAX];
+static HpeEmojiFontSlot g_fonts[HPE_EMOJI_FONT_MAX] = {0};
 static int g_font_count = 0;
 
 /**

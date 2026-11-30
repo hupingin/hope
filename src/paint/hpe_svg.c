@@ -1958,9 +1958,9 @@ static void text_read_attrs(HpeDomNode *n, TextDraw *dt)
  * hpe_font_mask() returns cached masks, so any transformed variant is resampled
  * into shared scratch memory (valid until the next transform call). */
 
-static unsigned char *gt_scratch;
-static size_t gt_cap;
-static HpeTextMask gt_view;
+static unsigned char *gt_scratch = NULL;
+static size_t gt_cap = 0;
+static HpeTextMask gt_view = {0};
 
 /**
  * @brief 确保变换掩码的暂存缓冲足以容纳 `w`x`h` / Ensure the mask scratch fits a `w`x`h` view

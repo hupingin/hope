@@ -242,9 +242,9 @@ static void collect_styles(HpeEngine *engine, HpeDomNode *node, const char *dir)
  * relayout then rebuilds the author rules. The sink fires before the sheet is
  * touched, so it only records "a sheet-affecting change happened" + a signature
  * of the last node involved; the real re-read happens in refresh_styles(). */
-static HpeDomNode *g_style_sig;
-static unsigned int g_style_rev;
-static int g_style_dirty;
+static HpeDomNode *g_style_sig = NULL;
+static unsigned int g_style_rev = 0;
+static int g_style_dirty = 0;
 
 /**
  * @brief 判断节点是否会增删改样式表 / Test whether a node can add, remove or edit the stylesheet

@@ -13,8 +13,8 @@ typedef struct CanvasEntry {
     HpeCanvas *surface;
 } CanvasEntry;
 
-static CanvasEntry *g_entries;
-static size_t g_count, g_cap;
+static CanvasEntry *g_entries = NULL;
+static size_t g_count = 0, g_cap = 0;
 static void (*g_invalidate)(void) = NULL;
 
 /**

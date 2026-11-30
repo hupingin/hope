@@ -14,8 +14,8 @@ typedef struct {
     void *ud;
 } HpeMutSink;
 
-static HpeMutSink g_mut_sinks[HPE_MAX_MUT_SINKS];
-static int g_mut_sink_count;
+static HpeMutSink g_mut_sinks[HPE_MAX_MUT_SINKS] = {0};
+static int g_mut_sink_count = 0;
 
 /**
  * @brief 追加一个 DOM 变更订阅者 / Append a DOM mutation sink

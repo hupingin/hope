@@ -85,8 +85,8 @@ static const HpeJsHostVt g_text_vt;
  * `:focus` selector and a relayout). The current element is remembered so
  * `document.activeElement` can report it without reaching into the engine. */
 static void (*g_focus_hook)(void *ud, HpeDomNode *node);
-static void *g_focus_hook_ud;
-static HpeDomNode *g_active_element;
+static void *g_focus_hook_ud = NULL;
+static HpeDomNode *g_active_element = NULL;
 
 /* the reporting slot a cancelable dispatch shares with its preventDefault
  * native; nested cancelable dispatches share it (documented in the header) */
@@ -96,24 +96,24 @@ static int *g_prevented_out = NULL;
  * script just built already has a box. The engine owns the layout pass, so the
  * geometry getters ask it to lay out through this hook first. */
 static void (*g_layout_hook)(void *ud);
-static void *g_layout_hook_ud;
+static void *g_layout_hook_ud = NULL;
 
 /* `getBoundingClientRect` reports viewport coordinates, so it needs the viewport
  * size and the current scroll offsets. Same hook idea as the layout one. */
 static void (*g_viewport_hook)(void *ud, float *w, float *h, float *sx, float *sy);
-static void *g_viewport_hook_ud;
+static void *g_viewport_hook_ud = NULL;
 
 /* scroll / document.write hooks (v0.28): JS reports these to the engine */
 static void (*g_scroll_hook)(void *ud, HpeDomNode *node, int kind, float x, float y);
-static void *g_scroll_hook_ud;
+static void *g_scroll_hook_ud = NULL;
 static float (*g_scroll_getter)(void *ud, HpeDomNode *node, int axis);
-static void *g_scroll_getter_ud;
+static void *g_scroll_getter_ud = NULL;
 static void (*g_write_hook)(void *ud, const char *text);
-static void *g_write_hook_ud;
+static void *g_write_hook_ud = NULL;
 /* the element currently in fullscreen (mirrors the engine's top layer) */
 static HpeDomNode *g_fullscreen_element = NULL;
 static void (*g_fullscreen_hook)(void *ud, HpeDomNode *node, int kind);
-static void *g_fullscreen_hook_ud;
+static void *g_fullscreen_hook_ud = NULL;
 
 /* Pointer capture (v0.29): `setPointerCapture` is mirrored into this small table
  * so the engine can redirect later pointer events without a reverse dependency. */
@@ -122,7 +122,7 @@ typedef struct HpeCaptureEntry {
     HpeDomNode *node;
     int pointer_id;
 } HpeCaptureEntry;
-static HpeCaptureEntry g_captures[HPE_CAPTURE_MAX];
+static HpeCaptureEntry g_captures[HPE_CAPTURE_MAX] = {0};
 
 /**
  * @brief 查找捕获某指针的元素 / Find the element capturing a pointer
@@ -1839,7 +1839,7 @@ static JsValue dm_blur(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 
 /* the engine-side hook running form.submit() / form.reset() semantics */
 static void (*g_form_hook)(void *ud, HpeDomNode *form, int kind);
-static void *g_form_hook_ud;
+static void *g_form_hook_ud = NULL;
 
 /* kind codes for the form hook */
 #define HPE_FORM_HOOK_SUBMIT 0 /* `form.submit()`: action navigation, no events */
@@ -1935,7 +1935,7 @@ static JsValue dm_check_validity(HpeJs *js, HpeDomNode *node, JsValue *args, int
 
 /* the engine-side hook keeps the modal top-layer node in sync */
 static void (*g_dialog_hook)(void *ud, HpeDomNode *dialog, int kind);
-static void *g_dialog_hook_ud;
+static void *g_dialog_hook_ud = NULL;
 
 #define HPE_DIALOG_HOOK_SHOW 0      /* show(): refresh state, non-modal */
 #define HPE_DIALOG_HOOK_SHOWMODAL 1 /* showModal(): refresh state, modal top layer */
@@ -4307,7 +4307,7 @@ static struct {
 
 /* The script-visible `history` object, kept so `pushState` can refresh the
  * `length`/`state` mirrors that a page reads back. */
-static JsObj *g_history_obj;
+static JsObj *g_history_obj = NULL;
 
 static struct {
     char key[64];

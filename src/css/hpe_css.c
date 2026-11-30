@@ -21,8 +21,8 @@ static void css_parse_into(HpeStylesheet *sheet, const char *css, size_t length,
                            HpeMediaQuery *mq_stack, int mq_depth);
 
 /* post-cascade animation override hook (set by the engine, see hope_anim.c) */
-static HpeCssAnimHook g_anim_hook;
-static void *g_anim_hook_ud;
+static HpeCssAnimHook g_anim_hook = {0};
+static void *g_anim_hook_ud = NULL;
 
 /**
  * @brief 判断字符是否为 ASCII 十进制数字 / Test whether a character is an ASCII decimal digit

@@ -18,13 +18,19 @@
 ## 规范
 - 代码生成：参考 docs/AI代码生成规范.md
 - **变量必须初始化（硬约束）**：任何变量在声明处都必须带初值，禁止「先声明、后赋值」的空声明。
+  **局部变量与全局变量一视同仁**（file-scope 定义同样要写 `= NULL` / `= 0` / `= {0}`）。
   - 指针 → `= NULL`；数值（int/float/double/size_t/bool…）→ `= 0`；
   - 结构体 → `= {0}`；数组 → `= {0}`；字符缓冲 → `= {0}` 或显式首字节 `= ""`；
-  - 多声明 `int a, b;` 必须写成 `int a = 0, b = 0;`；跨行声明各自补初值。
-  - 反例：`HpeCanvas *c;` / `int w, h;`；正例：`HpeCanvas *c = NULL;` / `int w = 0, h = 0;`
-  - 例外：`for (int i = 0; ...)` 之类本身带初值的声明不算违反；函数参数、全局零初始化变量
-    （BSS 段）不受此条约束，但仍建议显式初始化。
-  - 自查：`python tools/check_init.py`（应为 0 行 / 退出码 0）；批量修复：`python tools/fix_init.py`。
+  - 多声明 `int a, b;` 必须写成 `int a = 0, b = 0;`；跨行声明各自补初值；
+  - 部分初始化也要补齐：`int y, ymin = 0x7fffffff, ymax = -0x7fffffff;` →
+    `int y = 0, ymin = 0x7fffffff, ymax = -0x7fffffff;`。
+  - 反例：`HpeCanvas *c;` / `int w, h;` / `static size_t g_count, g_cap;`；
+    正例：`HpeCanvas *c = NULL;` / `int w = 0, h = 0;` / `static size_t g_count = 0, g_cap = 0;`
+  - 例外：`for (int i = 0; ...)` 本身带初值不算违反；函数参数不受此约束；
+    **全局的「前置声明」**（如 `static const T g_vt;` 后跟 `static const T g_vt = {...};`）
+    不能加初值（会变成重复定义）。
+  - 自查：`python tools/check_init.py`（局部，应为 0 行）、`python tools/check_global_init.py`
+    （全局，应为 0 行）；批量修复：`python tools/fix_init.py`（同时覆盖局部与全局）。
 - 函数注释：参考 docs/AI纯C语言注释规范.md —— 所有函数必须写 Doxygen 风格文档注释
   （`/**` 开头、中英双语「中文 / English」、`@param[in|out|in,out]` 标注方向、
   标签顺序 `@brief`→`@details`→`@param`→`@return`→`@retval`→`@note`→`@warning`→`@see`）。
@@ -46,8 +52,11 @@
 - `tools/NOTES_SPEC.md` —— 描述表编写规范。
 - `tools/check_comments.py` —— 独立静态扫描器：检查每个函数定义/原型上方是否有 `/**` 注释块
   （不依赖描述表，能发现「没写 notes 的模块」这类盲区）。
-- `tools/check_init.py` —— 变量初始化自查：报告函数体内未带初值的局部变量声明（应为 0 行）。
-- `tools/fix_init.py` —— 初始化批量修复器（`--dry` 预演），按类型补 `= NULL` / `= 0` / `= {0}`。
+- `tools/check_init.py` —— 变量初始化自查（局部）：报告函数体内未带初值的局部变量声明（应为 0 行）。
+- `tools/check_global_init.py` —— 变量初始化自查（全局）：报告文件作用域未带初值的变量定义，
+  自动排除「前置声明」（同名另有带初值定义者）。
+- `tools/fix_init.py` —— 初始化批量修复器（`--dry` 预演），按声明符补 `= NULL` / `= 0` / `= {0}`，
+  同时覆盖局部与全局。
 - `tools/restore_sections.py` —— 恢复被注释管线替换掉的模块分节注释（从 git HEAD 读回）。
 
 改动函数签名后的标准流程：

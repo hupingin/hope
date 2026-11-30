@@ -112,17 +112,20 @@ def brace_contexts(text):
 def split_statements(lines, stacks):
     """产出 (行号, 语句文本, 终止行花括号上下文)。
 
-    以 `;` 切分语句；`{` / `}` 也作为边界并丢弃当前累积片段，这样函数签名行
-    （`foo(...)` 后跟 `{`）不会与函数体首条声明粘连，否则语句文本含 `(` 会被误判。
+    以 `;` 切分语句。`{` / `}` 作为边界并丢弃当前累积片段，这样函数签名行
+    （`foo(...)` 后跟 `{`）不会与函数体首条声明粘连；但**初始化列表**
+    （`= {a, b}`）里的花括号属于语句本身，必须保留，否则定义语句会被截断。
 
     Yield (line, statement text, brace context at the terminating `;`).
-    Statements split on `;`; `{` and `}` also end the pending fragment, so a
-    function signature (`foo(...)` followed by `{`) never merges with the
-    body's first declaration.
+    `{` / `}` end the pending fragment so a function signature never merges with
+    the body's first declaration, but braces introduced by `=` (initialiser
+    lists) are part of the statement and are kept.
     """
     out = []
     cur = ""
     cur_start = 0
+    init_depth = 0
+    last_significant = ""  # 最近一个非空白字符，用于判断 `{` 是否为初始化列表
     for i, ln in enumerate(lines):
         ctx = stacks[i] if i < len(stacks) else []
         for ch in ln:
@@ -130,16 +133,29 @@ def split_statements(lines, stacks):
                 if cur.strip():
                     out.append((cur_start, cur.strip(), ctx))
                 cur = ""
-            elif ch in "{}":
-                cur = ""
-            elif not cur and ch.isspace():
-                # 跳过前导空白：注释被 strip_noise 替换成空格后，
-                # 不能让注释行成为语句起始行。
+                init_depth = 0
+                last_significant = ""
+            elif ch == "{":
+                if init_depth > 0 or last_significant in ("=", ","):
+                    init_depth += 1
+                    cur += ch
+                else:
+                    cur = ""
+                last_significant = ch
+            elif ch == "}":
+                if init_depth > 0:
+                    init_depth -= 1
+                    cur += ch
+                last_significant = ch
+            elif ch.isspace():
+                if cur:
+                    cur += " "
                 continue
             else:
                 if not cur:
                     cur_start = i
                 cur += ch
+                last_significant = ch
     return out
 
 

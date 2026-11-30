@@ -4030,7 +4030,7 @@ const HpeImage *hpe_image_cache_get(HpeImageCache *cache, const char *path, HpeI
  * against. Layout and paint both need it, and neither reaches into the engine,
  * so it lives here next to the cache -- the same pattern hpe_font.c uses for
  * its process-global font cache. */
-static char g_image_base_dir[1024];
+static char g_image_base_dir[1024] = {0};
 static HpeImageCache *g_image_cache = NULL;
 
 /**

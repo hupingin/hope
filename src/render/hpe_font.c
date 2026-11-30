@@ -69,7 +69,7 @@ struct HpeFont {
 static const char *const k_fb_names[HPE_FONT_FB_MAX] = {"Segoe UI Symbol", "Segoe UI Emoji",
                                                         "SimSun"};
 
-static HpeFont *g_fonts[HPE_FONT_CACHE_MAX];
+static HpeFont *g_fonts[HPE_FONT_CACHE_MAX] = {0};
 static int g_font_count = 0;
 
 /**

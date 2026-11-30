@@ -15,12 +15,17 @@
 ### 2. 可读性 (Readability)
 *   **清晰命名：** 变量、函数和类的命名必须具有明确的业务语义（如使用 `buildOrderSnapshot` 而不是 `processData`），杜绝无意义的单字母命名。
 *   **变量必须初始化：** 任何变量在**声明处**都必须带初值，禁止「先声明、后赋值」的空声明。
+    **局部变量与全局变量一视同仁**（file-scope 定义同样要写初值）。
     *   指针 → `= NULL`；数值（`int`/`float`/`double`/`size_t`/`bool`…）→ `= 0`；
     *   结构体 → `= {0}`；数组 → `= {0}`；字符缓冲 → `= {0}` 或 `= ""`；
-    *   多声明 `int a, b;` 必须写成 `int a = 0, b = 0;`；跨行声明各自补初值。
-    *   反例：`HpeCanvas *c;` / `int w, h;`；正例：`HpeCanvas *c = NULL;` / `int w = 0, h = 0;`
-    *   例外：`for (int i = 0; ...)` 等声明处已带初值者不违反；函数参数与全局零初始化变量不受此约束。
-    *   自查：`python tools/check_init.py`（应为 0 行 / 退出码 0）。
+    *   多声明 `int a, b;` 必须写成 `int a = 0, b = 0;`；跨行声明各自补初值；
+    *   部分初始化也要补齐：`int y, ymin = 5;` → `int y = 0, ymin = 5;`。
+    *   反例：`HpeCanvas *c;` / `int w, h;` / `static size_t g_count, g_cap;`；
+        正例：`HpeCanvas *c = NULL;` / `int w = 0, h = 0;` / `static size_t g_count = 0, g_cap = 0;`
+    *   例外：`for (int i = 0; ...)` 等声明处已带初值者不违反；函数参数不受此约束；
+        全局的**前置声明**（`static const T g_vt;` 后跟完整定义）不能加初值。
+    *   自查：`python tools/check_init.py`（局部）、`python tools/check_global_init.py`（全局），
+        均应为 0 行 / 退出码 0。
 *   **自解释代码：** 代码应尽可能做到自解释。注释仅用于解释“为什么”这样设计（业务背景或复杂算法），而不是重复代码“在做什么”。
 *   **控制复杂度：** 保持控制结构简单直观，避免过度复杂的嵌套，单个函数长度建议控制在 **50 行以内**。
 

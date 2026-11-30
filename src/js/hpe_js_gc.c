@@ -58,7 +58,7 @@ typedef struct GcWork {
     size_t cap;
 } GcWork;
 
-static GcWork gc_work;
+static GcWork gc_work = {0};
 
 /* ------------------------------------------------------------------ chunks */
 
