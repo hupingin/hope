@@ -4,6 +4,16 @@
 
 #include "base/hpe_types.h"
 
+/* `<meta charset>` 嗅探窗口：编码声明必须落在文档前 1024 字节内。
+ * The HTML `<meta charset>` sniff window, the first 1024 bytes of the document. */
+
+/* UTF-16 字节序标记长度：`FF FE`（LE）或 `FE FF`（BE）/ Length of the UTF-16
+ * byte-order mark, either `FF FE` (LE) or `FE FF` (BE). */
+#define HPE_ENC_UTF16_BOM_LEN 2
+/* 最短可判别 BOM 的字节数（UTF-8 BOM 的长度）/ Shortest prefix that can carry a
+ * recognisable BOM, the length of the UTF-8 BOM. */
+#define HPE_ENC_BOM_MIN_LEN 3
+
 typedef enum HpeDocEncoding {
     HPE_ENC_UTF8 = 0,
     HPE_ENC_LATIN1,  /* iso-8859-1 / windows-1252 byte stream */

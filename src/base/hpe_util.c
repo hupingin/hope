@@ -410,12 +410,12 @@ int hpe_utf8_next(const char *s, uint32_t *cp)
         c = p[0] & 0x07;
         extra = 3;
     } else {
-        *cp = 0xFFFD;
+        *cp = HPE_UNICODE_REPLACEMENT;
         return 1;
     }
     for (i = 1; i <= extra; i++) {
         if ((p[i] & 0xC0) != 0x80) {
-            *cp = 0xFFFD;
+            *cp = HPE_UNICODE_REPLACEMENT;
             return 1;
         }
         c = (c << 6) | (uint32_t)(p[i] & 0x3F);
@@ -463,12 +463,12 @@ int hpe_utf8_encode(uint32_t cp, char out[4])
         out[0] = (char)cp;
         return 1;
     }
-    if (cp < 0x800) {
+    if (cp < HPE_UTF8_2BYTE_MIN) {
         out[0] = (char)(0xC0 | (cp >> 6));
         out[1] = (char)(0x80 | (cp & 0x3F));
         return 2;
     }
-    if (cp < 0x10000) {
+    if (cp < HPE_UTF8_4BYTE_MIN) {
         out[0] = (char)(0xE0 | (cp >> 12));
         out[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
         out[2] = (char)(0x80 | (cp & 0x3F));
@@ -645,16 +645,16 @@ HpeLength hpe_len_parse(const char *s)
         if (unit == HPE_LEN_PX) {
             /* absolute physical units -> css px at 96dpi */
             if (hpe_str_ieq(end, "in"))
-                return hpe_len_px(v * 96.0f);
+                return hpe_len_px(v * HPE_CSS_DPI);
             if (hpe_str_ieq(end, "cm"))
-                return hpe_len_px(v * 96.0f / 2.54f);
+                return hpe_len_px(v * HPE_CSS_DPI / HPE_CM_PER_INCH);
             if (hpe_str_ieq(end, "mm"))
-                return hpe_len_px(v * 96.0f / 25.4f);
+                return hpe_len_px(v * HPE_CSS_DPI / HPE_MM_PER_INCH);
             if (hpe_str_ieq(end, "q"))
-                return hpe_len_px(v * 96.0f / 101.6f);
+                return hpe_len_px(v * HPE_CSS_DPI / HPE_Q_PER_INCH);
         }
         if (unit == HPE_LEN_PT)
-            return hpe_len_px(hpe_str_ieq(end, "pc") ? v * 16.0f : v * 96.0f / 72.0f);
+            return hpe_len_px(hpe_str_ieq(end, "pc") ? v * HPE_DEFAULT_FONT_PX : v * HPE_CSS_DPI / HPE_PT_PER_INCH);
         return hpe_len_unit(v, unit);
     }
     /* unknown suffix: treat as px, matching the lenient parser elsewhere */
@@ -702,17 +702,17 @@ float hpe_len_resolve_full(HpeLength len, float base, float font_size, float roo
     case HPE_LEN_PCT:
         return base * len.value / 100.0f;
     case HPE_LEN_EM:
-        return len.value * (font_size > 0.0f ? font_size : 16.0f);
+        return len.value * (font_size > 0.0f ? font_size : HPE_DEFAULT_FONT_PX);
     case HPE_LEN_REM:
-        return len.value * (root_font_size > 0.0f ? root_font_size : 16.0f);
+        return len.value * (root_font_size > 0.0f ? root_font_size : HPE_DEFAULT_FONT_PX);
     case HPE_LEN_VW:
-        return vw > 0.0f ? len.value * vw / 100.0f : len.value * 16.0f;
+        return vw > 0.0f ? len.value * vw / 100.0f : len.value * HPE_DEFAULT_FONT_PX;
     case HPE_LEN_VH:
-        return vh > 0.0f ? len.value * vh / 100.0f : len.value * 16.0f;
+        return vh > 0.0f ? len.value * vh / 100.0f : len.value * HPE_DEFAULT_FONT_PX;
     case HPE_LEN_CH:
         /* fall back to half the font size when no glyph advance is supplied */
         return len.value * (ch_width > 0.0f ? ch_width : (font_size > 0.0f ? font_size * 0.5f
-                                                                           : 8.0f));
+                                                                           : HPE_DEFAULT_CH_ADVANCE));
     case HPE_LEN_AUTO:
     default:
         return -1.0f;
@@ -846,7 +846,7 @@ char *hpe_latin1_to_utf8(const char *src, size_t len, size_t *out_len)
         }
         cp = c;
         /* windows-1252 remaps 0x80..0x9F away from the C1 control range */
-        if (c >= 0x80 && c <= 0x9F) {
+        if (c >= HPE_C1_CONTROL_LO && c <= HPE_C1_CONTROL_HI) {
             static const uint16_t cp1252[32] = {
                 0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
                 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
@@ -890,10 +890,10 @@ static int color_parse_hex_short(const char *s, size_t len, HpeColor *out)
             return 0;
         v[i] = h;
     }
-    out->r = (uint8_t)(v[0] * 17);
-    out->g = (uint8_t)(v[1] * 17);
-    out->b = (uint8_t)(v[2] * 17);
-    out->a = (uint8_t)((digits == 4 ? v[3] : 15) * 17);
+    out->r = (uint8_t)(v[0] * HPE_NIBBLE_TO_BYTE);
+    out->g = (uint8_t)(v[1] * HPE_NIBBLE_TO_BYTE);
+    out->b = (uint8_t)(v[2] * HPE_NIBBLE_TO_BYTE);
+    out->a = (uint8_t)((digits == 4 ? v[3] : 15) * HPE_NIBBLE_TO_BYTE);
     return 1;
 }
 
@@ -910,7 +910,7 @@ static int color_parse_hex_short(const char *s, size_t len, HpeColor *out)
  */
 static int color_parse_hex_long(const char *s, size_t len, HpeColor *out)
 {
-    uint8_t v[4] = {0, 0, 0, 255};
+    uint8_t v[4] = {0, 0, 0, HPE_CHANNEL_MAX};
     int digits = (int)len - 1;
     size_t i = 0;
 
@@ -924,7 +924,7 @@ static int color_parse_hex_long(const char *s, size_t len, HpeColor *out)
     out->r = v[0];
     out->g = v[1];
     out->b = v[2];
-    out->a = (uint8_t)(digits == 8 ? v[3] : 255);
+    out->a = (uint8_t)(digits == 8 ? v[3] : HPE_CHANNEL_MAX);
     return 1;
 }
 
@@ -974,7 +974,7 @@ static int color_read_components(const char *p, float *comp, int *pct)
             if (idx == 3)
                 v /= 100.0f;
             else
-                v = v * 255.0f / 100.0f;
+                v = v * HPE_CHANNEL_MAXF / 100.0f;
             end++;
         }
         comp[idx++] = v;
@@ -1010,8 +1010,8 @@ static uint8_t clamp_byte(float v)
 {
     if (v < 0.0f)
         return 0;
-    if (v > 255.0f)
-        return 255;
+    if (v > HPE_CHANNEL_MAXF)
+        return HPE_CHANNEL_MAX;
     return (uint8_t)v;
 }
 
@@ -1038,9 +1038,9 @@ static int color_parse_rgb(const char *s, HpeColor *out)
     out->g = clamp_byte(comp[1]);
     out->b = clamp_byte(comp[2]);
     if (idx >= 4)
-        out->a = (uint8_t)(comp[3] <= 1.0f ? comp[3] * 255.0f : comp[3]);
+        out->a = (uint8_t)(comp[3] <= 1.0f ? comp[3] * HPE_CHANNEL_MAXF : comp[3]);
     else
-        out->a = 255;
+        out->a = HPE_CHANNEL_MAX;
     HPE_UNUSED(pct);
     return 1;
 }
@@ -1129,19 +1129,19 @@ static int color_parse_hsl(const char *s, HpeColor *out)
     sv = clamp01(comp[1]);
     lv = clamp01(comp[2]);
     av = comp[3];
-    hv = fmodf(hv, 360.0f);
+    hv = fmodf(hv, HPE_FULL_TURN_DEG);
     if (hv < 0.0f)
-        hv += 360.0f;
-    hh = hv / 60.0f;
+        hv += HPE_FULL_TURN_DEG;
+    hh = hv / HPE_HUE_SEXTANT_DEG;
     c = (1.0f - fabsf(2.0f * lv - 1.0f)) * sv;
     x = c * (1.0f - fabsf(fmodf(hh, 2.0f) - 1.0f));
     sextant = (int)hh % 6;
     hsl_sextant_rgb(sextant, c, x, &r, &g, &b);
     m = lv - c * 0.5f;
-    out->r = (uint8_t)((r + m) * 255.0f + 0.5f);
-    out->g = (uint8_t)((g + m) * 255.0f + 0.5f);
-    out->b = (uint8_t)((b + m) * 255.0f + 0.5f);
-    out->a = idx >= 4 ? (uint8_t)(av <= 1.0f ? av * 255.0f : av) : 255;
+    out->r = (uint8_t)((r + m) * HPE_CHANNEL_MAXF + 0.5f);
+    out->g = (uint8_t)((g + m) * HPE_CHANNEL_MAXF + 0.5f);
+    out->b = (uint8_t)((b + m) * HPE_CHANNEL_MAXF + 0.5f);
+    out->a = idx >= 4 ? (uint8_t)(av <= 1.0f ? av * HPE_CHANNEL_MAXF : av) : HPE_CHANNEL_MAX;
     return 1;
 }
 
@@ -1249,7 +1249,7 @@ int hpe_drag_threshold_reached(int dx, int dy)
 {
     int64_t sx = (int64_t)dx * (int64_t)dx;
     int64_t sy = (int64_t)dy * (int64_t)dy;
-    return sx + sy >= 36;
+    return sx + sy >= HPE_DRAG_THRESHOLD_SQ;
 }
 
 /**

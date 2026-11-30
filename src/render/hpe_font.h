@@ -5,6 +5,20 @@
 #include "base/hpe_types.h"
 #include "platform/hpe_platform.h"
 
+/* 字形缓存哈希：Knuth 乘法散列常数 2^32*0.618… / Knuth multiplicative hash constant. */
+#define HPE_FONT_HASH_MUL 2654435761u
+/* FNV-1a 64 位哈希的偏移基与质数 / FNV-1a 64-bit offset basis and prime. */
+#define HPE_FNV_OFFSET_BASIS 1469598103934665603ULL
+#define HPE_FNV_PRIME 1099511628211ULL
+/* 字号夹取上限：超过后仍按此字号取字形 / Upper clamp on the requested pixel size. */
+#define HPE_FONT_PX_MAX 200
+/* 掩码包围盒向上去整的偏置：`(int)(extent + HPE_FONT_MASK_CEIL_BASE)` 等价 `ceil`，
+ * 避免浮点误差把刚好整数的宽度算小一格 / Bias added before truncation to round an
+ * extent up, so an exactly-integral width is not lost to floating-point error. */
+#define HPE_FONT_MASK_CEIL_BASE 0.999f
+/* 掩码四周留出的额外像素，保证抗锯齿边缘不被裁掉 / Extra pixels of padding kept
+ * around a glyph mask so anti-aliased edges are never clipped. */
+
 typedef struct HpeFont HpeFont;
 
 /**

@@ -29,6 +29,28 @@
 /* maximum number of simultaneously open browser tabs */
 #define HPE_TAB_MAX 8
 
+/* 临时缓冲容量（栈上小缓冲，用于格式化与拼接）/ Local scratch buffer capacities. */
+#define HPE_SMALL_BUF 256   /* 错误串/样式串等小缓冲 / Small buffers: error text, style text */
+#define HPE_MEDIUM_BUF 1024 /* 完整路径/URL 等中等缓冲 / Medium buffers: full paths and URLs */
+/* 页面滚动条滑块最小高度：太短的滑块仍保留可抓取面积 / Minimum scrollbar thumb height. */
+#define HPE_SCROLLBAR_THUMB_MIN 20.0f
+/* 测试钩子把指针移出目标的偏移量 / Offset that pushes a synthetic pointer event off its target. */
+#define HPE_TEST_OFFSET 500
+/* 调试日志里单条文本运行最多打印的字节数 / Largest byte count of one text run echoed
+ * into the debug log. */
+#define HPE_LOG_RUN_MAX 24
+/* 无头调试遍历 CSS 规则时最多列出的条数 / Largest number of CSS rules listed by the
+ * headless debug walk. */
+#define HPE_DEBUG_RULE_MAX 40
+
+/* 方向键等按键的「可打印字符」恢复：虚拟键码落在 0-9 / A-Z 区间时按 ASCII 处理 /
+ * Recovering a printable character from a virtual key code: VK values inside the
+ * 0-9 and A-Z ASCII ranges map straight onto their character. */
+#define HPE_VK_DIGIT_LO 0x30 /* '0' 的虚拟键码 / Virtual key code of '0' */
+#define HPE_VK_DIGIT_HI 0x39 /* '9' 的虚拟键码 / Virtual key code of '9' */
+#define HPE_VK_LETTER_LO 0x41 /* 'A' 的虚拟键码 / Virtual key code of 'A' */
+#define HPE_VK_LETTER_HI 0x5A /* 'Z' 的虚拟键码 / Virtual key code of 'Z' */
+
 /* dirty flags: what the next render() has to do */
 #define HPE_DIRTY_NONE 0
 #define HPE_DIRTY_SCROLL 1 /* only the scroll offset moved */

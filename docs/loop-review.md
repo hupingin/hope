@@ -41,15 +41,15 @@
 |---|---|---|---|---|
 | 1 | `src/css/hpe_css.c` L6044 | `skip_ws_comments` | 12 | 有 break/return |
 | 2 | `src/js/hpe_js_gc.c` L421 | `hpe_js_gc_collect` | 5 | 有 break/return |
-| 3 | `src/js/hpe_js_interp.c` L4243 | `iter_is_protocol` | 15 | 有 break/return |
-| 4 | `src/js/hpe_js_interp.c` L7144 | `string_matchAll` | 21 | 有 break/return |
-| 5 | `src/js/hpe_js_interp.c` L7282 | `array_join` | 15 | 有 break/return |
-| 6 | `src/js/hpe_js_interp.c` L9903 | `regex_obj_new` | 12 | 有 break/return |
-| 7 | `src/js/hpe_js_interp.c` L9936 | `-` | 22 | 有 break/return |
-| 8 | `src/js/hpe_js_interp.c` L10531 | `string_replace` | 28 | 有 break/return |
-| 9 | `src/js/hpe_js_interp.c` L10693 | `-` | 17 | 有 break/return |
-| 10 | `src/js/hpe_js_interp.c` L11915 | `string_concat` | 37 | 有 break/return |
-| 11 | `src/js/hpe_js_interp.c` L11983 | `string_starts_with` | 14 | 有 break/return |
+| 3 | `src/js/hpe_js_interp.c` L4243 | `exec_for` | 15 | 有 break/return |
+| 4 | `src/js/hpe_js_interp.c` L7144 | `replaceall_plain` | 21 | 有 break/return |
+| 5 | `src/js/hpe_js_interp.c` L7282 | `string_matchAll` | 15 | 有 break/return |
+| 6 | `src/js/hpe_js_interp.c` L9903 | `json_parse_array` | 12 | 有 break/return |
+| 7 | `src/js/hpe_js_interp.c` L9936 | `json_parse_object` | 22 | 有 break/return |
+| 8 | `src/js/hpe_js_interp.c` L10531 | `string_replace_regex` | 28 | 有 break/return |
+| 9 | `src/js/hpe_js_interp.c` L10693 | `match_regex_global` | 17 | 有 break/return |
+| 10 | `src/js/hpe_js_interp.c` L11915 | `string_split_regex` | 37 | 有 break/return |
+| 11 | `src/js/hpe_js_interp.c` L11983 | `string_split_plain` | 14 | 有 break/return |
 | 12 | `src/js/hpe_js_parser.c` L2631 | `p_member_tail` | 22 | 有 break/return |
 | 13 | `src/js/hpe_js_parser.c` L3261 | `p_rel` | 18 | 有 break/return |
 | 14 | `src/js/hpe_js_parser.c` L3538 | `p_var_decl` | 16 | 有 break/return |
@@ -58,12 +58,12 @@
 | 17 | `src/layout/hpe_layout.c` L3673 | `grid_find_slot` | 23 | 有 break/return |
 | 18 | `src/render/hpe_image.c` L799 | `gif_lzw_decode` | 30 | 有 break/return |
 | 19 | `src/render/hpe_image.c` L984 | `gif_handle_extension` | 7 | 有 break/return |
-| 20 | `src/render/hpe_image.c` L1007 | `-` | 21 | 有 break/return |
-| 21 | `src/render/hpe_image.c` L1136 | `-` | 16 | 有 break/return |
-| 22 | `src/render/hpe_image.c` L1435 | `-` | 15 | 有 break/return |
-| 23 | `src/render/hpe_image.c` L2168 | `-` | 28 | 有 break/return |
-| 24 | `src/render/hpe_image.c` L3101 | `-` | 16 | 有 break/return |
-| 25 | `src/render/hpe_image.c` L3551 | `-` | 49 | 有 break/return |
+| 20 | `src/render/hpe_image.c` L1007 | `gif_read_subblocks` | 21 | 有 break/return |
+| 21 | `src/render/hpe_image.c` L1136 | `gif_scan_blocks` | 16 | 有 break/return |
+| 22 | `src/render/hpe_image.c` L1435 | `inf_codes` | 15 | 有 break/return |
+| 23 | `src/render/hpe_image.c` L2168 | `png_read_chunks` | 28 | 有 break/return |
+| 24 | `src/render/hpe_image.c` L3101 | `jpeg_refine_walk` | 16 | 有 break/return |
+| 25 | `src/render/hpe_image.c` L3551 | `jpeg_parse_segments` | 49 | 有 break/return |
 
 ### 2.2 嵌套 ≥2 层
 
@@ -71,7 +71,7 @@
 |---|---|---|---|
 | 1 | `src/layout/hpe_layout.c` L4332 | `table_place_slots` | 3 |
 | 2 | `src/canvas/hpe_canvas.c` L691 | `canvas_fill_subpath` | 2 |
-| 3 | `src/canvas/hpe_canvas.c` L699 | `-` | 2 |
+| 3 | `src/canvas/hpe_canvas.c` L699 | `canvas_fill_subpath` | 2 |
 | 4 | `src/css/hpe_css.c` L3285 | `grid_expand_repeat` | 2 |
 | 5 | `src/css/hpe_css.c` L3288 | `grid_expand_repeat` | 2 |
 | 6 | `src/hope.c` L1565 | `debug_dump_document` | 2 |
@@ -97,7 +97,7 @@
 
 | # | 位置 | 所属函数 | 体行数 | 类型 |
 |---|---|---|---|---|
-| 1 | `src/render/hpe_image.c` L3551-3599 | `-` | 49 | `for` |
+| 1 | `src/render/hpe_image.c` L3551-3599 | `jpeg_parse_segments` | 49 | `for` |
 | 2 | `src/html/hpe_html.c` L887-931 | `parse_attributes` | 45 | `while` |
 | 3 | `src/paint/hpe_paint.c` L2016-2059 | `paint_box_inline_frags` | 44 | `for` |
 | 4 | `src/css/hpe_css.c` L7285-7326 | `var_resolve` | 42 | `while` |
@@ -109,17 +109,17 @@
 | 10 | `src/paint/hpe_paint.c` L1901-1938 | `paint_box_line_runs` | 38 | `for` |
 | 11 | `src/render/hpe_image.c` L485-522 | `bmp_decode_row` | 38 | `for` |
 | 12 | `src/hope.c` L201-237 | `collect_styles` | 37 | `for` |
-| 13 | `src/js/hpe_js_interp.c` L11915-11951 | `string_concat` | 37 | `for` |
+| 13 | `src/js/hpe_js_interp.c` L11915-11951 | `string_split_regex` | 37 | `for` |
 | 14 | `src/paint/hpe_paint.c` L1395-1431 | `group_composite` | 37 | `for` |
 | 15 | `src/hope_anim.c` L289-323 | `anim_start_transitions` | 35 | `for` |
 | 16 | `src/js/hpe_js_parser.c` L2184-2218 | `p_object_props` | 35 | `while` |
 | 17 | `src/paint/hpe_paint.c` L2025-2058 | `paint_box_inline_frags` | 34 | `for` |
 | 18 | `src/js/hpe_js_interp.c` L1681-1713 | `pattern_each_object` | 33 | `for` |
-| 19 | `src/js/hpe_js_interp.c` L9497-9529 | `-` | 33 | `for` |
+| 19 | `src/js/hpe_js_interp.c` L9497-9529 | `json_quote` | 33 | `for` |
 | 20 | `src/js/hpe_js_regex.c` L754-786 | `re_parse_seq` | 33 | `while` |
 | 21 | `src/layout/hpe_layout.c` L1522-1554 | `para_place_text` | 33 | `while` |
 | 22 | `src/css/hpe_css.c` L5685-5716 | `selector_matches` | 32 | `while` |
-| 23 | `src/js/hpe_js_interp.c` L10412-10443 | `string_replace_regex` | 32 | `while` |
+| 23 | `src/js/hpe_js_interp.c` L10412-10443 | `repl_expand` | 32 | `while` |
 | 24 | `src/paint/hpe_svg.c` L2441-2472 | `points_bbox` | 32 | `while` |
 | 25 | `src/css/hpe_css.c` L969-999 | `parse_transform` | 31 | `while` |
 | 26 | `src/css/hpe_css.c` L5187-5217 | `parse_selector_list` | 31 | `while` |
@@ -1488,21 +1488,21 @@
     499	    }
   ```
 
-- **L517–518** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L517–518** · `while` · 2 行 · 嵌套0 · 函数 `radio_exclusive`
 
   ```c
     517	    while (scope->parent && scope->parent->type == HPE_NODE_ELEMENT)
     518	        scope = scope->parent;
   ```
 
-- **L531–532** · `while` · 2 行 · 嵌套0 · 函数 `next_option`
+- **L531–532** · `while` · 2 行 · 嵌套0 · 函数 `first_option`
 
   ```c
     531	    while (c && !(c->type == HPE_NODE_ELEMENT && c->tag && !strcmp(c->tag, "option")))
     532	        c = c->next_sibling;
   ```
 
-- **L542–543** · `while` · 2 行 · 嵌套0 · 函数 `select_cycle`
+- **L542–543** · `while` · 2 行 · 嵌套0 · 函数 `next_option`
 
   ```c
     542	    while (c && !(c->type == HPE_NODE_ELEMENT && c->tag && !strcmp(c->tag, "option")))
@@ -1563,14 +1563,14 @@
     669	    }
   ```
 
-- **L787–788** · `while` · 2 行 · 嵌套0 · 函数 `utf8_next_off`
+- **L787–788** · `while` · 2 行 · 嵌套0 · 函数 `utf8_prev_off`
 
   ```c
     787	    while (pos > 0 && ((unsigned char)s[pos - 1] & 0xC0) == 0x80)
     788	        pos--;
   ```
 
-- **L986–992** · `while` · 7 行 · 嵌套0 · 函数 `-`
+- **L986–992** · `while` · 7 行 · 嵌套0 · 函数 `install_walk`
 
   ```c
     986	    while (n) {
@@ -3051,7 +3051,7 @@
     667	    }
   ```
 
-- **L689–692** · `while` · 4 行 · 嵌套0 · 函数 `-`
+- **L689–692** · `while` · 4 行 · 嵌套0 · 函数 `gif_bits`
 
   ```c
     689	    while (gb->bitcnt < code_size && gb->pos < gb->len) {
@@ -3060,7 +3060,7 @@
     692	    }
   ```
 
-- **L714–717** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L714–717** · `for` · 4 行 · 嵌套0 · 函数 `gif_lzw_walk`
 
   ```c
     714	    for (i = n - 1; i >= 0 && i < cap; i--) {
@@ -3069,7 +3069,7 @@
     717	    }
   ```
 
-- **L738–741** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L738–741** · `for` · 4 行 · 嵌套0 · 函数 `gif_lzw_emit`
 
   ```c
     738	    for (i = 0; i < sp; i++) {
@@ -3113,7 +3113,7 @@
     828	    }
   ```
 
-- **L869–878** · `for` · 10 行 · 嵌套0 · 函数 `-`
+- **L869–878** · `for` · 10 行 · 嵌套0 · 函数 `gif_interlaced_row`
 
   ```c
     869	    for (p = 0; p < 4; p++) {
@@ -3162,7 +3162,7 @@
     990	    }
   ```
 
-- **L1007–1027** · `for` · 21 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L1007–1027** · `for` · 21 行 · 嵌套0 · 函数 `gif_read_subblocks` ⚠ 无界循环
 
   ```c
    1007	    for (;;) {
@@ -3195,7 +3195,7 @@
    1017	                ncap *= 2;
   ```
 
-- **L1052–1064** · `for` · 13 行 · 嵌套0 · 函数 `-`
+- **L1052–1064** · `for` · 13 行 · 嵌套0 · 函数 `gif_paint_indices`
 
   ```c
    1052	    for (r = 0; r < ih; r++) {
@@ -3239,7 +3239,7 @@
    1098	        }
   ```
 
-- **L1136–1151** · `for` · 16 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L1136–1151** · `for` · 16 行 · 嵌套0 · 函数 `gif_scan_blocks` ⚠ 无界循环
 
   ```c
    1136	    for (;;) {
@@ -3268,7 +3268,7 @@
    1191	            pack_rgba(canvas[i * 4], canvas[i * 4 + 1], canvas[i * 4 + 2], canvas[i * 4 + 3]);
   ```
 
-- **L1225–1226** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L1225–1226** · `for` · 2 行 · 嵌套0 · 函数 `huff_build`
 
   ```c
    1225	    for (i = 0; i < n; i++)
@@ -3302,7 +3302,7 @@
    1243	    }
   ```
 
-- **L1265–1273** · `while` · 9 行 · 嵌套0 · 函数 `-`
+- **L1265–1273** · `while` · 9 行 · 嵌套0 · 函数 `inf_bits`
 
   ```c
    1265	    while (s->bitcnt < need) {
@@ -3316,7 +3316,7 @@
    1273	    }
   ```
 
-- **L1291–1303** · `for` · 13 行 · 嵌套0 · 函数 `-`
+- **L1291–1303** · `for` · 13 行 · 嵌套0 · 函数 `inf_decode`
 
   ```c
    1291	    for (len = 1; len < 16; len++) {
@@ -3334,7 +3334,7 @@
    1303	    }
   ```
 
-- **L1352–1355** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L1352–1355** · `for` · 4 行 · 嵌套0 · 函数 `outbuf_putn`
 
   ```c
    1352	    for (i = 0; i < n; i++) {
@@ -3353,7 +3353,7 @@
    1419	    }
   ```
 
-- **L1435–1449** · `for` · 15 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L1435–1449** · `for` · 15 行 · 嵌套0 · 函数 `inf_codes` ⚠ 无界循环
 
   ```c
    1435	    for (;;) {
@@ -3373,14 +3373,14 @@
    1449	    }
   ```
 
-- **L1465–1466** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L1465–1466** · `for` · 2 行 · 嵌套0 · 函数 `inf_fixed`
 
   ```c
    1465	    for (i = 0; i < 144; i++)
    1466	        ll[i] = 8;
   ```
 
-- **L1467–1468** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L1467–1468** · `for` · 2 行 · 嵌套0 · 函数 `inf_fixed`
 
   ```c
    1467	    for (; i < 256; i++)
@@ -3408,7 +3408,7 @@
    1474	        dl[i] = 5;
   ```
 
-- **L1500–1505** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L1500–1505** · `for` · 6 行 · 嵌套0 · 函数 `inf_read_clen`
 
   ```c
    1500	    for (i = 0; i < hclen; i++) {
@@ -3426,7 +3426,7 @@
    1542	        lens[(*np)++] = (uint8_t)value;
   ```
 
-- **L1564–1574** · `while` · 11 行 · 嵌套0 · 函数 `-`
+- **L1564–1574** · `while` · 11 行 · 嵌套0 · 函数 `inf_read_lens`
 
   ```c
    1564	    while (n < hlit + hdist) {
@@ -3499,7 +3499,7 @@
    1784	        }
   ```
 
-- **L1849–1853** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L1849–1853** · `for` · 5 行 · 嵌套0 · 函数 `png_expand_gray`
 
   ```c
    1849	    for (x = 0; x < width; x++) {
@@ -3509,7 +3509,7 @@
    1853	    }
   ```
 
-- **L1870–1884** · `for` · 15 行 · 嵌套0 · 函数 `-`
+- **L1870–1884** · `for` · 15 行 · 嵌套0 · 函数 `png_expand_truecolor`
 
   ```c
    1870	    for (x = 0; x < width; x++) {
@@ -3529,7 +3529,7 @@
    1884	    }
   ```
 
-- **L1904–1910** · `for` · 7 行 · 嵌套0 · 函数 `-`
+- **L1904–1910** · `for` · 7 行 · 嵌套0 · 函数 `png_expand_palette`
 
   ```c
    1904	    for (x = 0; x < width; x++) {
@@ -3541,7 +3541,7 @@
    1910	    }
   ```
 
-- **L1924–1934** · `for` · 11 行 · 嵌套0 · 函数 `-`
+- **L1924–1934** · `for` · 11 行 · 嵌套0 · 函数 `png_expand_gray_alpha`
 
   ```c
    1924	    for (x = 0; x < width; x++) {
@@ -3557,7 +3557,7 @@
    1934	    }
   ```
 
-- **L1948–1962** · `for` · 15 行 · 嵌套0 · 函数 `-`
+- **L1948–1962** · `for` · 15 行 · 嵌套0 · 函数 `png_expand_rgba`
 
   ```c
    1948	    for (x = 0; x < width; x++) {
@@ -3584,7 +3584,7 @@
    2142	            pi->alpha[i] = br->data[chunk_start + i];
   ```
 
-- **L2168–2195** · `for` · 28 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L2168–2195** · `for` · 28 行 · 嵌套0 · 函数 `png_read_chunks` ⚠ 无界循环
 
   ```c
    2168	    for (;;) {
@@ -3617,7 +3617,7 @@
    2195	    }
   ```
 
-- **L2214–2222** · `for` · 9 行 · 嵌套0 · 函数 `-`
+- **L2214–2222** · `for` · 9 行 · 嵌套0 · 函数 `png_expected_size`
 
   ```c
    2214	        for (p = 0; p < 7; p++) {
@@ -3718,7 +3718,7 @@
    2308	            }
   ```
 
-- **L2415–2418** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L2415–2418** · `for` · 4 行 · 嵌套0 · 函数 `jpeg_huff_build`
 
   ```c
    2415	    for (i = 1; i <= 16; i++) {
@@ -3727,7 +3727,7 @@
    2418	    }
   ```
 
-- **L2469–2498** · `while` · 30 行 · 嵌套0 · 函数 `-`
+- **L2469–2498** · `while` · 30 行 · 嵌套0 · 函数 `jpeg_bits`
 
   ```c
    2469	    while (b->bitcnt < need) {
@@ -3762,7 +3762,7 @@
    2498	    }
   ```
 
-- **L2516–2525** · `for` · 10 行 · 嵌套0 · 函数 `-`
+- **L2516–2525** · `for` · 10 行 · 嵌套0 · 函数 `jpeg_huff_decode`
 
   ```c
    2516	    for (len = 1; len <= 16; len++) {
@@ -3777,7 +3777,7 @@
    2525	    }
   ```
 
-- **L2587–2588** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L2587–2588** · `for` · 2 行 · 嵌套0 · 函数 `jpeg_idct`
 
   ```c
    2587	    for (i = 0; i < 64; i++)
@@ -3862,7 +3862,7 @@
    2604	                s += k_jpeg_idct_m[y][k] * tmp[k * 8 + x];
   ```
 
-- **L2637–2639** · `do` · 3 行 · 嵌套0 · 函数 `-`
+- **L2637–2639** · `do` · 3 行 · 嵌套0 · 函数 `jpeg_next_marker`
 
   ```c
    2637	    do {
@@ -3870,13 +3870,13 @@
    2639	    } while (!br->error && c != 0xFF);
   ```
 
-- **L2639–2639** · `while` · 1 行 · 嵌套0 · 函数 `-`
+- **L2639–2639** · `while` · 1 行 · 嵌套0 · 函数 `jpeg_next_marker`
 
   ```c
    2639	    } while (!br->error && c != 0xFF);
   ```
 
-- **L2642–2644** · `do` · 3 行 · 嵌套0 · 函数 `-`
+- **L2642–2644** · `do` · 3 行 · 嵌套0 · 函数 `jpeg_next_marker`
 
   ```c
    2642	    do {
@@ -3890,7 +3890,7 @@
    2644	    } while (!br->error && c == 0xFF);
   ```
 
-- **L2663–2678** · `while` · 16 行 · 嵌套0 · 函数 `-`
+- **L2663–2678** · `while` · 16 行 · 嵌套0 · 函数 `jpeg_resync`
 
   ```c
    2663	    while (i + 1 < br->len) {
@@ -3911,7 +3911,7 @@
    2678	    }
   ```
 
-- **L2666–2667** · `while` · 2 行 · 嵌套1 · 函数 `-`
+- **L2666–2667** · `while` · 2 行 · 嵌套1 · 函数 `jpeg_resync`
 
   ```c
    2666	            while (j < br->len && br->data[j] == 0xFF)
@@ -3938,7 +3938,7 @@
    2749	    }
   ```
 
-- **L2764–2776** · `while` · 13 行 · 嵌套0 · 函数 `-`
+- **L2764–2776** · `while` · 13 行 · 嵌套0 · 函数 `jpeg_parse_dqt`
 
   ```c
    2764	    while (br->pos < seg_end && !br->error) {
@@ -3965,7 +3965,7 @@
    2774	        }
   ```
 
-- **L2790–2815** · `while` · 26 行 · 嵌套0 · 函数 `-`
+- **L2790–2815** · `while` · 26 行 · 嵌套0 · 函数 `jpeg_parse_dht`
 
   ```c
    2790	    while (br->pos < seg_end && !br->error) {
@@ -4017,7 +4017,7 @@
    2807	            values[k] = (uint8_t)br_u8(br);
   ```
 
-- **L2832–2861** · `for` · 30 行 · 嵌套0 · 函数 `-`
+- **L2832–2861** · `for` · 30 行 · 嵌套0 · 函数 `jpeg_init_grids`
 
   ```c
    2832	    for (i = 0; i < st->ncomp; i++) {
@@ -4052,7 +4052,7 @@
    2861	    }
   ```
 
-- **L2880–2895** · `for` · 16 行 · 嵌套0 · 函数 `-`
+- **L2880–2895** · `for` · 16 行 · 嵌套0 · 函数 `jpeg_parse_scan_header`
 
   ```c
    2880	    for (a = 0; a < sc->nscan; a++) {
@@ -4150,7 +4150,7 @@
    3061	    }
   ```
 
-- **L3101–3116** · `for` · 16 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L3101–3116** · `for` · 16 行 · 嵌套0 · 函数 `jpeg_refine_walk` ⚠ 无界循环
 
   ```c
    3101	    for (;;) {
@@ -4171,7 +4171,7 @@
    3116	    }
   ```
 
-- **L3141–3167** · `for` · 27 行 · 嵌套0 · 函数 `-`
+- **L3141–3167** · `for` · 27 行 · 嵌套0 · 函数 `jpeg_decode_block_ac_refine`
 
   ```c
    3141	        for (; kk <= sc->se && !bits->eof; kk++) {
@@ -4213,7 +4213,7 @@
    3174	    }
   ```
 
-- **L3225–3244** · `for` · 20 行 · 嵌套0 · 函数 `-`
+- **L3225–3244** · `for` · 20 行 · 嵌套0 · 函数 `jpeg_scan_component`
 
   ```c
    3225	    for (byi = 0; byi < bv && !bits->eof; byi++) {
@@ -4260,7 +4260,7 @@
    3243	        }
   ```
 
-- **L3260–3261** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L3260–3261** · `while` · 2 行 · 嵌套0 · 函数 `jpeg_restart`
 
   ```c
    3260	    while (!bits->eof && bits->marker == 0)
@@ -4274,7 +4274,7 @@
    3269	        st->comps[sc->comp[ci]].dc_pred = 0;
   ```
 
-- **L3284–3294** · `for` · 11 行 · 嵌套0 · 函数 `-`
+- **L3284–3294** · `for` · 11 行 · 嵌套0 · 函数 `jpeg_scan_mcus`
 
   ```c
    3284	    for (my = 0; my < sc->mcus_y; my++) {
@@ -4290,7 +4290,7 @@
    3294	    }
   ```
 
-- **L3285–3293** · `for` · 9 行 · 嵌套1 · 函数 `-`
+- **L3285–3293** · `for` · 9 行 · 嵌套1 · 函数 `jpeg_scan_mcus`
 
   ```c
    3285	        for (mx = 0; mx < sc->mcus_x; mx++, mcu++) {
@@ -4313,7 +4313,7 @@
    3292	            }
   ```
 
-- **L3334–3351** · `for` · 18 行 · 嵌套0 · 函数 `-`
+- **L3334–3351** · `for` · 18 行 · 嵌套0 · 函数 `jpeg_idct_planes`
 
   ```c
    3334	    for (c = 0; c < st->ncomp; c++) {
@@ -4358,7 +4358,7 @@
    3349	            }
   ```
 
-- **L3412–3419** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L3412–3419** · `for` · 8 行 · 嵌套0 · 函数 `jpeg_upsample_h`
 
   ```c
    3412	    for (y = 0; y < rows; y++) {
@@ -4371,7 +4371,7 @@
    3419	    }
   ```
 
-- **L3414–3418** · `for` · 5 行 · 嵌套1 · 函数 `-`
+- **L3414–3418** · `for` · 5 行 · 嵌套1 · 函数 `jpeg_upsample_h`
 
   ```c
    3414	        for (x = 0; x < out_w; x++) {
@@ -4381,7 +4381,7 @@
    3418	        }
   ```
 
-- **L3436–3444** · `for` · 9 行 · 嵌套0 · 函数 `-`
+- **L3436–3444** · `for` · 9 行 · 嵌套0 · 函数 `jpeg_upsample_v`
 
   ```c
    3436	    for (y = 0; y < out_h; y++) {
@@ -4466,7 +4466,7 @@
    3536	        }
   ```
 
-- **L3551–3599** · `for` · 49 行 · 嵌套0 · 函数 `-` ⚠ 无界循环、长体49行
+- **L3551–3599** · `for` · 49 行 · 嵌套0 · 函数 `jpeg_parse_segments` ⚠ 无界循环、长体49行
 
   ```c
    3551	    for (;;) {
@@ -4584,7 +4584,7 @@
    3785	        }
   ```
 
-- **L3936–3942** · `while` · 7 行 · 嵌套0 · 函数 `-`
+- **L3936–3942** · `while` · 7 行 · 嵌套0 · 函数 `hpe_image_cache_free`
 
   ```c
    3936	    while (e) {
@@ -4596,7 +4596,7 @@
    3942	    }
   ```
 
-- **L3980–3987** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L3980–3987** · `for` · 8 行 · 嵌套0 · 函数 `hpe_image_cache_get`
 
   ```c
    3980	    for (e = cache->head; e; e = e->next) {
@@ -4609,21 +4609,21 @@
    3987	    }
   ```
 
-- **L4072–4073** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L4072–4073** · `while` · 2 行 · 嵌套0 · 函数 `strip_url_noise`
 
   ```c
    4072	    while (*s && (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r'))
    4073	        s++;
   ```
 
-- **L4075–4076** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L4075–4076** · `while` · 2 行 · 嵌套0 · 函数 `strip_url_noise`
 
   ```c
    4075	    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' || s[n - 1] == '\r'))
    4076	        n--;
   ```
 
-- **L4102–4104** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L4102–4104** · `for` · 3 行 · 嵌套0 · 函数 `url_scheme_colon`
 
   ```c
    4102	    for (i = 0; i + 1 < n; i++)
@@ -4642,7 +4642,7 @@
    4117	    }
   ```
 
-- **L4141–4142** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L4141–4142** · `while` · 2 行 · 嵌套0 · 函数 `url_resolve_scheme`
 
   ```c
    4141	    while (*p == '/')
@@ -6168,7 +6168,7 @@
    1087	            d->border_w[k] = w;
   ```
 
-- **L1138–1139** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L1138–1139** · `for` · 2 行 · 嵌套0 · 函数 `normalize_family_name`
 
   ```c
    1138	    for (j = 0; name[j]; j++)
@@ -7811,7 +7811,7 @@
    6506	            q++;
   ```
 
-- **L6521–6522** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L6521–6522** · `for` · 2 行 · 嵌套0 · 函数 `kf_parse_stop`
 
   ```c
    6521	    for (i = 0; i < pct_count; i++)
@@ -7973,14 +7973,14 @@
    6936	    }
   ```
 
-- **L6938–6939** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L6938–6939** · `for` · 2 行 · 嵌套0 · 函数 `apply_box_edges`
 
   ```c
    6938	        for (i = 0; i < 4; i++)
    6939	            dst->border_w[i] = src->border_w[i];
   ```
 
-- **L7087–7091** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L7087–7091** · `for` · 5 行 · 嵌套0 · 函数 `apply_scalar_table`
 
   ```c
    7087	    for (i = 0; i < count; i++) {
@@ -8002,14 +8002,14 @@
    7154	    }
   ```
 
-- **L7191–7192** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7191–7192** · `for` · 2 行 · 嵌套0 · 函数 `apply_decl_masked`
 
   ```c
    7191	        for (i = 0; i < 4; i++)
    7192	            dst->border_colors[i] = src->border_color;
   ```
 
-- **L7238–7239** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7238–7239** · `for` · 2 行 · 嵌套0 · 函数 `var_append`
 
   ```c
    7238	    for (i = 0; i < n && *len + 1 < cap; i++)
@@ -8116,7 +8116,7 @@
    7366	    }
   ```
 
-- **L7419–7422** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L7419–7422** · `for` · 4 行 · 嵌套0 · 函数 `inherit_parent_style`
 
   ```c
    7419	    for (i = 0; i < style->custom_count; i++) {
@@ -8125,7 +8125,7 @@
    7422	    }
   ```
 
-- **L7441–7444** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L7441–7444** · `for` · 4 行 · 嵌套0 · 函数 `rule_media_ok`
 
   ```c
    7441	    for (k = 0; k < rule->mq_depth; k++) {
@@ -8214,7 +8214,7 @@
    7556	        }
   ```
 
-- **L7606–7607** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7606–7607** · `for` · 2 行 · 嵌套0 · 函数 `apply_normal_declarations`
 
   ```c
    7606	    for (i = 0; i < n; i++)
@@ -12282,7 +12282,7 @@
     360	        }
   ```
 
-- **L365–366** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L365–366** · `for` · 2 行 · 嵌套1 · 函数 `canvas_fill_quad`
 
   ```c
     365	            for (x = xa; x < xb; x++)
@@ -12324,7 +12324,7 @@
     430	        }
   ```
 
-- **L435–437** · `for` · 3 行 · 嵌套1 · 函数 `-`
+- **L435–437** · `for` · 3 行 · 嵌套1 · 函数 `canvas_erase_quad`
 
   ```c
     435	        for (x = xa; x < xb; x++)
@@ -12332,7 +12332,7 @@
     437	                c->pm.pixels[(size_t)y * (size_t)c->pm.width + (size_t)x] = 0;
   ```
 
-- **L494–499** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L494–499** · `for` · 6 行 · 嵌套0 · 函数 `canvas_brush_line`
 
   ```c
     494	    for (t = 0.0f; t <= 1.0f; t += step) {
@@ -12343,14 +12343,14 @@
     499	    }
   ```
 
-- **L496–497** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L496–497** · `for` · 2 行 · 嵌套1 · 函数 `canvas_brush_line`
 
   ```c
     496	        for (iy = -r; iy <= r; iy++)
     497	            for (ix = -r; ix <= r; ix++)
   ```
 
-- **L497–498** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L497–498** · `for` · 2 行 · 嵌套1 · 函数 `canvas_brush_line`
 
   ```c
     497	            for (ix = -r; ix <= r; ix++)
@@ -12466,7 +12466,7 @@
     694	                }
   ```
 
-- **L697–701** · `for` · 5 行 · 嵌套1 · 函数 `-`
+- **L697–701** · `for` · 5 行 · 嵌套1 · 函数 `canvas_fill_subpath`
 
   ```c
     697	            for (j = 0; j + 1 < nx; j += 2) {
@@ -12476,14 +12476,14 @@
     701	            }
   ```
 
-- **L699–700** · `for` · 2 行 · 嵌套2 · 函数 `-` ⚠ 嵌套2层
+- **L699–700** · `for` · 2 行 · 嵌套2 · 函数 `canvas_fill_subpath` ⚠ 嵌套2层
 
   ```c
     699	                for (x = xa; x < xb; x++)
     700	                    canvas_put_pixel(c, x, y, col);
   ```
 
-- **L721–726** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L721–726** · `for` · 6 行 · 嵌套0 · 函数 `hpe_canvas_fill_path`
 
   ```c
     721	    for (i = 1; i <= c->path_count; i++) {
@@ -12494,7 +12494,7 @@
     726	    }
   ```
 
-- **L743–748** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L743–748** · `for` · 6 行 · 嵌套0 · 函数 `hpe_canvas_stroke_path`
 
   ```c
     743	    for (i = 1; i < c->path_count; i++) {
@@ -12505,7 +12505,7 @@
     748	    }
   ```
 
-- **L931–941** · `for` · 11 行 · 嵌套0 · 函数 `-`
+- **L931–941** · `for` · 11 行 · 嵌套0 · 函数 `hpe_canvas_get_image_data`
 
   ```c
     931	    for (j = y; j < y + h; j++) {
@@ -12521,7 +12521,7 @@
     941	    }
   ```
 
-- **L932–940** · `for` · 9 行 · 嵌套1 · 函数 `-`
+- **L932–940** · `for` · 9 行 · 嵌套1 · 函数 `hpe_canvas_get_image_data`
 
   ```c
     932	        for (i = x; i < x + w; i++) {
@@ -12535,7 +12535,7 @@
     940	        }
   ```
 
-- **L963–971** · `for` · 9 行 · 嵌套0 · 函数 `-`
+- **L963–971** · `for` · 9 行 · 嵌套0 · 函数 `hpe_canvas_put_image_data`
 
   ```c
     963	    for (j = y; j < y + h; j++) {
@@ -12549,7 +12549,7 @@
     971	    }
   ```
 
-- **L964–970** · `for` · 7 行 · 嵌套1 · 函数 `-`
+- **L964–970** · `for` · 7 行 · 嵌套1 · 函数 `hpe_canvas_put_image_data`
 
   ```c
     964	        for (i = x; i < x + w; i++) {
@@ -12692,7 +12692,7 @@
     392	        out[i] = i < a->n ? ~a->limb[i] : 0xFFFFFFFFu;
   ```
 
-- **L393–397** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L393–397** · `for` · 5 行 · 嵌套0 · 函数 `bi_to_twos`
 
   ```c
     393	    for (i = 0; i < nl; i++) {
@@ -12702,7 +12702,7 @@
     397	    }
   ```
 
-- **L416–417** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L416–417** · `for` · 2 行 · 嵌套0 · 函数 `bi_mask_bits`
 
   ```c
     416	    for (i = top + 1; i < a->n; i++)
@@ -12755,7 +12755,7 @@
     524	        }
   ```
 
-- **L581–584** · `while` · 4 行 · 嵌套0 · 函数 `-`
+- **L581–584** · `while` · 4 行 · 嵌套0 · 函数 `js_bigint_from_i64`
 
   ```c
     581	    while (u) {
@@ -12764,14 +12764,14 @@
     584	    }
   ```
 
-- **L668–669** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L668–669** · `for` · 2 行 · 嵌套0 · 函数 `js_bigint_to_number`
 
   ```c
     668	    for (i = a->n - 1; i >= 0; i--)
     669	        d = d * 4294967296.0 + (double)a->limb[i];
   ```
 
-- **L821–823** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L821–823** · `for` · 3 行 · 嵌套0 · 函数 `bi_bitlen`
 
   ```c
     821	    for (i = a->n * 32; i > 0; i--)
@@ -12779,7 +12779,7 @@
     823	            return i;
   ```
 
-- **L858–863** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L858–863** · `for` · 6 行 · 嵌套0 · 函数 `js_bigint_pow`
 
   ```c
     858	    for (i = 0; i < maxbit; i++) {
@@ -12790,14 +12790,14 @@
     863	    }
   ```
 
-- **L886–887** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L886–887** · `for` · 2 行 · 嵌套0 · 函数 `bi_bitwise`
 
   ```c
     886	    for (i = 0; i < nl; i++)
     887	        lt[i] = op == JS_OP_BAND ? (lt[i] & rt[i]) : op == JS_OP_BOR ? (lt[i] | rt[i]) : (lt[i] ^ rt[i]);
   ```
 
-- **L952–953** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L952–953** · `for` · 2 行 · 嵌套0 · 函数 `bi_shl_n`
 
   ```c
     952	        for (i = b->n; i > 0; i--)
@@ -12811,7 +12811,7 @@
     981	        b->limb[i] = a->limb[i + limbs];
   ```
 
-- **L983–984** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L983–984** · `for` · 2 行 · 嵌套0 · 函数 `bi_shr_n`
 
   ```c
     983	        for (i = 0; i + 1 < b->n; i++)
@@ -12844,7 +12844,7 @@
     236	        }
   ```
 
-- **L273–274** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L273–274** · `for` · 2 行 · 嵌套0 · 函数 `ta_store`
 
   ```c
     273	    for (i = 0; i < t->bytes; i++)
@@ -12949,14 +12949,14 @@
    1174	        u = (u << 8) | p[i];
   ```
 
-- **L1222–1223** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L1222–1223** · `for` · 2 行 · 嵌套0 · 函数 `dv_set`
 
   ```c
    1222	        for (i = 0; i < width; i++)
    1223	            p[i] = (unsigned char)((u >> (8 * i)) & 0xFF);
   ```
 
-- **L1260–1262** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L1260–1262** · `for` · 3 行 · 嵌套0 · 函数 `ta_set_m`
 
   ```c
    1260	    for (i = 0; i < n; i++)
@@ -12964,7 +12964,7 @@
    1262	                 w->kind, js_iter_at(js, src, i));
   ```
 
-- **L1286–1288** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L1286–1288** · `for` · 3 行 · 嵌套0 · 函数 `ta_fill_m`
 
   ```c
    1286	    for (i = s; i < e; i++)
@@ -12972,7 +12972,7 @@
    1288	                 w->kind, b_arg(a, argc, 0));
   ```
 
-- **L1332–1336** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L1332–1336** · `for` · 5 行 · 嵌套0 · 函数 `ta_borrow_array_methods`
 
   ```c
    1332	    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
@@ -13025,7 +13025,7 @@
     408	    }
   ```
 
-- **L572–574** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L572–574** · `for` · 3 行 · 嵌套0 · 函数 `hpe_js_canvas_get_context`
 
   ```c
     572	    for (m = ctx_methods; m->name; m++)
@@ -14079,14 +14079,14 @@
      64	            ncap *= 2;
   ```
 
-- **L296–297** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L296–297** · `for` · 2 行 · 嵌套0 · 函数 `array_of`
 
   ```c
     296	    for (i = 0; i < n; i++)
     297	        array_push_value(js, a, v[i]);
   ```
 
-- **L315–319** · `while` · 5 行 · 嵌套0 · 函数 `-`
+- **L315–319** · `while` · 5 行 · 嵌套0 · 函数 `is_digits`
 
   ```c
     315	    while (*s) {
@@ -14199,7 +14199,7 @@
    1143	                array_push_value(js, rest, args[k]);
   ```
 
-- **L1314–1322** · `for` · 9 行 · 嵌套0 · 函数 `-`
+- **L1314–1322** · `for` · 9 行 · 嵌套0 · 函数 `apply_class_fields`
 
   ```c
    1314	    for (i = 0; i < members->kid_count; i++) {
@@ -14265,7 +14265,7 @@
    1545	    }
   ```
 
-- **L1539–1544** · `for` · 6 行 · 嵌套1 · 函数 `-`
+- **L1539–1544** · `for` · 6 行 · 嵌套1 · 函数 `env_find_binding`
 
   ```c
    1539	        for (i = 0; i < e->var_count; i++) {
@@ -14296,7 +14296,7 @@
    1661	    }
   ```
 
-- **L1655–1656** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L1655–1656** · `for` · 2 行 · 嵌套1 · 函数 `pattern_each_array`
 
   ```c
    1655	            for (k = i; k < len; k++)
@@ -14352,7 +14352,7 @@
    1696	                }
   ```
 
-- **L1901–1903** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L1901–1903** · `for` · 3 行 · 嵌套0 · 函数 `js_instanceof`
 
   ```c
    1901	    for (o = obj.obj->proto; o; o = o->proto)
@@ -14360,7 +14360,7 @@
    1903	            return js_bool(1);
   ```
 
-- **L2630–2635** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L2630–2635** · `for` · 6 行 · 嵌套0 · 函数 `class_find_ctor_node`
 
   ```c
    2630	    for (i = 0; i < members->kid_count; i++) {
@@ -14371,7 +14371,7 @@
    2635	    }
   ```
 
-- **L2688–2694** · `for` · 7 行 · 嵌套0 · 函数 `-`
+- **L2688–2694** · `for` · 7 行 · 嵌套0 · 函数 `class_install_members`
 
   ```c
    2688	    for (i = 0; i < members->kid_count; i++) {
@@ -14450,7 +14450,7 @@
    2868	        total += strlen(js_to_string(js, eval_expr(js, env, n->kids[i + 1])));
   ```
 
-- **L2870–2881** · `for` · 12 行 · 嵌套0 · 函数 `-`
+- **L2870–2881** · `for` · 12 行 · 嵌套0 · 函数 `template_eval`
 
   ```c
    2870	    for (i = 0; i < nchunks; i++) {
@@ -14474,7 +14474,7 @@
    2933	        e = e->parent;
   ```
 
-- **L3019–3030** · `for` · 12 行 · 嵌套0 · 函数 `-`
+- **L3019–3030** · `for` · 12 行 · 嵌套0 · 函数 `args_build`
 
   ```c
    3019	    for (i = first; i < n->kid_count; i++) {
@@ -14491,7 +14491,7 @@
    3030	    }
   ```
 
-- **L3025–3026** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L3025–3026** · `for` · 2 行 · 嵌套1 · 函数 `args_build`
 
   ```c
    3025	            for (k = 0; k < len; k++)
@@ -14505,14 +14505,14 @@
    3093	        e = e->parent;
   ```
 
-- **L3108–3109** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L3108–3109** · `for` · 2 行 · 嵌套0 · 函数 `super_call`
 
   ```c
    3108	    for (e = env; e && !e->has_new_target; e = e->parent)
    3109	        ;
   ```
 
-- **L3184–3187** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L3184–3187** · `for` · 4 行 · 嵌套0 · 函数 `tagged_template_eval`
 
   ```c
    3184	    for (i = 0; i < n->kids[1]->kid_count; i++) {
@@ -14521,7 +14521,7 @@
    3187	    }
   ```
 
-- **L3193–3194** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L3193–3194** · `for` · 2 行 · 嵌套0 · 函数 `tagged_template_eval`
 
   ```c
    3193	    for (i = 0; i < nsub; i++)
@@ -14549,14 +14549,14 @@
    3389	    }
   ```
 
-- **L3384–3385** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L3384–3385** · `for` · 2 行 · 嵌套1 · 函数 `eval_array_literal`
 
   ```c
    3384	            for (k = 0; k < len; k++)
    3385	                array_push_value(js, arr, array_get_index(js, sp, k));
   ```
 
-- **L3485–3487** · `while` · 3 行 · 嵌套0 · 函数 `-`
+- **L3485–3487** · `while` · 3 行 · 嵌套0 · 函数 `eval_yield`
 
   ```c
    3485	        while (hpe_js_gen_pull(js, v.obj, &res)) {
@@ -14564,7 +14564,7 @@
    3487	        }
   ```
 
-- **L3496–3498** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L3496–3498** · `for` · 3 行 · 嵌套0 · 函数 `eval_yield`
 
   ```c
    3496	        for (k = 0; k < len; k++) {
@@ -14572,28 +14572,28 @@
    3498	        }
   ```
 
-- **L3550–3551** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L3550–3551** · `while` · 2 行 · 嵌套0 · 函数 `eval_this`
 
   ```c
    3550	    while (e && !e->has_this)
    3551	        e = e->parent;
   ```
 
-- **L3574–3575** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L3574–3575** · `for` · 2 行 · 嵌套0 · 函数 `eval_seq`
 
   ```c
    3574	    for (i = 0; i < n->kid_count; i++)
    3575	        v = eval_expr(js, env, n->kids[i]);
   ```
 
-- **L3692–3693** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L3692–3693** · `while` · 2 行 · 嵌套0 · 函数 `new_target_eval`
 
   ```c
    3692	    while (e && !e->has_new_target)
    3693	        e = e->parent;
   ```
 
-- **L3851–3854** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L3851–3854** · `for` · 4 行 · 嵌套0 · 函数 `eval_expr`
 
   ```c
    3851	    for (i = 0; i < sizeof(k_eval_table) / sizeof(k_eval_table[0]); i++) {
@@ -14621,14 +14621,14 @@
    3898	            }
   ```
 
-- **L3913–3914** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L3913–3914** · `for` · 2 行 · 嵌套0 · 函数 `hoist_decls`
 
   ```c
    3913	        for (i = 0; i < n->kid_count; i++)
    3914	            hoist_decls(js, env, n->kids[i]);
   ```
 
-- **L3969–3984** · `for` · 16 行 · 嵌套0 · 函数 `-`
+- **L3969–3984** · `for` · 16 行 · 嵌套0 · 函数 `exec_var_decl`
 
   ```c
    3969	    for (i = 0; i < n->kid_count; i++) {
@@ -14649,7 +14649,7 @@
    3984	    }
   ```
 
-- **L4003–4007** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L4003–4007** · `for` · 5 行 · 嵌套0 · 函数 `exec_block`
 
   ```c
    4003	    for (i = 0; i < n->kid_count; i++) {
@@ -14659,7 +14659,7 @@
    4007	    }
   ```
 
-- **L4045–4047** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L4045–4047** · `for` · 3 行 · 嵌套0 · 函数 `label_matches`
 
   ```c
    4045	    for (i = 0; i < nlabels; i++)
@@ -14667,7 +14667,7 @@
    4047	            return 1;
   ```
 
-- **L4167–4173** · `while` · 7 行 · 嵌套0 · 函数 `-`
+- **L4167–4173** · `while` · 7 行 · 嵌套0 · 函数 `exec_while`
 
   ```c
    4167	    while (js_truthy(eval_expr(js, env, n->kids[0]))) {
@@ -14679,7 +14679,7 @@
    4173	    }
   ```
 
-- **L4197–4203** · `do` · 7 行 · 嵌套0 · 函数 `exec_for`
+- **L4197–4203** · `do` · 7 行 · 嵌套0 · 函数 `exec_do`
 
   ```c
    4197	    do {
@@ -14691,13 +14691,13 @@
    4203	    } while (js_truthy(eval_expr(js, env, n->kids[1])));
   ```
 
-- **L4203–4203** · `while` · 1 行 · 嵌套0 · 函数 `exec_for`
+- **L4203–4203** · `while` · 1 行 · 嵌套0 · 函数 `exec_do`
 
   ```c
    4203	    } while (js_truthy(eval_expr(js, env, n->kids[1])));
   ```
 
-- **L4243–4257** · `for` · 15 行 · 嵌套0 · 函数 `iter_is_protocol` ⚠ 无界循环
+- **L4243–4257** · `for` · 15 行 · 嵌套0 · 函数 `exec_for` ⚠ 无界循环
 
   ```c
    4243	    for (;;) {
@@ -14717,7 +14717,7 @@
    4257	    }
   ```
 
-- **L4319–4332** · `while` · 14 行 · 嵌套0 · 函数 `iter_expand`
+- **L4319–4332** · `while` · 14 行 · 嵌套0 · 函数 `iter_protocol_collect`
 
   ```c
    4319	    while (it.t == JS_OBJ && it.obj) {
@@ -14736,7 +14736,7 @@
    4332	    }
   ```
 
-- **L4350–4353** · `while` · 4 行 · 嵌套0 · 函数 `-`
+- **L4350–4353** · `while` · 4 行 · 嵌套0 · 函数 `iter_collect`
 
   ```c
    4350	    while (hpe_js_gen_pull(js, v, &res)) {
@@ -14745,14 +14745,14 @@
    4353	    }
   ```
 
-- **L4377–4378** · `for` · 2 行 · 嵌套0 · 函数 `exec_forawait`
+- **L4377–4378** · `for` · 2 行 · 嵌套0 · 函数 `iter_expand`
 
   ```c
    4377	    for (k = 0; k < len; k++)
    4378	        array_push_value(js, arr, js_iter_at(js, v, k));
   ```
 
-- **L4429–4448** · `for` · 20 行 · 嵌套0 · 函数 `exec_forof`
+- **L4429–4448** · `for` · 20 行 · 嵌套0 · 函数 `exec_forawait`
 
   ```c
    4429	    for (steps = 0; steps < 1000000; steps++) {
@@ -14777,7 +14777,7 @@
    4448	    }
   ```
 
-- **L4480–4487** · `while` · 8 行 · 嵌套0 · 函数 `-`
+- **L4480–4487** · `while` · 8 行 · 嵌套0 · 函数 `exec_forof`
 
   ```c
    4480	        while (hpe_js_gen_pull(js, it.obj, &res)) {
@@ -14790,7 +14790,7 @@
    4487	        }
   ```
 
-- **L4493–4500** · `for` · 8 行 · 嵌套0 · 函数 `exec_forin_string`
+- **L4493–4500** · `for` · 8 行 · 嵌套0 · 函数 `exec_forof`
 
   ```c
    4493	        for (i = 0; i < len; i++) {
@@ -14803,7 +14803,7 @@
    4500	        }
   ```
 
-- **L4505–4512** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L4505–4512** · `for` · 8 行 · 嵌套0 · 函数 `exec_forof`
 
   ```c
    4505	        for (i = 0; i < len; i++) {
@@ -14816,7 +14816,7 @@
    4512	        }
   ```
 
-- **L4540–4551** · `for` · 12 行 · 嵌套0 · 函数 `-`
+- **L4540–4551** · `for` · 12 行 · 嵌套0 · 函数 `exec_forin_string`
 
   ```c
    4540	    for (i = 0; i < len; i++) {
@@ -14833,7 +14833,7 @@
    4551	    }
   ```
 
-- **L4580–4587** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L4580–4587** · `for` · 8 行 · 嵌套0 · 函数 `exec_forin_object`
 
   ```c
    4580	    for (k = 0; k < nk; k++) {
@@ -14846,7 +14846,7 @@
    4587	    }
   ```
 
-- **L4835–4845** · `for` · 11 行 · 嵌套0 · 函数 `exec_label`
+- **L4835–4845** · `for` · 11 行 · 嵌套0 · 函数 `exec_switch`
 
   ```c
    4835	    for (i = 1; i < n->kid_count; i++) {
@@ -14862,7 +14862,7 @@
    4845	    }
   ```
 
-- **L4850–4866** · `for` · 17 行 · 嵌套0 · 函数 `exec_label`
+- **L4850–4866** · `for` · 17 行 · 嵌套0 · 函数 `exec_switch`
 
   ```c
    4850	    for (i = matched; i < n->kid_count; i++) {
@@ -14884,7 +14884,7 @@
    4866	    }
   ```
 
-- **L4854–4865** · `for` · 12 行 · 嵌套1 · 函数 `exec_label`
+- **L4854–4865** · `for` · 12 行 · 嵌套1 · 函数 `exec_switch`
 
   ```c
    4854	        for (k = 1; k < clause->kid_count; k++) {
@@ -14901,7 +14901,7 @@
    4865	        }
   ```
 
-- **L4893–4896** · `while` · 4 行 · 嵌套0 · 函数 `-`
+- **L4893–4896** · `while` · 4 行 · 嵌套0 · 函数 `exec_label`
 
   ```c
    4893	        while (cur && cur->kind == JS_N_LABEL && depth < 32) {
@@ -14910,7 +14910,7 @@
    4896	        }
   ```
 
-- **L5104–5108** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L5104–5108** · `for` · 5 行 · 嵌套0 · 函数 `var_scope_of`
 
   ```c
    5104	    for (e = env; e; e = e->parent) {
@@ -14920,7 +14920,7 @@
    5108	    }
   ```
 
-- **L5146–5157** · `for` · 12 行 · 嵌套0 · 函数 `module_load`
+- **L5146–5157** · `for` · 12 行 · 嵌套0 · 函数 `hoist_decls_into`
 
   ```c
    5146	            for (i = 0; i < n->kid_count; i++) {
@@ -14937,14 +14937,14 @@
    5157	            }
   ```
 
-- **L5171–5172** · `for` · 2 行 · 嵌套0 · 函数 `module_load`
+- **L5171–5172** · `for` · 2 行 · 嵌套0 · 函数 `hoist_decls_into`
 
   ```c
    5171	        for (i = 0; i < n->kid_count; i++)
    5172	            hoist_decls_into(js, env, n->kids[i], with_funcs);
   ```
 
-- **L5232–5235** · `for` · 4 行 · 嵌套0 · 函数 `module_run`
+- **L5232–5235** · `for` · 4 行 · 嵌套0 · 函数 `exec_stmt`
 
   ```c
    5232	    for (i = 0; i < sizeof(k_stmt_table) / sizeof(k_stmt_table[0]); i++) {
@@ -14953,7 +14953,7 @@
    5235	    }
   ```
 
-- **L5258–5260** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L5258–5260** · `for` · 3 行 · 嵌套0 · 函数 `module_find`
 
   ```c
    5258	    for (m = js->modules; m; m = m->next)
@@ -14961,7 +14961,7 @@
    5260	            return m;
   ```
 
-- **L5373–5375** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L5373–5375** · `for` · 3 行 · 嵌套0 · 函数 `module_run`
 
   ```c
    5373	    for (i = 0; i < prog->kid_count; i++)
@@ -14969,7 +14969,7 @@
    5375	            import_stmt(js, m->env, prog->kids[i]);
   ```
 
-- **L5377–5383** · `for` · 7 行 · 嵌套0 · 函数 `-`
+- **L5377–5383** · `for` · 7 行 · 嵌套0 · 函数 `module_run`
 
   ```c
    5377	    for (i = 0; i < prog->kid_count; i++) {
@@ -14981,7 +14981,7 @@
    5383	    }
   ```
 
-- **L5429–5436** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L5429–5436** · `for` · 8 行 · 嵌套0 · 函数 `ns_define_local_decl`
 
   ```c
    5429	        for (k = 0; k < d->kid_count; k++) {
@@ -14994,7 +14994,7 @@
    5436	        }
   ```
 
-- **L5500–5510** · `for` · 11 行 · 嵌套0 · 函数 `import_stmt`
+- **L5500–5510** · `for` · 11 行 · 嵌套0 · 函数 `ns_fill_reexport`
 
   ```c
    5500	    for (k = 0; list && k < list->kid_count; k++) {
@@ -15010,7 +15010,7 @@
    5510	    }
   ```
 
-- **L5538–5542** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L5538–5542** · `for` · 5 行 · 嵌套0 · 函数 `ns_fill_star`
 
   ```c
    5538	    for (k = 0; k < nk; k++) {
@@ -15020,7 +15020,7 @@
    5542	    }
   ```
 
-- **L5562–5573** · `for` · 12 行 · 嵌套0 · 函数 `dyn_import_eval`
+- **L5562–5573** · `for` · 12 行 · 嵌套0 · 函数 `module_fill_ns`
 
   ```c
    5562	    for (i = 0; i < prog->kid_count; i++) {
@@ -15037,7 +15037,7 @@
    5573	    }
   ```
 
-- **L5655–5668** · `for` · 14 行 · 嵌套0 · 函数 `native_console`
+- **L5655–5668** · `for` · 14 行 · 嵌套0 · 函数 `import_stmt`
 
   ```c
    5655	        for (i = 0; list && i < list->kid_count; i++) {
@@ -15056,7 +15056,7 @@
    5668	        }
   ```
 
-- **L5804–5809** · `for` · 6 行 · 嵌套0 · 函数 `math_hypot`
+- **L5804–5809** · `for` · 6 行 · 嵌套0 · 函数 `native_console`
 
   ```c
    5804	    for (i = 0; i < argc; i++) {
@@ -15067,7 +15067,7 @@
    5809	    }
   ```
 
-- **L5949–5952** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L5949–5952** · `for` · 4 行 · 嵌套0 · 函数 `math_hypot`
 
   ```c
    5949	    for (i = 0; i < argc; i++) {
@@ -15076,7 +15076,7 @@
    5952	    }
   ```
 
-- **L5975–5980** · `for` · 6 行 · 嵌套0 · 函数 `math_extra`
+- **L5975–5980** · `for` · 6 行 · 嵌套0 · 函数 `math_minmax`
 
   ```c
    5975	    for (i = 0; i < argc; i++) {
@@ -15087,7 +15087,7 @@
    5980	    }
   ```
 
-- **L6038–6041** · `while` · 4 行 · 嵌套0 · 函数 `native_parse_int`
+- **L6038–6041** · `while` · 4 行 · 嵌套0 · 函数 `math_clz32`
 
   ```c
    6038	    while (!(x & 0x80000000u)) {
@@ -15096,14 +15096,14 @@
    6041	    }
   ```
 
-- **L6175–6176** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L6175–6176** · `while` · 2 行 · 嵌套0 · 函数 `native_parse_int`
 
   ```c
    6175	    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
    6176	        p++;
   ```
 
-- **L6189–6195** · `for` · 7 行 · 嵌套0 · 函数 `uri_hex`
+- **L6189–6195** · `for` · 7 行 · 嵌套0 · 函数 `native_parse_int`
 
   ```c
    6189	    for (; *p; p++) {
@@ -15115,14 +15115,14 @@
    6195	    }
   ```
 
-- **L6221–6222** · `while` · 2 行 · 嵌套0 · 函数 `native_decode_uri_component`
+- **L6221–6222** · `while` · 2 行 · 嵌套0 · 函数 `native_parse_float`
 
   ```c
    6221	    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
    6222	        p++;
   ```
 
-- **L6308–6313** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L6308–6313** · `for` · 6 行 · 嵌套0 · 函数 `native_encode_uri_component`
 
   ```c
    6308	    for (; *p; p++) {
@@ -15133,7 +15133,7 @@
    6313	    }
   ```
 
-- **L6365–6375** · `for` · 11 行 · 嵌套0 · 函数 `native_unescape`
+- **L6365–6375** · `for` · 11 行 · 嵌套0 · 函数 `native_decode_uri_component`
 
   ```c
    6365	    for (; *p; p++) {
@@ -15149,7 +15149,7 @@
    6375	    }
   ```
 
-- **L6430–6443** · `for` · 14 行 · 嵌套0 · 函数 `string_charAt`
+- **L6430–6443** · `for` · 14 行 · 嵌套0 · 函数 `native_escape`
 
   ```c
    6430	    for (; *p;) {
@@ -15168,7 +15168,7 @@
    6443	    }
   ```
 
-- **L6464–6469** · `for` · 6 行 · 嵌套0 · 函数 `string_charCodeAt`
+- **L6464–6469** · `for` · 6 行 · 嵌套0 · 函数 `unescape_at`
 
   ```c
    6464	        for (i = 0; i < 4; i++) {
@@ -15179,7 +15179,7 @@
    6469	        }
   ```
 
-- **L6504–6523** · `while` · 20 行 · 嵌套0 · 函数 `string_indexOf`
+- **L6504–6523** · `while` · 20 行 · 嵌套0 · 函数 `native_unescape`
 
   ```c
    6504	    while (*p) {
@@ -15204,7 +15204,7 @@
    6523	    }
   ```
 
-- **L6602–6606** · `while` · 5 行 · 嵌套0 · 函数 `-`
+- **L6602–6606** · `while` · 5 行 · 嵌套0 · 函数 `string_charCodeAt`
 
   ```c
    6602	    while (k < i && *p) {
@@ -15214,7 +15214,7 @@
    6606	    }
   ```
 
-- **L6642–6646** · `while` · 5 行 · 嵌套0 · 函数 `-`
+- **L6642–6646** · `while` · 5 行 · 嵌套0 · 函数 `string_indexOf`
 
   ```c
    6642	            while (k < from && *p) {
@@ -15224,7 +15224,7 @@
    6646	            }
   ```
 
-- **L6681–6684** · `for` · 4 行 · 嵌套0 · 函数 `string_toUpperCase`
+- **L6681–6684** · `for` · 4 行 · 嵌套0 · 函数 `string_lastIndexOf`
 
   ```c
    6681	    for (i = sl - nl + 1; i-- > 0;) {
@@ -15233,7 +15233,7 @@
    6684	    }
   ```
 
-- **L6700–6704** · `while` · 5 行 · 嵌套0 · 函数 `-`
+- **L6700–6704** · `while` · 5 行 · 嵌套0 · 函数 `utf8_offset`
 
   ```c
    6700	    while (k < i && *p) {
@@ -15243,7 +15243,7 @@
    6704	    }
   ```
 
-- **L6830–6832** · `for` · 3 行 · 嵌套0 · 函数 `string_pad`
+- **L6830–6832** · `for` · 3 行 · 嵌套0 · 函数 `string_toUpperCase`
 
   ```c
    6830	    for (i = 0; out[i]; i++)
@@ -15251,7 +15251,7 @@
    6832	            out[i] = (char)(out[i] - 'a' + 'A');
   ```
 
-- **L6855–6857** · `for` · 3 行 · 嵌套0 · 函数 `string_repeat`
+- **L6855–6857** · `for` · 3 行 · 嵌套0 · 函数 `string_toLowerCase`
 
   ```c
    6855	    for (i = 0; out[i]; i++)
@@ -15259,7 +15259,7 @@
    6857	            out[i] = (char)(out[i] - 'A' + 'a');
   ```
 
-- **L6882–6884** · `for` · 3 行 · 嵌套0 · 函数 `string_trim_side`
+- **L6882–6884** · `for` · 3 行 · 嵌套0 · 函数 `string_toLocaleUpperCase`
 
   ```c
    6882	    for (i = 0; out[i]; i++)
@@ -15267,7 +15267,7 @@
    6884	            out[i] = (char)(out[i] - 'a' + 'A');
   ```
 
-- **L6907–6909** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L6907–6909** · `for` · 3 行 · 嵌套0 · 函数 `string_toLocaleLowerCase`
 
   ```c
    6907	    for (i = 0; out[i]; i++)
@@ -15275,14 +15275,14 @@
    6909	            out[i] = (char)(out[i] - 'A' + 'a');
   ```
 
-- **L6931–6932** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L6931–6932** · `while` · 2 行 · 嵌套0 · 函数 `string_trim`
 
   ```c
    6931	    while (*b && (*b == ' ' || *b == '\t' || *b == '\n' || *b == '\r' || *b == '\f' || *b == '\v'))
    6932	        b++;
   ```
 
-- **L6933–6935** · `while` · 3 行 · 嵌套0 · 函数 `-`
+- **L6933–6935** · `while` · 3 行 · 嵌套0 · 函数 `string_trim`
 
   ```c
    6933	    while (e > b && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n' || e[-1] == '\r' ||
@@ -15290,49 +15290,49 @@
    6935	        e--;
   ```
 
-- **L6968–6969** · `for` · 2 行 · 嵌套0 · 函数 `replaceall_empty`
+- **L6968–6969** · `for` · 2 行 · 嵌套0 · 函数 `string_pad`
 
   ```c
    6968	        for (i = 0; o < fill * plen; i = (i + 1) % plen)
    6969	            out[o++] = pad[i];
   ```
 
-- **L6974–6975** · `for` · 2 行 · 嵌套0 · 函数 `replaceall_empty`
+- **L6974–6975** · `for` · 2 行 · 嵌套0 · 函数 `string_pad`
 
   ```c
    6974	        for (i = 0; o < fill * plen + (int)strlen(s); i = (i + 1) % plen)
    6975	            out[o++] = pad[i];
   ```
 
-- **L7005–7006** · `for` · 2 行 · 嵌套0 · 函数 `replaceall_plain`
+- **L7005–7006** · `for` · 2 行 · 嵌套0 · 函数 `string_repeat`
 
   ```c
    7005	    for (i = 0; i < n; i++)
    7006	        memcpy(out + (size_t)i * sl, s, sl);
   ```
 
-- **L7029–7030** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L7029–7030** · `while` · 2 行 · 嵌套0 · 函数 `string_trim_side`
 
   ```c
    7029	        while (n > 0 && hpe_is_space(s[n - 1]))
    7030	            n--;
   ```
 
-- **L7034–7035** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L7034–7035** · `while` · 2 行 · 嵌套0 · 函数 `string_trim_side`
 
   ```c
    7034	        while (s[i] && hpe_is_space(s[i]))
    7035	            i++;
   ```
 
-- **L7062–7063** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L7062–7063** · `while` · 2 行 · 嵌套0 · 函数 `repl_grow`
 
   ```c
    7062	        while (ncap < o + need + 1)
    7063	            ncap *= 2;
   ```
 
-- **L7117–7121** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L7117–7121** · `for` · 5 行 · 嵌套0 · 函数 `replaceall_empty`
 
   ```c
    7117	    for (p = s; *p; p++) {
@@ -15342,7 +15342,7 @@
    7121	    }
   ```
 
-- **L7144–7164** · `for` · 21 行 · 嵌套0 · 函数 `string_matchAll` ⚠ 无界循环
+- **L7144–7164** · `for` · 21 行 · 嵌套0 · 函数 `replaceall_plain` ⚠ 无界循环
 
   ```c
    7144	    for (;;) {
@@ -15368,14 +15368,14 @@
    7164	    }
   ```
 
-- **L7224–7225** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L7224–7225** · `while` · 2 行 · 嵌套0 · 函数 `string_codePointAt`
 
   ```c
    7224	    while (k < i && *p)
    7225	        p += hpe_utf8_next(p, &cp), k++;
   ```
 
-- **L7282–7296** · `for` · 15 行 · 嵌套0 · 函数 `array_join` ⚠ 无界循环
+- **L7282–7296** · `for` · 15 行 · 嵌套0 · 函数 `string_matchAll` ⚠ 无界循环
 
   ```c
    7282	        for (;;) {
@@ -15395,14 +15395,14 @@
    7296	        }
   ```
 
-- **L7285–7286** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L7285–7286** · `for` · 2 行 · 嵌套1 · 函数 `string_matchAll`
 
   ```c
    7285	            for (i = 0; i < RE_CAPS; i++)
    7286	                caps[i] = -1;
   ```
 
-- **L7377–7403** · `for` · 27 行 · 嵌套0 · 函数 `-`
+- **L7377–7403** · `for` · 27 行 · 嵌套0 · 函数 `array_join_impl`
 
   ```c
    7377	    for (i = 0; i < len; i++) {
@@ -15434,84 +15434,84 @@
    7403	    }
   ```
 
-- **L7387–7388** · `while` · 2 行 · 嵌套1 · 函数 `-`
+- **L7387–7388** · `while` · 2 行 · 嵌套1 · 函数 `array_join_impl`
 
   ```c
    7387	            while (o + sl + sepl + 2 > cap)
    7388	                cap *= 2;
   ```
 
-- **L7448–7449** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7448–7449** · `for` · 2 行 · 嵌套0 · 函数 `array_push`
 
   ```c
    7448	    for (i = 0; i < argc; i++)
    7449	        array_push_value(js, src, a[i]);
   ```
 
-- **L7512–7513** · `for` · 2 行 · 嵌套0 · 函数 `array_concat`
+- **L7512–7513** · `for` · 2 行 · 嵌套0 · 函数 `array_shift`
 
   ```c
    7512	    for (i = 1; i < len; i++)
    7513	        array_set_index(js, src, i - 1, array_get_index(js, src, i));
   ```
 
-- **L7542–7543** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7542–7543** · `for` · 2 行 · 嵌套0 · 函数 `array_unshift`
 
   ```c
    7542	    for (i = len - 1; i >= 0; i--)
    7543	        array_set_index(js, src, i + argc, array_get_index(js, src, i));
   ```
 
-- **L7544–7545** · `for` · 2 行 · 嵌套0 · 函数 `array_indexOf`
+- **L7544–7545** · `for` · 2 行 · 嵌套0 · 函数 `array_unshift`
 
   ```c
    7544	    for (i = 0; i < argc; i++)
    7545	        array_set_index(js, src, i, a[i]);
   ```
 
-- **L7579–7580** · `for` · 2 行 · 嵌套0 · 函数 `array_lastIndexOf`
+- **L7579–7580** · `for` · 2 行 · 嵌套0 · 函数 `array_slice`
 
   ```c
    7579	    for (i = start; i < end; i++)
    7580	        array_push_value(js, out, array_get_index(js, src, i));
   ```
 
-- **L7620–7621** · `for` · 2 行 · 嵌套0 · 函数 `array_includes`
+- **L7620–7621** · `for` · 2 行 · 嵌套0 · 函数 `array_splice`
 
   ```c
    7620	    for (i = 0; i < del; i++)
    7621	        array_push_value(js, removed, array_get_index(js, src, start + i));
   ```
 
-- **L7624–7625** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7624–7625** · `for` · 2 行 · 嵌套0 · 函数 `array_splice`
 
   ```c
    7624	    for (i = 0; i < tailn; i++)
    7625	        tail[i] = array_get_index(js, src, start + del + i);
   ```
 
-- **L7627–7628** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7627–7628** · `for` · 2 行 · 嵌套0 · 函数 `array_splice`
 
   ```c
    7627	    for (i = 2; i < argc; i++)
    7628	        array_push_value(js, src, a[i]);
   ```
 
-- **L7629–7630** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L7629–7630** · `for` · 2 行 · 嵌套0 · 函数 `array_splice`
 
   ```c
    7629	    for (i = 0; i < tailn; i++)
    7630	        array_push_value(js, src, tail[i]);
   ```
 
-- **L7655–7656** · `for` · 2 行 · 嵌套0 · 函数 `arr_iterate`
+- **L7655–7656** · `for` · 2 行 · 嵌套0 · 函数 `array_concat`
 
   ```c
    7655	        for (k = 0; k < len; k++)
    7656	            array_push_value(js, out, array_get_index(js, src, k));
   ```
 
-- **L7658–7673** · `for` · 16 行 · 嵌套0 · 函数 `arr_iterate`
+- **L7658–7673** · `for` · 16 行 · 嵌套0 · 函数 `array_concat`
 
   ```c
    7658	    for (i = 0; i < argc; i++) {
@@ -15532,14 +15532,14 @@
    7673	    }
   ```
 
-- **L7668–7669** · `for` · 2 行 · 嵌套1 · 函数 `arr_iterate`
+- **L7668–7669** · `for` · 2 行 · 嵌套1 · 函数 `array_concat`
 
   ```c
    7668	            for (k = 0; k < len; k++)
    7669	                array_push_value(js, out, array_get_index(js, a[i].obj, k));
   ```
 
-- **L7701–7703** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L7701–7703** · `for` · 3 行 · 嵌套0 · 函数 `array_indexOf`
 
   ```c
    7701	    for (i = from; i < len; i++)
@@ -15547,7 +15547,7 @@
    7703	            return js_num((double)i);
   ```
 
-- **L7732–7734** · `for` · 3 行 · 嵌套0 · 函数 `array_map`
+- **L7732–7734** · `for` · 3 行 · 嵌套0 · 函数 `array_lastIndexOf`
 
   ```c
    7732	    for (i = from; i >= 0; i--)
@@ -15555,7 +15555,7 @@
    7734	            return js_num((double)i);
   ```
 
-- **L7760–7764** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L7760–7764** · `for` · 5 行 · 嵌套0 · 函数 `array_includes`
 
   ```c
    7760	    for (i = 0; i < len; i++) {
@@ -15565,7 +15565,7 @@
    7764	    }
   ```
 
-- **L7798–7824** · `for` · 27 行 · 嵌套0 · 函数 `-`
+- **L7798–7824** · `for` · 27 行 · 嵌套0 · 函数 `arr_iterate`
 
   ```c
    7798	    for (i = 0; i < len; i++) {
@@ -15597,14 +15597,14 @@
    7824	    }
   ```
 
-- **L8009–8010** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L8009–8010** · `while` · 2 行 · 嵌套0 · 函数 `array_reduce`
 
   ```c
    8009	        while (i < len && array_get_index(js, src, i).t == JS_UNDEF)
    8010	            i++;
   ```
 
-- **L8015–8022** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L8015–8022** · `for` · 8 行 · 嵌套0 · 函数 `array_reduce`
 
   ```c
    8015	    for (; i < len; i++) {
@@ -15617,14 +15617,14 @@
    8022	    }
   ```
 
-- **L8052–8053** · `while` · 2 行 · 嵌套0 · 函数 `array_iter_self`
+- **L8052–8053** · `while` · 2 行 · 嵌套0 · 函数 `array_reduceRight`
 
   ```c
    8052	        while (i >= 0 && array_get_index(js, src, i).t == JS_UNDEF)
    8053	            i--;
   ```
 
-- **L8058–8065** · `for` · 8 行 · 嵌套0 · 函数 `array_iter_self`
+- **L8058–8065** · `for` · 8 行 · 嵌套0 · 函数 `array_reduceRight`
 
   ```c
    8058	    for (; i >= 0; i--) {
@@ -15637,7 +15637,7 @@
    8065	    }
   ```
 
-- **L8088–8096** · `for` · 9 行 · 嵌套0 · 函数 `-`
+- **L8088–8096** · `for` · 9 行 · 嵌套0 · 函数 `array_find_last`
 
   ```c
    8088	    for (i = len - 1; i >= 0; i--) {
@@ -15651,21 +15651,21 @@
    8096	    }
   ```
 
-- **L8143–8144** · `for` · 2 行 · 嵌套0 · 函数 `array_sort`
+- **L8143–8144** · `for` · 2 行 · 嵌套0 · 函数 `array_copyWithin`
 
   ```c
    8143	        for (i = count - 1; i >= 0; i--) /* copy backwards to avoid clobbering */
    8144	            array_set_index(js, src, to + i, array_get_index(js, src, from + i));
   ```
 
-- **L8146–8147** · `for` · 2 行 · 嵌套0 · 函数 `array_sort`
+- **L8146–8147** · `for` · 2 行 · 嵌套0 · 函数 `array_copyWithin`
 
   ```c
    8146	        for (i = 0; i < count; i++)
    8147	            array_set_index(js, src, to + i, array_get_index(js, src, from + i));
   ```
 
-- **L8174–8179** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L8174–8179** · `for` · 6 行 · 嵌套0 · 函数 `array_entries`
 
   ```c
    8174	    for (i = 0; i < len; i++) {
@@ -15676,7 +15676,7 @@
    8179	    }
   ```
 
-- **L8227–8231** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L8227–8231** · `for` · 5 行 · 嵌套0 · 函数 `array_reverse`
 
   ```c
    8227	    for (i = 0; i < len / 2; i++) {
@@ -15686,7 +15686,7 @@
    8231	    }
   ```
 
-- **L8289–8316** · `for` · 28 行 · 嵌套0 · 函数 `-`
+- **L8289–8316** · `for` · 28 行 · 嵌套0 · 函数 `array_sort`
 
   ```c
    8289	    for (i = 0; i < len; i++) { /* insertion sort: stable + tiny code */
@@ -15719,7 +15719,7 @@
    8316	    }
   ```
 
-- **L8290–8315** · `for` · 26 行 · 嵌套1 · 函数 `-`
+- **L8290–8315** · `for` · 26 行 · 嵌套1 · 函数 `array_sort`
 
   ```c
    8290	        for (j = i; j > 0; j--) {
@@ -15750,7 +15750,7 @@
    8315	        }
   ```
 
-- **L8333–8339** · `for` · 7 行 · 嵌套0 · 函数 `array_keys`
+- **L8333–8339** · `for` · 7 行 · 嵌套0 · 函数 `flat_into`
 
   ```c
    8333	    for (i = 0; i < len; i++) {
@@ -15762,28 +15762,28 @@
    8339	    }
   ```
 
-- **L8457–8458** · `for` · 2 行 · 嵌套0 · 函数 `js_array_install_methods`
+- **L8457–8458** · `for` · 2 行 · 嵌套0 · 函数 `array_fill`
 
   ```c
    8457	    for (i = start; i < end; i++)
    8458	        array_set_index(js, src, i, v);
   ```
 
-- **L8484–8485** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L8484–8485** · `for` · 2 行 · 嵌套0 · 函数 `array_keys`
 
   ```c
    8484	    for (i = 0; i < len; i++)
    8485	        array_push_value(js, out, js_num((double)i));
   ```
 
-- **L8511–8512** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L8511–8512** · `for` · 2 行 · 嵌套0 · 函数 `array_values`
 
   ```c
    8511	    for (i = 0; i < len; i++)
    8512	        array_push_value(js, out, array_get_index(js, src, i));
   ```
 
-- **L8544–8553** · `for` · 10 行 · 嵌套0 · 函数 `-`
+- **L8544–8553** · `for` · 10 行 · 嵌套0 · 函数 `native_array_from`
 
   ```c
    8544	    for (i = 0; i < n; i++) {
@@ -15798,14 +15798,14 @@
    8553	    }
   ```
 
-- **L8648–8649** · `for` · 2 行 · 嵌套0 · 函数 `object_define_property`
+- **L8648–8649** · `for` · 2 行 · 嵌套0 · 函数 `object_values`
 
   ```c
    8648	        for (i = 0; i < nk; i++)
    8649	            array_push_value(js, out, member_get(js, NULL, v, keys[i], 0));
   ```
 
-- **L8676–8681** · `for` · 6 行 · 嵌套0 · 函数 `object_get_property_descriptor`
+- **L8676–8681** · `for` · 6 行 · 嵌套0 · 函数 `object_entries`
 
   ```c
    8676	        for (i = 0; i < nk; i++) {
@@ -15816,7 +15816,7 @@
    8681	        }
   ```
 
-- **L8708–8720** · `for` · 13 行 · 嵌套0 · 函数 `-`
+- **L8708–8720** · `for` · 13 行 · 嵌套0 · 函数 `object_assign`
 
   ```c
    8708	    for (i = 1; i < argc; i++) {
@@ -15834,14 +15834,14 @@
    8720	    }
   ```
 
-- **L8716–8717** · `for` · 2 行 · 嵌套1 · 函数 `object_has_own`
+- **L8716–8717** · `for` · 2 行 · 嵌套1 · 函数 `object_assign`
 
   ```c
    8716	            for (k = 0; k < nk; k++)
    8717	                member_set(js, NULL, target, keys[k], member_get(js, NULL, src, keys[k], 0), 0);
   ```
 
-- **L8996–9001** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L8996–9001** · `for` · 6 行 · 嵌套0 · 函数 `object_from_entries`
 
   ```c
    8996	    for (i = 0; i < n; i++) {
@@ -15852,7 +15852,7 @@
    9001	    }
   ```
 
-- **L9029–9033** · `for` · 5 行 · 嵌套0 · 函数 `number_this_toString`
+- **L9029–9033** · `for` · 5 行 · 嵌套0 · 函数 `object_get_own_property_names`
 
   ```c
    9029	            for (i = 0; i < len; i++) {
@@ -15862,14 +15862,14 @@
    9033	            }
   ```
 
-- **L9035–9036** · `for` · 2 行 · 嵌套0 · 函数 `number_this_toString`
+- **L9035–9036** · `for` · 2 行 · 嵌套0 · 函数 `object_get_own_property_names`
 
   ```c
    9035	        for (i = 0; i < v.obj->prop_count; i++)
    9036	            array_push_value(js, out, js_string(js, v.obj->props[i].key));
   ```
 
-- **L9163–9166** · `while` · 4 行 · 嵌套0 · 函数 `-`
+- **L9163–9166** · `while` · 4 行 · 嵌套0 · 函数 `number_this_toString`
 
   ```c
    9163	        while (u) {
@@ -15878,7 +15878,7 @@
    9166	        }
   ```
 
-- **L9171–9175** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L9171–9175** · `for` · 5 行 · 嵌套0 · 函数 `number_this_toString`
 
   ```c
    9171	            for (i = 0; i < o / 2; i++) {
@@ -15888,14 +15888,14 @@
    9175	            }
   ```
 
-- **L9463–9464** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L9463–9464** · `while` · 2 行 · 嵌套0 · 函数 `jsbuf_add`
 
   ```c
    9463	        while (b->len + n + 1 > b->cap)
    9464	            b->cap *= 2;
   ```
 
-- **L9497–9529** · `for` · 33 行 · 嵌套0 · 函数 `-` ⚠ 长体33行
+- **L9497–9529** · `for` · 33 行 · 嵌套0 · 函数 `json_quote` ⚠ 长体33行
 
   ```c
    9497	    for (; *p; p++) {
@@ -15933,7 +15933,7 @@
    9529	    }
   ```
 
-- **L9566–9570** · `for` · 5 行 · 嵌套0 · 函数 `json_write`
+- **L9566–9570** · `for` · 5 行 · 嵌套0 · 函数 `json_write_array`
 
   ```c
    9566	    for (i = 0; i < len; i++) {
@@ -15943,7 +15943,7 @@
    9570	    }
   ```
 
-- **L9592–9603** · `for` · 12 行 · 嵌套0 · 函数 `-`
+- **L9592–9603** · `for` · 12 行 · 嵌套0 · 函数 `json_write_object`
 
   ```c
    9592	    for (i = 0; i < nk; i++) {
@@ -15960,14 +15960,14 @@
    9603	    }
   ```
 
-- **L9773–9774** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L9773–9774** · `while` · 2 行 · 嵌套0 · 函数 `json_ws`
 
   ```c
    9773	    while (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r')
    9774	        j->p++;
   ```
 
-- **L9811–9816** · `for` · 6 行 · 嵌套0 · 函数 `json_parse_object`
+- **L9811–9816** · `for` · 6 行 · 嵌套0 · 函数 `json_str_unicode`
 
   ```c
    9811	    for (k = 0; k < 4 && *j->p; k++, j->p++) {
@@ -15978,7 +15978,7 @@
    9816	    }
   ```
 
-- **L9865–9878** · `while` · 14 行 · 嵌套0 · 函数 `-`
+- **L9865–9878** · `while` · 14 行 · 嵌套0 · 函数 `json_parse_string`
 
   ```c
    9865	    while (*j->p && *j->p != '"') {
@@ -15997,7 +15997,7 @@
    9878	    }
   ```
 
-- **L9903–9914** · `for` · 12 行 · 嵌套0 · 函数 `regex_obj_new` ⚠ 无界循环
+- **L9903–9914** · `for` · 12 行 · 嵌套0 · 函数 `json_parse_array` ⚠ 无界循环
 
   ```c
    9903	    for (;;) {
@@ -16014,7 +16014,7 @@
    9914	    }
   ```
 
-- **L9936–9957** · `for` · 22 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L9936–9957** · `for` · 22 行 · 嵌套0 · 函数 `json_parse_object` ⚠ 无界循环
 
   ```c
    9936	    for (;;) {
@@ -16041,7 +16041,7 @@
    9957	    }
   ```
 
-- **L10073–10075** · `for` · 3 行 · 嵌套0 · 函数 `regex_make_indices`
+- **L10073–10075** · `for` · 3 行 · 嵌套0 · 函数 `regex_is_global`
 
   ```c
   10073	    for (s = fl.str; *s; s++)
@@ -16049,7 +16049,7 @@
   10075	            return 1;
   ```
 
-- **L10097–10099** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L10097–10099** · `for` · 3 行 · 嵌套0 · 函数 `regex_uses_last_index`
 
   ```c
   10097	    for (s = fl.str; *s; s++)
@@ -16057,7 +16057,7 @@
   10099	            return 1;
   ```
 
-- **L10164–10171** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L10164–10171** · `for` · 8 行 · 嵌套0 · 函数 `regex_make_result`
 
   ```c
   10164	    for (g = 0; g < total; g++) {
@@ -16070,7 +16070,7 @@
   10171	    }
   ```
 
-- **L10220–10234** · `for` · 15 行 · 嵌套0 · 函数 `-`
+- **L10220–10234** · `for` · 15 行 · 嵌套0 · 函数 `regex_make_indices`
 
   ```c
   10220	    for (g = 1; g <= total; g++) {
@@ -16090,7 +16090,7 @@
   10234	    }
   ```
 
-- **L10256–10270** · `for` · 15 行 · 嵌套0 · 函数 `-`
+- **L10256–10270** · `for` · 15 行 · 嵌套0 · 函数 `regex_make_groups`
 
   ```c
   10256	    for (g = 1; g <= total; g++) {
@@ -16110,7 +16110,7 @@
   10270	    }
   ```
 
-- **L10412–10443** · `while` · 32 行 · 嵌套0 · 函数 `string_replace_regex` ⚠ 长体32行
+- **L10412–10443** · `while` · 32 行 · 嵌套0 · 函数 `repl_expand` ⚠ 长体32行
 
   ```c
   10412	    while (*p) {
@@ -16147,7 +16147,7 @@
   10443	    }
   ```
 
-- **L10463–10469** · `for` · 7 行 · 嵌套0 · 函数 `-`
+- **L10463–10469** · `for` · 7 行 · 嵌套0 · 函数 `repl_call_args`
 
   ```c
   10463	    for (i = 0; i < total; i++) {
@@ -16159,7 +16159,7 @@
   10469	    }
   ```
 
-- **L10531–10558** · `for` · 28 行 · 嵌套0 · 函数 `string_replace` ⚠ 无界循环
+- **L10531–10558** · `for` · 28 行 · 嵌套0 · 函数 `string_replace_regex` ⚠ 无界循环
 
   ```c
   10531	    for (;;) {
@@ -16192,14 +16192,14 @@
   10558	    }
   ```
 
-- **L10535–10536** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L10535–10536** · `for` · 2 行 · 嵌套1 · 函数 `string_replace_regex`
 
   ```c
   10535	        for (i = 0; i < RE_CAPS; i++)
   10536	            caps[i] = -1;
   ```
 
-- **L10693–10709** · `for` · 17 行 · 嵌套0 · 函数 `-` ⚠ 无界循环
+- **L10693–10709** · `for` · 17 行 · 嵌套0 · 函数 `match_regex_global` ⚠ 无界循环
 
   ```c
   10693	    for (;;) {
@@ -16221,21 +16221,21 @@
   10709	    }
   ```
 
-- **L10696–10697** · `for` · 2 行 · 嵌套1 · 函数 `-`
+- **L10696–10697** · `for` · 2 行 · 嵌套1 · 函数 `match_regex_global`
 
   ```c
   10696	        for (i = 0; i < RE_CAPS; i++)
   10697	            caps[i] = -1;
   ```
 
-- **L10729–10730** · `for` · 2 行 · 嵌套0 · 函数 `native_map_ctor`
+- **L10729–10730** · `for` · 2 行 · 嵌套0 · 函数 `match_regex_once`
 
   ```c
   10729	    for (i = 0; i < RE_CAPS; i++)
   10730	        caps[i] = -1;
   ```
 
-- **L10869–10875** · `for` · 7 行 · 嵌套0 · 函数 `map_delete`
+- **L10869–10875** · `for` · 7 行 · 嵌套0 · 函数 `native_map_ctor`
 
   ```c
   10869	        for (i = 0; i < n; i++) {
@@ -16247,7 +16247,7 @@
   10875	        }
   ```
 
-- **L10900–10902** · `for` · 3 行 · 嵌套0 · 函数 `-`
+- **L10900–10902** · `for` · 3 行 · 嵌套0 · 函数 `map_locate`
 
   ```c
   10900	    for (i = 0; i < len; i++)
@@ -16255,14 +16255,14 @@
   10902	            return js_num((double)i);
   ```
 
-- **L11022–11023** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L11022–11023** · `for` · 2 行 · 嵌套0 · 函数 `map_delete`
 
   ```c
   11022	            for (k = i; k < n - 1; k++)
   11023	                array_set_index(js, o->payload_obj, k, array_get_index(js, o->payload_obj, k + 1));
   ```
 
-- **L11025–11030** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L11025–11030** · `for` · 6 行 · 嵌套0 · 函数 `map_delete`
 
   ```c
   11025	            for (k = i; k < n - 1; k++) {
@@ -16273,7 +16273,7 @@
   11030	            }
   ```
 
-- **L11087–11094** · `for` · 8 行 · 嵌套0 · 函数 `-`
+- **L11087–11094** · `for` · 8 行 · 嵌套0 · 函数 `map_forEach`
 
   ```c
   11087	    for (i = 0; i < n; i++) {
@@ -16286,14 +16286,14 @@
   11094	    }
   ```
 
-- **L11450–11451** · `for` · 2 行 · 嵌套0 · 函数 `function_bind`
+- **L11450–11451** · `for` · 2 行 · 嵌套0 · 函数 `promise_static_all`
 
   ```c
   11450	    for (i = 0; i < n; i++)
   11451	        array_push_value(js, results, js_undef());
   ```
 
-- **L11458–11471** · `for` · 14 行 · 嵌套0 · 函数 `function_bind`
+- **L11458–11471** · `for` · 14 行 · 嵌套0 · 函数 `promise_static_all`
 
   ```c
   11458	    for (i = 0; i < n; i++) {
@@ -16312,7 +16312,7 @@
   11471	    }
   ```
 
-- **L11496–11507** · `for` · 12 行 · 嵌套0 · 函数 `-`
+- **L11496–11507** · `for` · 12 行 · 嵌套0 · 函数 `promise_static_race`
 
   ```c
   11496	    for (i = 0; i < n; i++) {
@@ -16329,21 +16329,21 @@
   11507	    }
   ```
 
-- **L11559–11560** · `for` · 2 行 · 嵌套0 · 函数 `native_string_ctor`
+- **L11559–11560** · `for` · 2 行 · 嵌套0 · 函数 `function_apply`
 
   ```c
   11559	        for (i = 0; i < n; i++)
   11560	            args[i] = js_iter_at(js, arr, i);
   ```
 
-- **L11600–11601** · `for` · 2 行 · 嵌套0 · 函数 `string_from_char_code`
+- **L11600–11601** · `for` · 2 行 · 嵌套0 · 函数 `function_bind`
 
   ```c
   11600	    for (i = 0; i < n; i++)
   11601	        bound->bound_args[i] = a[i + 1];
   ```
 
-- **L11654–11660** · `for` · 7 行 · 嵌套0 · 函数 `native_number_ctor`
+- **L11654–11660** · `for` · 7 行 · 嵌套0 · 函数 `function_ctor`
 
   ```c
   11654	    for (i = 0; i < argc - 1; i++) {
@@ -16355,7 +16355,7 @@
   11660	    }
   ```
 
-- **L11734–11739** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L11734–11739** · `for` · 6 行 · 嵌套0 · 函数 `string_from_char_code`
 
   ```c
   11734	    for (i = 0; i < argc; i++) {
@@ -16366,7 +16366,7 @@
   11739	    }
   ```
 
-- **L11767–11775** · `for` · 9 行 · 嵌套0 · 函数 `string_split_regex`
+- **L11767–11775** · `for` · 9 行 · 嵌套0 · 函数 `string_from_code_point`
 
   ```c
   11767	    for (i = 0; i < argc; i++) {
@@ -16380,7 +16380,7 @@
   11775	    }
   ```
 
-- **L11886–11892** · `while` · 7 行 · 嵌套0 · 函数 `string_split`
+- **L11886–11892** · `while` · 7 行 · 嵌套0 · 函数 `utf8_strlen_n`
 
   ```c
   11886	    while (i < bytes && s[i]) {
@@ -16392,7 +16392,7 @@
   11892	    }
   ```
 
-- **L11915–11951** · `for` · 37 行 · 嵌套0 · 函数 `string_concat` ⚠ 无界循环、长体37行
+- **L11915–11951** · `for` · 37 行 · 嵌套0 · 函数 `string_split_regex` ⚠ 无界循环、长体37行
 
   ```c
   11915	    for (;;) {
@@ -16434,14 +16434,14 @@
   11951	    }
   ```
 
-- **L11919–11920** · `for` · 2 行 · 嵌套1 · 函数 `string_concat`
+- **L11919–11920** · `for` · 2 行 · 嵌套1 · 函数 `string_split_regex`
 
   ```c
   11919	        for (i = 0; i < RE_CAPS; i++)
   11920	            caps[i] = -1;
   ```
 
-- **L11933–11944** · `for` · 12 行 · 嵌套1 · 函数 `string_concat`
+- **L11933–11944** · `for` · 12 行 · 嵌套1 · 函数 `string_split_regex`
 
   ```c
   11933	        for (i = 0; i < total; i++) {
@@ -16458,7 +16458,7 @@
   11944	        }
   ```
 
-- **L11975–11980** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L11975–11980** · `for` · 6 行 · 嵌套0 · 函数 `string_split_plain`
 
   ```c
   11975	        for (i = 0; i < len; i++) {
@@ -16469,7 +16469,7 @@
   11980	        }
   ```
 
-- **L11983–11996** · `for` · 14 行 · 嵌套0 · 函数 `string_starts_with` ⚠ 无界循环
+- **L11983–11996** · `for` · 14 行 · 嵌套0 · 函数 `string_split_plain` ⚠ 无界循环
 
   ```c
   11983	    for (;;) {
@@ -16488,7 +16488,7 @@
   11996	    }
   ```
 
-- **L12062–12075** · `for` · 14 行 · 嵌套0 · 函数 `-`
+- **L12062–12075** · `for` · 14 行 · 嵌套0 · 函数 `string_concat`
 
   ```c
   12062	    for (i = 0; i < argc; i++) {
@@ -16507,7 +16507,7 @@
   12075	    }
   ```
 
-- **L12307–12312** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L12307–12312** · `for` · 6 行 · 嵌套0 · 函数 `native_set_ctor`
 
   ```c
   12307	        for (i = 0; i < n; i++) {
@@ -16518,7 +16518,7 @@
   12312	        }
   ```
 
-- **L12437–12443** · `for` · 7 行 · 嵌套0 · 函数 `-`
+- **L12437–12443** · `for` · 7 行 · 嵌套0 · 函数 `set_values`
 
   ```c
   12437	        for (i = 0; i < nk; i++) {
@@ -16530,28 +16530,28 @@
   12443	        }
   ```
 
-- **L12621–12622** · `for` · 2 行 · 嵌套0 · 函数 `install_array_proto`
+- **L12621–12622** · `for` · 2 行 · 嵌套0 · 函数 `string_iter`
 
   ```c
   12621	    for (i = 0; i < len; i++)
   12622	        array_push_value(js, items, utf8_char_at(js, s, i));
   ```
 
-- **L13045–13046** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L13045–13046** · `for` · 2 行 · 嵌套0 · 函数 `string_raw`
 
   ```c
   13045	    for (i = 0; i < n; i++)
   13046	        total += strlen(js_to_string(js, array_get_index(js, raw, i)));
   ```
 
-- **L13047–13048** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L13047–13048** · `for` · 2 行 · 嵌套0 · 函数 `string_raw`
 
   ```c
   13047	    for (i = 0; i + 1 < n; i++)
   13048	        total += strlen(js_to_string(js, arg_at(a, argc, i + 1)));
   ```
 
-- **L13050–13061** · `for` · 12 行 · 嵌套0 · 函数 `-`
+- **L13050–13061** · `for` · 12 行 · 嵌套0 · 函数 `string_raw`
 
   ```c
   13050	    for (i = 0; i < n; i++) {
@@ -16568,7 +16568,7 @@
   13061	    }
   ```
 
-- **L13103–13109** · `for` · 7 行 · 嵌套0 · 函数 `-`
+- **L13103–13109** · `for` · 7 行 · 嵌套0 · 函数 `bigint_str_ok`
 
   ```c
   13103	    for (; *s; s++) {
@@ -16580,14 +16580,14 @@
   13109	    }
   ```
 
-- **L13414–13415** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L13414–13415** · `for` · 2 行 · 嵌套0 · 函数 `install_math_fn_table`
 
   ```c
   13414	    for (i = 0; i < sizeof(fns) / sizeof(fns[0]); i++)
   13415	        def_method(js, math, fns[i].name, fns[i].fn, fns[i].ud);
   ```
 
-- **L13520–13525** · `for` · 6 行 · 嵌套0 · 函数 `native_console_table`
+- **L13520–13525** · `for` · 6 行 · 嵌套0 · 函数 `console_slot`
 
   ```c
   13520	    for (i = 0; i < HPE_CONSOLE_SLOTS; i++) {
@@ -16598,7 +16598,7 @@
   13525	    }
   ```
 
-- **L13652–13655** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L13652–13655** · `for` · 4 行 · 嵌套0 · 函数 `native_console_table`
 
   ```c
   13652	        for (i = 0; i < len; i++) {
@@ -16607,7 +16607,7 @@
   13655	        }
   ```
 
-- **L13660–13663** · `for` · 4 行 · 嵌套0 · 函数 `proxy_get`
+- **L13660–13663** · `for` · 4 行 · 嵌套0 · 函数 `native_console_table`
 
   ```c
   13660	        for (i = 0; i < n; i++) {
@@ -16616,28 +16616,28 @@
   13663	        }
   ```
 
-- **L13742–13743** · `for` · 2 行 · 嵌套0 · 函数 `proxy_apply_call`
+- **L13742–13743** · `for` · 2 行 · 嵌套0 · 函数 `install_console`
 
   ```c
   13742	    for (i = 0; i < sizeof(methods) / sizeof(methods[0]); i++)
   13743	        def_method(js, console, methods[i].name, methods[i].fn, methods[i].ud);
   ```
 
-- **L13892–13893** · `for` · 2 行 · 嵌套0 · 函数 `fund_own_keys`
+- **L13892–13893** · `for` · 2 行 · 嵌套0 · 函数 `proxy_apply_call`
 
   ```c
   13892	    for (i = 0; i < argc; i++)
   13893	        array_push_value(js, bag, args[i]);
   ```
 
-- **L13924–13925** · `for` · 2 行 · 嵌套0 · 函数 `native_proxy_ctor`
+- **L13924–13925** · `for` · 2 行 · 嵌套0 · 函数 `proxy_new_call`
 
   ```c
   13924	    for (i = 0; i < argc; i++)
   13925	        array_push_value(js, bag, args[i]);
   ```
 
-- **L14025–14029** · `for` · 5 行 · 嵌套0 · 函数 `-`
+- **L14025–14029** · `for` · 5 行 · 嵌套0 · 函数 `fund_own_keys`
 
   ```c
   14025	        for (i = 0; i < len; i++) {
@@ -16647,35 +16647,35 @@
   14029	        }
   ```
 
-- **L14033–14034** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L14033–14034** · `for` · 2 行 · 嵌套0 · 函数 `fund_own_keys`
 
   ```c
   14033	    for (i = 0; i < nk; i++)
   14034	        array_push_value(js, arr, js_string(js, keys[i]));
   ```
 
-- **L14266–14267** · `for` · 2 行 · 嵌套0 · 函数 `install_proxy_reflect`
+- **L14266–14267** · `for` · 2 行 · 嵌套0 · 函数 `reflect_apply`
 
   ```c
   14266	    for (i = 0; i < n; i++)
   14267	        args[i] = js_iter_at(js, list, i);
   ```
 
-- **L14291–14292** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L14291–14292** · `for` · 2 行 · 嵌套0 · 函数 `reflect_construct`
 
   ```c
   14291	    for (i = 0; i < n; i++)
   14292	        args[i] = js_iter_at(js, list, i);
   ```
 
-- **L14418–14419** · `for` · 2 行 · 嵌套0 · 函数 `-`
+- **L14418–14419** · `for` · 2 行 · 嵌套0 · 函数 `install_proxy_reflect`
 
   ```c
   14418	    for (i = 0; i < sizeof(fns) / sizeof(fns[0]); i++)
   14419	        def_method(js, r, fns[i].name, fns[i].fn, fns[i].ud);
   ```
 
-- **L14496–14508** · `for` · 13 行 · 嵌套0 · 函数 `-`
+- **L14496–14508** · `for` · 13 行 · 嵌套0 · 函数 `native_weakmap_ctor`
 
   ```c
   14496	        for (i = 0; i < n; i++) {
@@ -16693,7 +16693,7 @@
   14508	        }
   ```
 
-- **L14623–14629** · `for` · 7 行 · 嵌套0 · 函数 `finreg_register`
+- **L14623–14629** · `for` · 7 行 · 嵌套0 · 函数 `native_weakset_ctor`
 
   ```c
   14623	        for (i = 0; i < n; i++) {
@@ -16705,7 +16705,7 @@
   14629	        }
   ```
 
-- **L14940–14944** · `while` · 5 行 · 嵌套0 · 函数 `-`
+- **L14940–14944** · `while` · 5 行 · 嵌套0 · 函数 `hpe_js_destroy`
 
   ```c
   14940	    while (b) {
@@ -16715,7 +16715,7 @@
   14944	    }
   ```
 
-- **L14949–14957** · `while` · 9 行 · 嵌套0 · 函数 `-`
+- **L14949–14957** · `while` · 9 行 · 嵌套0 · 函数 `hpe_js_destroy`
 
   ```c
   14949	    while (m) {
@@ -16729,7 +16729,7 @@
   14957	    }
   ```
 
-- **L15030–15033** · `for` · 4 行 · 嵌套0 · 函数 `hpe_js_eval_module`
+- **L15030–15033** · `for` · 4 行 · 嵌套0 · 函数 `eval_common`
 
   ```c
   15030	        for (i = 0; i < prog->kid_count; i++) {
@@ -16738,7 +16738,7 @@
   15033	        }
   ```
 
-- **L15125–15130** · `for` · 6 行 · 嵌套0 · 函数 `-`
+- **L15125–15130** · `for` · 6 行 · 嵌套0 · 函数 `js_eval_in_env`
 
   ```c
   15125	    for (i = 0; i < prog->kid_count; i++) {
@@ -18784,7 +18784,7 @@
    1882	            ncap *= 2;
   ```
 
-- **L1911–1914** · `for` · 4 行 · 嵌套0 · 函数 `-`
+- **L1911–1914** · `for` · 4 行 · 嵌套0 · 函数 `js_env_has_local`
 
   ```c
    1911	    for (i = 0; i < env->var_count; i++) {
@@ -18793,7 +18793,7 @@
    1914	    }
   ```
 
-- **L1942–1943** · `while` · 2 行 · 嵌套0 · 函数 `-`
+- **L1942–1943** · `while` · 2 行 · 嵌套0 · 函数 `js_env_this_env`
 
   ```c
    1942	    while (env && !env->has_this)

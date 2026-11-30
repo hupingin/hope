@@ -145,7 +145,7 @@ static JsValue native_set_timeout(HpeJs *js, JsValue thisv, JsValue *args, int a
     t->level = js->timer_level + 1;
     t->repeating = repeating;
     t->is_raf = 0;
-    t->every = ms / 1000.0;
+    t->every = ms / HPE_SEC_TO_MS;
     t->due = hpe_time_seconds() + t->every;
     t->fn = args[0];
     return js_num((double)t->id);

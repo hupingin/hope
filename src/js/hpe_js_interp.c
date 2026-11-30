@@ -275,7 +275,7 @@ static void array_push_value(HpeJs *js, JsObj *arr, JsValue v)
 static int array_length(HpeJs *js, JsObj *arr)
 {
     double len = js_to_number(js, js_obj_get(js, arr, "length"));
-    if (len != len || len < 0.0 || len > 1e9)
+    if (len != len || len < 0.0 || len > HPE_JS_LENGTH_MAX)
         return 0;
     return (int)len;
 }
@@ -972,10 +972,10 @@ static void member_set(HpeJs *js, JsEnv *env, JsValue base, const char *prop, Js
         }
         /* accessors above are unaffected; data properties honour seal/freeze:
          * frozen blocks all writes, sealed blocks creating new properties */
-        if (o->num_val == 3 || (o->num_val == 1 && !p)) {
+        if (o->num_val == HPE_JS_INTEGRITY_FROZEN || (o->num_val == HPE_JS_INTEGRITY_SEALED && !p)) {
             if (env && env->strict)
                 js_error(js, line, "cannot modify property '%s' of a %s object",
-                         prop, o->num_val == 3 ? "frozen" : "sealed");
+                         prop, o->num_val == HPE_JS_INTEGRITY_FROZEN ? "frozen" : "sealed");
             return;
         }
         if (o->kind == JS_OBJ_ARRAY && is_digits(prop)) {
@@ -1842,7 +1842,7 @@ static int32_t to_i32(HpeJs *js, JsValue v)
     double d = js_to_number(js, v);
     if (d != d || isinf(d))
         return 0;
-    return (int32_t)(int64_t)fmod(trunc(d), 4294967296.0);
+    return (int32_t)(int64_t)fmod(trunc(d), HPE_JS_INT32_MOD);
 }
 
 /**
@@ -1859,7 +1859,7 @@ static uint32_t to_u32(HpeJs *js, JsValue v)
     double d = js_to_number(js, v);
     if (d != d || isinf(d))
         return 0;
-    return (uint32_t)(int64_t)(fmod(trunc(d), 4294967296.0) + 4294967296.0);
+    return (uint32_t)(int64_t)(fmod(trunc(d), HPE_JS_INT32_MOD) + HPE_JS_INT32_MOD);
 }
 
 /**
@@ -2034,11 +2034,11 @@ static JsValue eval_arithmetic(HpeJs *js, JsNode *n, JsValue l, JsValue r)
     case JS_OP_BXOR:
         return js_num((double)(to_i32(js, l) ^ to_i32(js, r)));
     case JS_OP_SHL:
-        return js_num((double)(to_i32(js, l) << (to_u32(js, r) & 31)));
+        return js_num((double)(to_i32(js, l) << (to_u32(js, r) & HPE_BIGINT_LIMB_MASK)));
     case JS_OP_SHR:
-        return js_num((double)(to_i32(js, l) >> (to_u32(js, r) & 31)));
+        return js_num((double)(to_i32(js, l) >> (to_u32(js, r) & HPE_BIGINT_LIMB_MASK)));
     case JS_OP_USHR:
-        return js_num((double)(to_u32(js, l) >> (to_u32(js, r) & 31)));
+        return js_num((double)(to_u32(js, l) >> (to_u32(js, r) & HPE_BIGINT_LIMB_MASK)));
     default:
         return js_undef();
     }
@@ -2370,11 +2370,11 @@ static JsValue eval_compound(HpeJs *js, JsNode *n, JsValue old, JsValue rhs)
     case JS_OP_EXPA:
         return js_num(pow(js_to_number(js, old), js_to_number(js, rhs)));
     case JS_OP_LSHA:
-        return js_num((double)(to_i32(js, old) << (to_u32(js, rhs) & 31)));
+        return js_num((double)(to_i32(js, old) << (to_u32(js, rhs) & HPE_BIGINT_LIMB_MASK)));
     case JS_OP_RSHA:
-        return js_num((double)(to_i32(js, old) >> (to_u32(js, rhs) & 31)));
+        return js_num((double)(to_i32(js, old) >> (to_u32(js, rhs) & HPE_BIGINT_LIMB_MASK)));
     case JS_OP_URSHA:
-        return js_num((double)(to_u32(js, old) >> (to_u32(js, rhs) & 31)));
+        return js_num((double)(to_u32(js, old) >> (to_u32(js, rhs) & HPE_BIGINT_LIMB_MASK)));
     case JS_OP_BANDA:
         return js_num((double)(to_i32(js, old) & to_i32(js, rhs)));
     case JS_OP_BORA:
@@ -4426,7 +4426,7 @@ static Flow exec_forawait(HpeJs *js, JsEnv *env, JsValue it, JsNode *n,
     if (!js_is_callable(m))
         return flow_none();
     iter = js_invoke(js, m, it, NULL, 0, 0);
-    for (steps = 0; steps < 1000000; steps++) {
+    for (steps = 0; steps < HPE_JS_ITER_GUARD; steps++) {
         JsValue nx = member_get(js, NULL, iter, "next", 0);
         JsValue r = {0}, val = {0}, done = {0};
         int act = 0;
@@ -6013,7 +6013,7 @@ static JsValue math_random(HpeJs *js, JsValue thisv, JsValue *args, int argc, vo
     state ^= state << 13;
     state ^= state >> 7;
     state ^= state << 17;
-    return js_num((double)(state >> 11) / 9007199254740992.0); /* 53 random bits */
+    return js_num((double)(state >> 11) / HPE_JS_SAFE_BITS); /* 53 random bits */
 }
 
 /**
@@ -6034,7 +6034,7 @@ static JsValue math_clz32(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     if (x == 0)
-        return js_num(32);
+        return js_num(HPE_JS_BITS_32);
     while (!(x & 0x80000000u)) {
         x <<= 1;
         n++;
@@ -6184,7 +6184,7 @@ static JsValue native_parse_int(HpeJs *js, JsValue thisv, JsValue *args, int arg
     }
     if (radix == 0)
         radix = 10;
-    if (radix < 2 || radix > 36)
+    if (radix < HPE_JS_RADIX_MIN || radix > HPE_JS_RADIX_MAX)
         return js_num(NAN);
     for (; *p; p++) {
         int d = radix_digit((unsigned char)*p);
@@ -6396,7 +6396,7 @@ static const char *escape_unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn
  */
 static void escape_unit(char *out, size_t *o, uint32_t unit)
 {
-    if (unit < 256)
+    if (unit < HPE_JS_OCTET_MAX)
         *o += (size_t)snprintf(out + *o, 8, "%%%02X", unit);
     else
         *o += (size_t)snprintf(out + *o, 8, "%%u%04X", unit);
@@ -6431,14 +6431,14 @@ static JsValue native_escape(HpeJs *js, JsValue thisv, JsValue *args, int argc, 
         uint32_t cp = 0;
         int n = hpe_utf8_next(p, &cp);
         p += n > 0 ? n : 1;
-        if (cp < 128 && strchr(escape_unreserved, (int)cp)) {
+        if (cp < HPE_JS_ASCII_MAX && strchr(escape_unreserved, (int)cp)) {
             out[o++] = (char)cp;
         } else if (cp <= 0xFFFF) {
             escape_unit(out, &o, cp);
         } else {
-            uint32_t v = cp - 0x10000u;
-            escape_unit(out, &o, 0xD800u + (v >> 10));
-            escape_unit(out, &o, 0xDC00u + (v & 0x3FFu));
+            uint32_t v = cp - HPE_UTF8_4BYTE_MIN;
+            escape_unit(out, &o, HPE_UTF16_HIGH_SURROGATE_MIN + (v >> 10));
+            escape_unit(out, &o, HPE_UTF16_LOW_SURROGATE_MIN + (v & 0x3FFu));
         }
     }
     out[o] = '\0';
@@ -6511,11 +6511,11 @@ static JsValue native_unescape(HpeJs *js, JsValue thisv, JsValue *args, int argc
             continue;
         }
         cp = (uint32_t)u;
-        if (u >= 0xD800 && u <= 0xDBFF && p[0] == '%' && p[1] == 'u') {
+        if (u >= HPE_UTF16_HIGH_SURROGATE_MIN && u <= HPE_UTF16_HIGH_SURROGATE_MAX && p[0] == '%' && p[1] == 'u') {
             const char *next = p;
             int lo = unescape_at(&next);
-            if (lo >= 0xDC00 && lo <= 0xDFFF) {
-                cp = 0x10000u + (((uint32_t)u - 0xD800u) << 10) + ((uint32_t)lo - 0xDC00u);
+            if (lo >= HPE_UTF16_LOW_SURROGATE_MIN && lo <= HPE_UTF16_LOW_SURROGATE_MAX) {
+                cp = HPE_UTF8_4BYTE_MIN + (((uint32_t)u - HPE_UTF16_HIGH_SURROGATE_MIN) << 10) + ((uint32_t)lo - HPE_UTF16_LOW_SURROGATE_MIN);
                 p = next;
             }
         }
@@ -7370,7 +7370,7 @@ static JsObj *species_array(HpeJs *js, JsValue thisv, JsObj *fallback)
 static JsValue array_join_impl(HpeJs *js, JsObj *src, const char *sep)
 {
     char buf[8] = {0};
-    size_t cap = 64, o = 0;
+    size_t cap = HPE_JS_HOTBUF_INIT, o = 0;
     char *out = (char *)hpe_js_alloc(js, cap);
     int i, len = array_length(js, src);
     size_t sepl = strlen(sep);
@@ -9079,7 +9079,7 @@ static JsValue object_is_sealed(HpeJs *js, JsValue thisv, JsValue *a, int argc, 
     HPE_UNUSED(js);
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
-    return js_bool(!(v.t == JS_OBJ && v.obj) || (v.obj->num_val != 0.0));
+    return js_bool(!(v.t == JS_OBJ && v.obj) || (v.obj->num_val != HPE_JS_INTEGRITY_EXTENSIBLE));
 }
 
 /**
@@ -9099,7 +9099,7 @@ static JsValue object_is_frozen(HpeJs *js, JsValue thisv, JsValue *a, int argc, 
     HPE_UNUSED(js);
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
-    return js_bool(!(v.t == JS_OBJ && v.obj) || (v.obj->num_val >= 3.0));
+    return js_bool(!(v.t == JS_OBJ && v.obj) || (v.obj->num_val >= HPE_JS_INTEGRITY_FROZEN));
 }
 
 /**
@@ -9153,7 +9153,7 @@ static JsValue number_this_toString(HpeJs *js, JsValue thisv, JsValue *a, int ar
     HPE_UNUSED(ud);
     if (radix == 10 || radix == 0)
         return js_string(js, js_num_to_string(js, v));
-    if (radix >= 2 && radix <= 36 && v == floor(v) && v >= -1e15 && v < 1e15) {
+    if (radix >= HPE_JS_RADIX_MIN && radix <= HPE_JS_RADIX_MAX && v == floor(v) && v >= -HPE_JS_EXACT_INT_RADIX && v < HPE_JS_EXACT_INT_RADIX) {
         static const char digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
         char buf[80] = {0};
         int o = 0, neg = v < 0;
@@ -9198,12 +9198,12 @@ static JsValue number_toFixed(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
 {
     double v = js_to_number(js, thisv);
     int digits = argc > 0 ? (int)js_to_number(js, a[0]) : 0;
-    char buf[128] = {0};
+    char buf[HPE_JS_NUMBUF] = {0};
     HPE_UNUSED(ud);
     if (digits < 0)
         digits = 0;
-    if (digits > 20)
-        digits = 20;
+    if (digits > HPE_JS_FRAC_DIGITS_MAX)
+        digits = HPE_JS_FRAC_DIGITS_MAX;
     if (v != v || isinf(v))
         return js_string(js, js_num_to_string(js, v));
     snprintf(buf, sizeof(buf), "%.*f", digits, v);
@@ -9224,7 +9224,7 @@ static JsValue number_toFixed(HpeJs *js, JsValue thisv, JsValue *a, int argc, vo
 static JsValue number_toPrecision(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     double v = js_to_number(js, thisv);
-    char buf[128] = {0};
+    char buf[HPE_JS_NUMBUF] = {0};
     HPE_UNUSED(ud);
     if (argc == 0 || a[0].t == JS_UNDEF)
         return js_string(js, js_num_to_string(js, v));
@@ -9248,7 +9248,7 @@ static JsValue number_toPrecision(HpeJs *js, JsValue thisv, JsValue *a, int argc
 static JsValue number_toExponential(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
     double v = js_to_number(js, thisv);
-    char buf[128] = {0};
+    char buf[HPE_JS_NUMBUF] = {0};
     HPE_UNUSED(ud);
     if (v != v || isinf(v))
         return js_string(js, js_num_to_string(js, v));
@@ -9368,7 +9368,7 @@ static JsValue number_is_safe_integer(HpeJs *js, JsValue thisv, JsValue *a, int 
     HPE_UNUSED(js);
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
-    return js_bool(v.t == JS_NUM && floor(v.num) == v.num && fabs(v.num) <= 9007199254740991.0);
+    return js_bool(v.t == JS_NUM && floor(v.num) == v.num && fabs(v.num) <= HPE_JS_MAX_SAFE_INT);
 }
 
 /**
@@ -9437,7 +9437,7 @@ typedef struct {
  */
 static void jsbuf_init(JSBuf *b)
 {
-    b->cap = 256;
+    b->cap = HPE_JS_STRBUF_INIT;
     b->len = 0;
     b->s = (char *)malloc(b->cap);
     if (b->s)
@@ -9518,7 +9518,7 @@ static void json_quote(JSBuf *b, const char *s)
             jsbuf_add(b, "\\f", 2);
             break;
         default:
-            if (*p < 0x20) {
+            if (*p < HPE_REGEX_VISIBLE_MIN) {
                 char tmp[8] = {0};
                 snprintf(tmp, sizeof(tmp), "\\u%04x", *p);
                 jsbuf_add(b, tmp, 6);
@@ -9677,7 +9677,7 @@ static void json_write_num(HpeJs *js, JSBuf *b, JsValue v)
  */
 static int json_write(HpeJs *js, JSBuf *b, JsValue v, int depth)
 {
-    if (depth > 64)
+    if (depth > HPE_JS_SERIALIZE_DEPTH_MAX)
         return 0;
     switch (v.t) {
     case JS_UNDEF:
@@ -9859,7 +9859,7 @@ static char json_escape_simple(char e, char c)
 static JsValue json_parse_string(JsonP *j)
 {
     char *buf = NULL;
-    size_t cap = 64, n = 0;
+    size_t cap = HPE_JS_HOTBUF_INIT, n = 0;
     j->p++; /* opening quote */
     buf = (char *)hpe_js_alloc(j->js, cap);
     while (*j->p && *j->p != '"') {
@@ -10173,7 +10173,7 @@ static JsValue regex_make_result(HpeJs *js, HpeRegex *re, const char *s, int *ca
     js_obj_set(js, out, "input", js_string(js, s));
     groups = regex_make_groups(js, re, s, caps, total);
     js_obj_set(js, out, "groups", groups);
-    if (flags & 32)
+    if (flags & HPE_JS_BITS_32)
         js_obj_set(js, out, "indices", regex_make_indices(js, re, caps, total));
     return js_objval(out);
 }
@@ -11768,7 +11768,7 @@ static JsValue string_from_code_point(HpeJs *js, JsValue thisv, JsValue *a, int 
         char enc[4] = {0};
         double d = js_to_number(js, a[i]);
         int n = 0;
-        if (d != d || d < 0 || d > 0x10FFFF)
+        if (d != d || d < 0 || d > HPE_UNICODE_MAX)
             js_throw_value(js, js_make_error(js, "RangeError", "Invalid code point"));
         n = hpe_utf8_encode((uint32_t)d, enc);
         jsbuf_add(&b, enc, (size_t)n);
@@ -13286,14 +13286,14 @@ static void install_number_ctor(HpeJs *js)
     def_method(js, nc, "isSafeInteger", number_is_safe_integer, NULL);
     def_method(js, nc, "parseInt", native_parse_int, NULL);
     def_method(js, nc, "parseFloat", native_parse_float, NULL);
-    def_value(js, nc, "MAX_SAFE_INTEGER", js_num(9007199254740991.0));
-    def_value(js, nc, "MIN_SAFE_INTEGER", js_num(-9007199254740991.0));
-    def_value(js, nc, "MAX_VALUE", js_num(1.7976931348623157e308));
-    def_value(js, nc, "MIN_VALUE", js_num(5e-324));
+    def_value(js, nc, "MAX_SAFE_INTEGER", js_num(HPE_JS_MAX_SAFE_INT));
+    def_value(js, nc, "MIN_SAFE_INTEGER", js_num(-HPE_JS_MAX_SAFE_INT));
+    def_value(js, nc, "MAX_VALUE", js_num(HPE_JS_NUM_MAX_VALUE));
+    def_value(js, nc, "MIN_VALUE", js_num(HPE_JS_NUM_MIN_VALUE));
     def_value(js, nc, "POSITIVE_INFINITY", js_num(INFINITY));
     def_value(js, nc, "NEGATIVE_INFINITY", js_num(-INFINITY));
     def_value(js, nc, "NaN", js_num(NAN));
-    def_value(js, nc, "EPSILON", js_num(2.220446049250313e-16));
+    def_value(js, nc, "EPSILON", js_num(HPE_JS_NUM_EPSILON));
 }
 
 /**
@@ -13425,12 +13425,12 @@ static void install_math_fn_table(HpeJs *js, JsObj *math)
  */
 static void install_math_consts(HpeJs *js, JsObj *math)
 {
-    def_value(js, math, "PI", js_num(3.141592653589793));
-    def_value(js, math, "E", js_num(2.718281828459045));
-    def_value(js, math, "LN2", js_num(0.6931471805599453));
-    def_value(js, math, "LN10", js_num(2.302585092994046));
-    def_value(js, math, "SQRT2", js_num(1.4142135623730951));
-    def_value(js, math, "SQRT1_2", js_num(0.7071067811865476));
+    def_value(js, math, "PI", js_num(HPE_JS_MATH_PI));
+    def_value(js, math, "E", js_num(HPE_JS_MATH_E));
+    def_value(js, math, "LN2", js_num(HPE_JS_MATH_LN2));
+    def_value(js, math, "LN10", js_num(HPE_JS_MATH_LN10));
+    def_value(js, math, "SQRT2", js_num(HPE_JS_MATH_SQRT2));
+    def_value(js, math, "SQRT1_2", js_num(HPE_JS_MATH_SQRT1_2));
 }
 
 /**
@@ -13604,7 +13604,7 @@ static JsValue native_performance_now(HpeJs *js, JsValue thisv, JsValue *args, i
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
     HPE_UNUSED(ud);
-    return js_num(hpe_time_seconds() * 1000.0);
+    return js_num(hpe_time_seconds() * HPE_SEC_TO_MS);
 }
 
 /**
@@ -13712,7 +13712,7 @@ static JsValue native_console_time_end(HpeJs *js, JsValue thisv, JsValue *args, 
     HPE_UNUSED(thisv);
     HPE_UNUSED(ud);
     printf("%s: %.3f ms\n", label ? label : "default",
-           start > 0.0 ? (hpe_time_seconds() - start) * 1000.0 : 0.0);
+           start > 0.0 ? (hpe_time_seconds() - start) * HPE_SEC_TO_MS : 0.0);
     return js_undef();
 }
 
@@ -14890,7 +14890,7 @@ HpeJs *hpe_js_create(void)
     /* budget for ~300 nested JS calls; each costs roughly 2-3KB of C stack
      * through run_function_body + exec_stmt + eval_expr chains, so this stays
      * far inside the 1-2MB default Win32 stack */
-    js->depth_limit = 300;
+    js->depth_limit = HPE_JS_DEPTH_LIMIT;
     init_prototypes(js);
     install_object_proto(js);
     install_function_proto(js);
@@ -15084,7 +15084,7 @@ int hpe_js_eval(HpeJs *js, const char *source, char *errbuf, size_t errbuf_size)
 static int eval_source_has_strict(const char *src)
 {
     return src && strstr(src, "use strict") &&
-           strstr(src, "use strict") < src + 256;
+           strstr(src, "use strict") < src + HPE_JS_SOURCE_SCAN;
 }
 
 /**

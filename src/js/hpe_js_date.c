@@ -27,6 +27,38 @@
 #define MS_PER_MIN 60000.0
 #define MS_PER_SEC 1000.0
 
+/* Howard Hinnant civil 日历算法的常量（日/4 年/100 年/400 年周期）/ Constants of the civil-calendar algorithm. */
+#define CIVIL_DAYS_PER_YEAR 365    /* 平年天数 / Days in a common year */
+#define CIVIL_DAYS_PER_100Y 36524  /* 100 年天数（含 24 闰）/ Days in a century, 24 leap days */
+#define CIVIL_DAYS_PER_400Y 146097 /* 400 年天数（含 97 闰）/ Days in 400 years, 97 leap days */
+#define CIVIL_LOW_YEARS_DAYS 1460  /* 4 年内的平年天数 4*365，用于闰年修正 / 4*365, the leap correction base */
+#define CIVIL_SHIFT 719468         /* 1970-01-01 距 0000-03-01 的天数 / Days from 1970-01-01 back to 0000-03-01 */
+#define CIVIL_MONTH_SHIFT 153      /* 5 个月的日数，用于「3 月起算」的月份展开 / Days spanned by 5 months in the March-based month mapping */
+#define CIVIL_ERA_FLOOR_DAYS 146096 /* 负天数向 400 年纪元取整的偏移 / Offset for flooring negative day counts into a 400-year era */
+/* 算法里直接出现的公历结构系数：一年、一世纪、一元（400 年）的年份数。
+ * 与 `CIVIL_*` 系列分开，因为它们是「年」的计数而非「天」的天数。
+ * Structural Gregorian coefficients that appear bare in the algorithm: the year
+ * counts of a year, a century and an era. Kept apart from the `CIVIL_*` family
+ * because they count *years*, not *days*. */
+#define CIVIL_YEARS_PER_ERA 400    /* 一个纪元（400 年）的年数 / Years in one 400-year era */
+#define CIVIL_YEARS_PER_CENTURY 100 /* 一个世纪的年数 / Years in one century */
+#define CIVIL_YEARS_PER_LEAP_STEP 4 /* 闰年修正步长：每 4 年加一天 / Leap correction step, one extra day every 4 years */
+#define CIVIL_ERA_FLOOR_YEARS 399  /* 负年份向 0 取整的一元偏移（`YEARS_PER_ERA - 1`）/ One era minus one year, the floor bias for negative years */
+
+/* 两位年份的映射基准与范围：`Date` 构造函数把 0..99 解释为 1900..1999 /
+ * Two-digit years in the `Date` constructor map onto 1900..1999. */
+#define HPE_DATE_TWO_DIGIT_BASE 1900
+#define HPE_DATE_TWO_DIGIT_MAX 99
+/* `toISOString` 扩展年份格式可表示的四位年上界 / Largest year printed in the plain
+ * four-digit form of `toISOString`. */
+#define HPE_DATE_MAX_4DIGIT_YEAR 9999
+/* 百分秒解析的初始位权 10^2（`.123` 从 100 起逐位递减）/ Initial digit weight when
+ * parsing a fractional second, starting at 10^2. */
+#define HPE_DATE_FRACTION_SCALE 100
+
+/* ECMAScript Date 表示范围：距纪元的毫秒数不超过 ±100,000,000 天 / The ECMAScript Date range, ±100,000,000 days from the epoch. */
+#define JS_DATE_MAX_YEAR 275760.0
+
 static JsValue d_arg(JsValue *a, int argc, int i);
 static double local_to_utc(double local_ms);
 
@@ -44,14 +76,14 @@ static double local_to_utc(double local_ms);
 static void days_to_civil(long long z, int *year, int *month, int *day)
 {
     long long era = 0, doe = 0, yoe = 0, y = 0, doy = 0, mp = 0, d = 0, m = 0;
-    z += 719468;
-    era = (z >= 0 ? z : z - 146096) / 146097;
-    doe = z - era * 146097;
-    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    y = yoe + era * 400;
-    doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    mp = (5 * doy + 2) / 153;
-    d = doy - (153 * mp + 2) / 5 + 1;
+    z += CIVIL_SHIFT;
+    era = (z >= 0 ? z : z - CIVIL_ERA_FLOOR_DAYS) / CIVIL_DAYS_PER_400Y;
+    doe = z - era * CIVIL_DAYS_PER_400Y;
+    yoe = (doe - doe / CIVIL_LOW_YEARS_DAYS + doe / CIVIL_DAYS_PER_100Y - doe / CIVIL_ERA_FLOOR_DAYS) / CIVIL_DAYS_PER_YEAR;
+    y = yoe + era * CIVIL_YEARS_PER_ERA;
+    doy = doe - (CIVIL_DAYS_PER_YEAR * yoe + yoe / CIVIL_YEARS_PER_LEAP_STEP - yoe / CIVIL_YEARS_PER_CENTURY);
+    mp = (5 * doy + 2) / CIVIL_MONTH_SHIFT;
+    d = doy - (CIVIL_MONTH_SHIFT * mp + 2) / 5 + 1;
     m = mp < 10 ? mp + 3 : mp - 9;
     if (m <= 2)
         y++;
@@ -75,11 +107,11 @@ static long long civil_to_days(long long y, int m, int d)
 {
     long long era = 0, yoe = 0, doy = 0, doe = 0;
     y -= m <= 2;
-    era = (y >= 0 ? y : y - 399) / 400;
-    yoe = y - era * 400;
-    doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
-    doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + doe - 719468;
+    era = (y >= 0 ? y : y - CIVIL_ERA_FLOOR_YEARS) / CIVIL_YEARS_PER_ERA;
+    yoe = y - era * CIVIL_YEARS_PER_ERA;
+    doy = (CIVIL_MONTH_SHIFT * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    doe = yoe * CIVIL_DAYS_PER_YEAR + yoe / CIVIL_YEARS_PER_LEAP_STEP - yoe / CIVIL_YEARS_PER_CENTURY + doy;
+    return era * CIVIL_DAYS_PER_400Y + doe - CIVIL_SHIFT;
 }
 
 /**
@@ -220,7 +252,7 @@ static const char *parse_date_clock(const char *p, int *h, int *mi, int *se, int
         return NULL;
     p += 2;
     if (*p == '.') {
-        int scale = 100;
+        int scale = HPE_DATE_FRACTION_SCALE;
         p++;
         while (*p >= '0' && *p <= '9') {
             *ms += (*p - '0') * scale;
@@ -371,11 +403,11 @@ static JsValue native_date_ctor(HpeJs *js, JsValue thisv, JsValue *a, int argc, 
         long long yi, mo;
         int mm;
         double t;
-        if (yv != yv || fabs(yv) > 275760.0)
+        if (yv != yv || fabs(yv) > JS_DATE_MAX_YEAR)
             return js_objval(date_alloc(js, NAN));
         yi = (long long)(yv >= 0 ? floor(yv) : ceil(yv));
-        if (yi >= 0 && yi <= 99)
-            yi += 1900; /* two-digit years map to 1900..1999 */
+        if (yi >= 0 && yi <= HPE_DATE_TWO_DIGIT_MAX)
+            yi += HPE_DATE_TWO_DIGIT_BASE; /* two-digit years map to 1900..1999 */
         mo = (long long)(mv >= 0 ? floor(mv) : ceil(mv));
         yi += mo / 12;
         mm = (int)(mo % 12);
@@ -420,10 +452,10 @@ static void split_ms_fields(double ms, DateParts *p)
     }
     days_to_civil(days, &p->y, &p->mo, &p->d);
     p->wd = day_of_week(days);
-    p->h = (int)(rem / 3600000);
-    p->mi = (int)((rem / 60000) % 60);
-    p->se = (int)((rem / 1000) % 60);
-    p->ms = (int)(rem % 1000);
+    p->h = (int)(rem / HPE_MS_PER_HOUR);
+    p->mi = (int)((rem / HPE_MS_PER_MIN) % HPE_SEC_PER_MIN);
+    p->se = (int)((rem / HPE_MS_PER_SEC) % HPE_SEC_PER_MIN);
+    p->ms = (int)(rem % HPE_MS_PER_SEC);
 }
 
 /**
@@ -852,8 +884,8 @@ static JsValue set_fields(HpeJs *js, JsValue thisv, JsValue *a, int argc, int fi
     for (i = first_field; i < 7 && (i - first_field) < argc; i++)
         f[i] = js_to_number(js, a[i - first_field]);
     /* a two-digit year is only interpreted as 1900+ when it was supplied */
-    if (first_field == 0 && argc > 0 && f[0] >= 0 && f[0] <= 99)
-        f[0] += 1900;
+    if (first_field == 0 && argc > 0 && f[0] >= 0 && f[0] <= HPE_DATE_TWO_DIGIT_MAX)
+        f[0] += HPE_DATE_TWO_DIGIT_BASE;
 
     yy = (long long)(f[0] >= 0 ? floor(f[0]) : ceil(f[0]));
     {
@@ -1028,7 +1060,7 @@ static JsValue date_to_iso(HpeJs *js, JsValue thisv, JsValue *a, int argc, void 
     memset(&p, 0, sizeof(p));
     if (!split_time_utc(js, thisv, &p))
         js_throw_value(js, js_make_error(js, "RangeError", "Invalid time value"));
-    if (p.y >= 0 && p.y <= 9999)
+    if (p.y >= 0 && p.y <= HPE_DATE_MAX_4DIGIT_YEAR)
         snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", p.y, p.mo, p.d, p.h,
                  p.mi, p.se, p.ms);
     else
@@ -1073,7 +1105,7 @@ static JsValue date_to_json(HpeJs *js, JsValue thisv, JsValue *a, int argc, void
 static void fmt_gmt_offset(char *buf, size_t cap, int offset_min)
 {
     int a = offset_min < 0 ? -offset_min : offset_min;
-    snprintf(buf, cap, "GMT%c%02d%02d", offset_min < 0 ? '-' : '+', a / 60, a % 60);
+    snprintf(buf, cap, "GMT%c%02d%02d", offset_min < 0 ? '-' : '+', a / HPE_SEC_PER_MIN, a % HPE_SEC_PER_MIN);
 }
 
 /**
@@ -1310,8 +1342,8 @@ static JsValue date_static_utc(HpeJs *js, JsValue thisv, JsValue *a, int argc, v
     sv = argc > 5 ? js_to_number(js, a[5]) : 0.0;
     msv = argc > 6 ? js_to_number(js, a[6]) : 0.0;
     yi = (long long)(yv >= 0 ? floor(yv) : ceil(yv));
-    if (yi >= 0 && yi <= 99 && argc > 1)
-        yi += 1900;
+    if (yi >= 0 && yi <= HPE_DATE_TWO_DIGIT_MAX && argc > 1)
+        yi += HPE_DATE_TWO_DIGIT_BASE;
     {
         long long mo = (long long)(mv >= 0 ? floor(mv) : ceil(mv));
         yi += mo / 12;

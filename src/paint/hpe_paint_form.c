@@ -149,7 +149,7 @@ static void draw_caret(HpePixmap *pm, const HpeBox *box, HpeRect bb, const char 
     if (pos > (int)strlen(text))
         pos = (int)strlen(text);
     w = hpe_font_measure(font, text, pos);
-    hpe_fill_rect(pm, hpe_rect(bb.x + 4.0f + w, bb.y + 3.0f, 1.0f, bb.h - 6.0f),
+    hpe_fill_rect(pm, hpe_rect(bb.x + 4.0f + w, bb.y + HPE_FORM_INSET, HPE_FORM_CARET_W, bb.h - HPE_FORM_LINE_INSET),
                   hpe_rgb(20, 20, 20));
 }
 
@@ -164,12 +164,12 @@ static void paint_field(HpePixmap *pm, const HpeBox *box, HpeRect bb)
     ctl_text(box->node, text, (int)sizeof(text));
     if (type && !strcmp(type, "password")) {
         int i, n = cps_len(text);
-        float x = bb.x + 6.0f;
+        float x = bb.x + HPE_FORM_LINE_INSET;
         float cy = bb.y + bb.h * 0.5f;
         for (i = 0; i < n; i++) {
-            hpe_fill_rect(pm, hpe_rect(x, cy - 2.0f, 4.0f, 4.0f), hpe_rgb(40, 40, 40));
-            x += 7.0f;
-            if (x > bb.x + bb.w - 6.0f)
+            hpe_fill_rect(pm, hpe_rect(x, cy - 2.0f, HPE_FORM_PWD_DOT, HPE_FORM_PWD_DOT), hpe_rgb(40, 40, 40));
+            x += HPE_FORM_PWD_STEP;
+            if (x > bb.x + bb.w - HPE_FORM_LINE_INSET)
                 break;
         }
     } else if (text[0]) {
@@ -187,16 +187,16 @@ static void paint_field(HpePixmap *pm, const HpeBox *box, HpeRect bb)
  */
 static void paint_checkbox(HpePixmap *pm, HpeRect bb)
 {
-    float x0 = bb.x + bb.w * 0.2f;
-    float y0 = bb.y + bb.h * 0.55f;
-    float mid_x = bb.x + bb.w * 0.42f;
-    float mid_y = bb.y + bb.h * 0.75f;
-    float x1 = bb.x + bb.w * 0.8f;
-    float y1 = bb.y + bb.h * 0.28f;
+    float x0 = bb.x + bb.w * HPE_FORM_TICK_X0;
+    float y0 = bb.y + bb.h * HPE_FORM_TICK_Y0;
+    float mid_x = bb.x + bb.w * HPE_FORM_TICK_MIDX;
+    float mid_y = bb.y + bb.h * HPE_FORM_TICK_MIDY;
+    float x1 = bb.x + bb.w * HPE_FORM_TICK_X1;
+    float y1 = bb.y + bb.h * HPE_FORM_TICK_Y1;
     float t = 0;
 
     /* a tick drawn as two thick segments walked pixel by pixel */
-    for (t = 0.0f; t <= 1.0f; t += 0.02f) {
+    for (t = 0.0f; t <= 1.0f; t += HPE_FORM_TICK_STEP) {
         float ax = x0 + (mid_x - x0) * t;
         float ay = y0 + (mid_y - y0) * t;
         float bx = mid_x + (x1 - mid_x) * t;
@@ -213,7 +213,7 @@ static void paint_radio_dot(HpePixmap *pm, HpeRect bb)
 {
     float cx = bb.x + bb.w * 0.5f;
     float cy = bb.y + bb.h * 0.5f;
-    float r = bb.w * 0.22f;
+    float r = bb.w * HPE_FORM_RADIO_DOT_SCALE;
     int x = 0, y = 0;
 
     for (y = 0; y < (int)bb.h; y++) {
@@ -242,9 +242,10 @@ static void paint_range(HpePixmap *pm, const HpeBox *box, HpeRect bb)
         frac = 0.0f;
     if (frac > 1.0f)
         frac = 1.0f;
-    hpe_fill_rect(pm, hpe_rect(bb.x + 2.0f, cy - 1.0f, bb.w - 4.0f, 2.0f), FORM_TRACK);
-    tx = bb.x + 2.0f + frac * (bb.w - 14.0f);
-    hpe_fill_round_rect(pm, hpe_rect(tx, bb.y + 2.0f, 12.0f, bb.h - 4.0f), 3.0f, FORM_THUMB);
+    hpe_fill_rect(pm, hpe_rect(bb.x + HPE_FORM_RANGE_TRACK_INSET * 0.5f, cy - HPE_FORM_RANGE_TRACK_H * 0.5f,
+                 bb.w - HPE_FORM_RANGE_TRACK_INSET, HPE_FORM_RANGE_TRACK_H), FORM_TRACK);
+    tx = bb.x + HPE_FORM_RANGE_TRACK_INSET * 0.5f + frac * (bb.w - HPE_FORM_RANGE_THUMB_SPAN);
+    hpe_fill_round_rect(pm, hpe_rect(tx, bb.y + 2.0f, HPE_FORM_RANGE_THUMB_W, bb.h - 4.0f), 3.0f, FORM_THUMB);
 }
 
 /**
@@ -264,7 +265,7 @@ static HpeColor parse_swatch(const char *v)
 static void paint_file(HpePixmap *pm, const HpeBox *box, HpeRect bb)
 {
     char name[256] = {0};
-    HpeRect btn = hpe_rect(bb.x + 3.0f, bb.y + 3.0f, 60.0f, bb.h - 6.0f);
+    HpeRect btn = hpe_rect(bb.x + 3.0f, bb.y + 3.0f, HPE_FORM_FILE_BTN_W, bb.h - HPE_FORM_LINE_INSET);
     HpeFont *font = hpe_font_get(box->style.font_size, box->style.font_weight,
                                  box->style.family);
     const HpeTextMask *mask = NULL;
@@ -274,7 +275,7 @@ static void paint_file(HpePixmap *pm, const HpeBox *box, HpeRect bb)
     if (font) {
         mask = hpe_font_mask(font, "浏览...", (int)strlen("浏览..."));
         if (mask)
-            hpe_draw_text_mask(pm, (int)(btn.x + 8.0f),
+            hpe_draw_text_mask(pm, (int)(btn.x + HPE_FORM_FILE_TEXT_INSET),
                                (int)(btn.y + btn.h * 0.5f + hpe_font_ascent(font) * 0.5f),
                                mask, hpe_rgb(20, 20, 20));
     }
@@ -289,12 +290,12 @@ static void paint_file(HpePixmap *pm, const HpeBox *box, HpeRect bb)
  */
 static void paint_select_arrow(HpePixmap *pm, HpeRect bb)
 {
-    float cx = bb.x + bb.w - 12.0f;
+    float cx = bb.x + bb.w - HPE_FORM_SELECT_ARROW_INSET;
     float cy = bb.y + bb.h * 0.5f;
     int i = 0;
 
     for (i = 0; i < 5; i++)
-        hpe_fill_rect(pm, hpe_rect(cx - 5.0f + (float)i, cy - 1.0f + (float)i,
+        hpe_fill_rect(pm, hpe_rect(cx - HPE_FORM_SELECT_ARROW_HALF + (float)i, cy - 1.0f + (float)i,
                                    10.0f - 2.0f * (float)i, 1.0f),
                       FORM_THUMB);
 }
@@ -352,7 +353,7 @@ void hpe_paint_form_control(HpePixmap *pm, const HpeBox *box, HpeRect bb)
         } else if (!strcmp(type, "range"))
             paint_range(pm, box, bb);
         else if (!strcmp(type, "color")) {
-            HpeRect sw = hpe_rect(bb.x + 3.0f, bb.y + 3.0f, bb.w - 6.0f, bb.h - 6.0f);
+            HpeRect sw = hpe_rect(bb.x + 3.0f, bb.y + 3.0f, bb.w - HPE_FORM_LINE_INSET, bb.h - HPE_FORM_LINE_INSET);
             hpe_fill_rect(pm, sw, parse_swatch(hpe_dom_attr(box->node, "value")));
         } else if (!strcmp(type, "file"))
             paint_file(pm, box, bb);

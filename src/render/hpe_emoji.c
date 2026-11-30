@@ -20,6 +20,37 @@
 #define TONE_LO 0x1F3FBu
 #define TONE_HI 0x1F3FFu
 
+/* emoji 区块（Unicode 15 的常见 emoji 覆盖）/ Emoji blocks covered by the classifier. */
+#define EMOJI_MISC_SYMBOLS_LO 0x2600u   /* 杂项符号区起点 / Start of Misc Symbols */
+#define EMOJI_MISC_SYMBOLS_HI 0x27BFu   /* 含 dingbats 区终点 / End of Dingbats */
+#define EMOJI_MISC_SYMBOLS2_LO 0x2B00u  /* 杂项符号与箭头区起点 / Start of Misc Symbols and Arrows */
+#define EMOJI_MISC_SYMBOLS2_HI 0x2BFFu  /* 同上终点 / Its end */
+#define EMOJI_SUPPLEMENTAL_LO 0x1F000u  /* 麻将/多米诺/扑克与补充符号区起点 / Start of Mahjong through Supplemental Symbols */
+#define EMOJI_SUPPLEMENTAL_HI 0x1FAFFu  /* 同上终点 / Its end */
+#define EMOJI_KEYCAP_MARK 0x20E3u       /* U+20E3 组合用键帽 / Combining enclosing keycap */
+/* 需参与 emoji 变体判定的零散码点：手表与沙漏、波浪线、间隔号、祝与密/Emoji
+ * variant markers that sit outside the block ranges above. */
+#define EMOJI_MISC_WATCH 0x231Au        /* U+231A 手表 / watch */
+#define EMOJI_MISC_HOURGLASS 0x231Bu    /* U+231B 沙漏 / hourglass */
+#define EMOJI_MISC_WAVY_DASH 0x3030u    /* U+3030 波浪线 / wavy dash */
+#define EMOJI_MISC_ALTERNATION 0x303Du  /* U+303D 间隔号 / part alternation mark */
+#define EMOJI_MISC_CONGRATS 0x3297u     /* U+3297 祝愿 / congratulation */
+#define EMOJI_MISC_SECRET 0x3299u       /* U+3299 秘密 / secret */
+/* 分类与散列缓存里单个字体的片段数上限，防止病态输入撑爆固定缓冲 / Upper bound
+ * on the segments per font in the classifier and hash caches. */
+#define EMOJI_SEG_MAX 64
+#define EMOJI_FONT_SEG_MAX 32
+#define EMOJI_RUN_SEG_MAX 8192
+/* 字形像素尺寸夹取范围：过小无法成形，过大浪费位图 / Clamp on the glyph pixel
+ * size: too small cannot render, too large wastes the bitmap. */
+#define EMOJI_PX_MIN 6
+#define EMOJI_PX_MAX 240
+/* FNV-1a 64 位哈希（与 hpe_font.h 的同一组常数保持一致）/ FNV-1a 64-bit hash,
+ * the same constants as in hpe_font.h. */
+#define EMOJI_FNV_OFFSET_BASIS 1469598103934665603ULL
+#define EMOJI_FNV_PRIME 1099511628211ULL
+
+
 /**
  * @brief 判断码点是否为 emoji 基字符 / Test whether a code point is an emoji base
  *
@@ -33,19 +64,19 @@ static int is_emoji_base(uint32_t cp)
 {
     if (cp >= RI_LO && cp <= RI_HI)
         return 1;
-    if (cp >= 0x2600u && cp <= 0x27BFu)
+    if (cp >= EMOJI_MISC_SYMBOLS_LO && cp <= EMOJI_MISC_SYMBOLS_HI)
         return 1; /* misc symbols + dingbats */
-    if (cp >= 0x2B00u && cp <= 0x2BFFu)
+    if (cp >= EMOJI_MISC_SYMBOLS2_LO && cp <= EMOJI_MISC_SYMBOLS2_HI)
         return 1;
-    if (cp >= 0x1F000u && cp <= 0x1FAFFu)
+    if (cp >= EMOJI_SUPPLEMENTAL_LO && cp <= EMOJI_SUPPLEMENTAL_HI)
         return 1;
     switch (cp) {
-    case 0x231Au: /* watch */
-    case 0x231Bu: /* hourglass */
-    case 0x3030u: /* wavy dash */
-    case 0x303Du: /* part alternation mark */
-    case 0x3297u: /* congratulation */
-    case 0x3299u: /* secret */
+    case EMOJI_MISC_WATCH: /* watch */
+    case EMOJI_MISC_HOURGLASS: /* hourglass */
+    case EMOJI_MISC_WAVY_DASH: /* wavy dash */
+    case EMOJI_MISC_ALTERNATION: /* part alternation mark */
+    case EMOJI_MISC_CONGRATS: /* congratulation */
+    case EMOJI_MISC_SECRET: /* secret */
         return 1;
     default:
         return 0;
@@ -63,9 +94,9 @@ static int is_emoji_base(uint32_t cp)
  */
 static int is_text_default(uint32_t cp)
 {
-    return (cp >= 0x2600u && cp <= 0x27BFu) || (cp >= 0x2B00u && cp <= 0x2BFFu) ||
-           cp == 0x231Au || cp == 0x231Bu || cp == 0x3030u || cp == 0x303Du || cp == 0x3297u ||
-           cp == 0x3299u;
+    return (cp >= EMOJI_MISC_SYMBOLS_LO && cp <= EMOJI_MISC_SYMBOLS_HI) || (cp >= EMOJI_MISC_SYMBOLS2_LO && cp <= EMOJI_MISC_SYMBOLS2_HI) ||
+           cp == EMOJI_MISC_WATCH || cp == EMOJI_MISC_HOURGLASS || cp == EMOJI_MISC_WAVY_DASH || cp == EMOJI_MISC_ALTERNATION || cp == EMOJI_MISC_CONGRATS ||
+           cp == EMOJI_MISC_SECRET;
 }
 
 /**
@@ -79,7 +110,7 @@ static int is_text_default(uint32_t cp)
  */
 static int is_modifier(uint32_t cp)
 {
-    return cp == VS16 || cp == 0x20E3u || (cp >= TONE_LO && cp <= TONE_HI);
+    return cp == VS16 || cp == EMOJI_KEYCAP_MARK || (cp >= TONE_LO && cp <= TONE_HI);
 }
 
 /**
@@ -218,7 +249,7 @@ static uint32_t ttf_table(const HpeEmojiFile *f, const char *tag)
 {
     uint32_t num = rd16(f->data, f->len, 4);
     uint32_t i = 0;
-    for (i = 0; i < num && i < 64; i++) {
+    for (i = 0; i < num && i < EMOJI_SEG_MAX; i++) {
         size_t rec = 12 + (size_t)i * 16;
         if (rec + 16 > f->len)
             break;
@@ -242,7 +273,7 @@ static int cmap_pick(HpeEmojiFile *f, uint32_t cmap)
 {
     uint32_t n = rd16(f->data, f->len, cmap + 2);
     uint32_t i = 0, best_score = 0;
-    for (i = 0; i < n && i < 32; i++) {
+    for (i = 0; i < n && i < EMOJI_FONT_SEG_MAX; i++) {
         size_t rec = cmap + 4 + (size_t)i * 8;
         uint32_t plat = rd16(f->data, f->len, rec);
         uint32_t enc = rd16(f->data, f->len, rec + 2);
@@ -371,7 +402,7 @@ static uint32_t cmap_lookup(const HpeEmojiFile *f, uint32_t cp)
     {
         uint32_t segs = rd16(f->data, f->len, sub + 6) / 2;
         const size_t ends = sub + 14;
-        for (i = 0; i < segs && i < 8192; i++) {
+        for (i = 0; i < segs && i < EMOJI_RUN_SEG_MAX; i++) {
             uint32_t end = rd16(f->data, f->len, ends + (size_t)i * 2);
             uint32_t start = rd16(f->data, f->len, ends + ((size_t)segs + 1) * 2 + (size_t)i * 2);
             uint32_t delta = rd16(f->data, f->len, ends + (size_t)segs * 2 + 2 + (size_t)i * 2);
@@ -458,10 +489,10 @@ static HpeColor cpal_color(const HpeEmojiFile *f, uint32_t index, HpeColor fg)
 static HpePlatEmojiFont *emoji_font_for(float pixel_size)
 {
     int px = (int)(pixel_size + 0.5f), i;
-    if (px < 6)
+    if (px < EMOJI_PX_MIN)
         px = 6;
-    if (px > 240)
-        px = 240;
+    if (px > EMOJI_PX_MAX)
+        px = EMOJI_PX_MAX;
     for (i = 0; i < g_font_count; i++) {
         if ((int)(g_fonts[i].px + 0.5f) == px)
             return g_fonts[i].font;
@@ -493,11 +524,11 @@ static HpePlatEmojiFont *emoji_font_for(float pixel_size)
  */
 static uint64_t sprite_key(const char *seq, int len, int px, HpeColor fg)
 {
-    uint64_t h = 1469598103934665603ULL;
+    uint64_t h = EMOJI_FNV_OFFSET_BASIS;
     int i = 0;
     for (i = 0; i < len; i++) {
         h ^= (unsigned char)seq[i];
-        h *= 1099511628211ULL;
+        h *= EMOJI_FNV_PRIME;
     }
     h ^= (uint64_t)(uint32_t)px << 24;
     h ^= ((uint32_t)fg.r << 16) | ((uint32_t)fg.g << 8) | (uint32_t)fg.b;
@@ -642,16 +673,16 @@ static void sprite_blend_layer(uint32_t *pixels, int w, int h, const HpeGlyphOut
             if (tx < 0 || tx >= w)
                 continue;
             dst = &pixels[(size_t)ty * w + tx];
-            sa = (ol->coverage[(size_t)y * ol->w + x] / 255.0f) * (color.a / 255.0f);
-            da = ((*dst >> 24) & 0xFF) / 255.0f;
+            sa = (ol->coverage[(size_t)y * ol->w + x] / HPE_CHANNEL_MAXF) * (color.a / HPE_CHANNEL_MAXF);
+            da = ((*dst >> 24) & 0xFF) / HPE_CHANNEL_MAXF;
             oa = sa + da * (1.0f - sa);
             if (oa <= 0.0f)
                 continue;
-            r = (color.r / 255.0f * sa + ((*dst >> 16) & 0xFF) / 255.0f * da * (1.0f - sa)) / oa;
-            g = (color.g / 255.0f * sa + ((*dst >> 8) & 0xFF) / 255.0f * da * (1.0f - sa)) / oa;
-            b = (color.b / 255.0f * sa + (*dst & 0xFF) / 255.0f * da * (1.0f - sa)) / oa;
-            *dst = ((uint32_t)(oa * 255.0f + 0.5f) << 24) | ((uint32_t)(r * 255.0f + 0.5f) << 16) |
-                   ((uint32_t)(g * 255.0f + 0.5f) << 8) | (uint32_t)(b * 255.0f + 0.5f);
+            r = (color.r / HPE_CHANNEL_MAXF * sa + ((*dst >> 16) & 0xFF) / HPE_CHANNEL_MAXF * da * (1.0f - sa)) / oa;
+            g = (color.g / HPE_CHANNEL_MAXF * sa + ((*dst >> 8) & 0xFF) / HPE_CHANNEL_MAXF * da * (1.0f - sa)) / oa;
+            b = (color.b / HPE_CHANNEL_MAXF * sa + (*dst & 0xFF) / HPE_CHANNEL_MAXF * da * (1.0f - sa)) / oa;
+            *dst = ((uint32_t)(oa * HPE_CHANNEL_MAXF + 0.5f) << 24) | ((uint32_t)(r * HPE_CHANNEL_MAXF + 0.5f) << 16) |
+                   ((uint32_t)(g * HPE_CHANNEL_MAXF + 0.5f) << 8) | (uint32_t)(b * HPE_CHANNEL_MAXF + 0.5f);
         }
     }
 }
@@ -768,10 +799,10 @@ int hpe_emoji_sprite(float pixel_size, const char *seq, int len, HpeColor fg, Hp
     int px = (int)(pixel_size + 0.5f);
     if (!out || !seq || len <= 0)
         return 0;
-    if (px < 6)
+    if (px < EMOJI_PX_MIN)
         px = 6;
-    if (px > 240)
-        px = 240;
+    if (px > EMOJI_PX_MAX)
+        px = EMOJI_PX_MAX;
     if (!emoji_file_load())
         return 0;
     key = sprite_key(seq, len, px, fg);
@@ -838,9 +869,9 @@ void hpe_emoji_blit(HpePixmap *pm, const HpeGlyphSprite *sp, int x, int y)
             dr = (d >> 16) & 0xFFu;
             dg = (d >> 8) & 0xFFu;
             db = d & 0xFFu;
-            inv = 255u - sa;
-            dstrow[tx] = 0xFF000000u | (((sr * sa + dr * inv) / 255u) << 16) |
-                         (((sg * sa + dg * inv) / 255u) << 8) | ((sb * sa + db * inv) / 255u);
+            inv = HPE_CHANNEL_MAX - sa;
+            dstrow[tx] = 0xFF000000u | (((sr * sa + dr * inv) / HPE_CHANNEL_MAX) << 16) |
+                         (((sg * sa + dg * inv) / HPE_CHANNEL_MAX) << 8) | ((sb * sa + db * inv) / HPE_CHANNEL_MAX);
         }
     }
 }

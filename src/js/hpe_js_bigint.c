@@ -169,7 +169,7 @@ static HpeBigInt *bi_add_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
         if (i < b->n)
             s += b->limb[i];
         r->limb[i] = (uint32_t)(s & 0xFFFFFFFFu);
-        carry = s >> 32;
+        carry = s >> HPE_BIGINT_LIMB_BITS;
     }
     r->n = m;
     if (carry) {
@@ -196,7 +196,7 @@ static void bi_sub_abs_inplace(HpeBigInt *a, const HpeBigInt *b)
     for (i = 0; i < a->n; i++) {
         int64_t d = (int64_t)a->limb[i] - borrow - (i < b->n ? (int64_t)b->limb[i] : 0);
         if (d < 0) {
-            d += 0x100000000LL;
+            d += HPE_BIGINT_TWOS_LIMB;
             borrow = 1;
         } else {
             borrow = 0;
@@ -244,7 +244,7 @@ static HpeBigInt *bi_mul_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b)
         for (j = 0; j < b->n; j++) {
             uint64_t s = (uint64_t)a->limb[i] * b->limb[j] + r->limb[i + j] + carry;
             r->limb[i + j] = (uint32_t)(s & 0xFFFFFFFFu);
-            carry = s >> 32;
+            carry = s >> HPE_BIGINT_LIMB_BITS;
         }
         r->limb[i + b->n] = (uint32_t)carry;
     }
@@ -270,7 +270,7 @@ static int bi_get_bit(const HpeBigInt *a, int i)
     int w = i >> 5;
     if (w >= a->n)
         return 0;
-    return (int)((a->limb[w] >> (i & 31)) & 1u);
+    return (int)((a->limb[w] >> (i & HPE_BIGINT_LIMB_MASK)) & 1u);
 }
 
 /**
@@ -283,7 +283,7 @@ static void bi_set_bit(HpeBigInt *a, int i)
 {
     int w = i >> 5;
     if (w < a->cap)
-        a->limb[w] |= (uint32_t)1u << (i & 31);
+        a->limb[w] |= (uint32_t)1u << (i & HPE_BIGINT_LIMB_MASK);
 }
 
 /**
@@ -296,7 +296,7 @@ static void bi_shl1(HpeBigInt *a)
     int i = 0;
     uint32_t carry = 0;
     for (i = 0; i < a->n; i++) {
-        uint32_t v = (uint32_t)(a->limb[i] >> 31);
+        uint32_t v = (uint32_t)(a->limb[i] >> HPE_BIGINT_LIMB_TOP_BIT);
         a->limb[i] = (uint32_t)((a->limb[i] << 1) | carry);
         carry = v;
     }
@@ -322,7 +322,7 @@ static uint32_t bi_divmod_small_inplace(HpeBigInt *a, uint32_t d)
     uint64_t rem = 0;
     int i = 0;
     for (i = a->n - 1; i >= 0; i--) {
-        uint64_t cur = (rem << 32) | a->limb[i];
+        uint64_t cur = (rem << HPE_BIGINT_LIMB_BITS) | a->limb[i];
         a->limb[i] = (uint32_t)(cur / d);
         rem = cur % d;
     }
@@ -346,7 +346,7 @@ static void bi_divmod_abs(HpeJs *js, const HpeBigInt *a, const HpeBigInt *b, Hpe
 {
     HpeBigInt *q = bi_new(js, a->n + 1);
     HpeBigInt *r = bi_new(js, a->n + 2);
-    int bits = a->n * 32;
+    int bits = a->n * HPE_BIGINT_LIMB_BITS;
     int i = 0;
     q->n = a->n + 1;
     for (i = bits - 1; i >= 0; i--) {
@@ -407,7 +407,7 @@ static void bi_to_twos(const HpeBigInt *a, uint32_t *out, int nl)
  */
 static void bi_mask_bits(HpeBigInt *a, int nbits)
 {
-    int top = (nbits - 1) >> 5, b = nbits & 31, i;
+    int top = (nbits - 1) >> 5, b = nbits & HPE_BIGINT_LIMB_MASK, i;
     if (nbits <= 0) {
         a->limb[0] = 0;
         a->n = 1;
@@ -435,7 +435,7 @@ static void bi_mask_bits(HpeBigInt *a, int nbits)
  */
 static HpeBigInt *bi_from_twos(HpeJs *js, const uint32_t *t, int nl, int nbits, int signedp)
 {
-    int neg = signedp && nbits > 0 && (((t[(nbits - 1) >> 5] >> ((nbits - 1) & 31)) & 1u) != 0);
+    int neg = signedp && nbits > 0 && (((t[(nbits - 1) >> 5] >> ((nbits - 1) & HPE_BIGINT_LIMB_MASK)) & 1u) != 0);
     HpeBigInt *r = bi_new(js, nl + 2);
     if (neg) {
         HpeBigInt *k = bi_new(js, nl + 2);
@@ -443,7 +443,7 @@ static HpeBigInt *bi_from_twos(HpeJs *js, const uint32_t *t, int nl, int nbits, 
         memcpy(r->limb, t, (size_t)nl * sizeof(uint32_t));
         bi_mask_bits(r, nbits);
         r->sign = 1;
-        k->limb[nbits >> 5] = (uint32_t)1u << (nbits & 31);
+        k->limb[nbits >> 5] = (uint32_t)1u << (nbits & HPE_BIGINT_LIMB_MASK);
         k->n = (nbits >> 5) + 1;
         k->sign = 1;
         bi_sub_abs_inplace(k, r); /* 2^nbits - |r| */
@@ -471,7 +471,7 @@ static HpeBigInt *bi_from_twos(HpeJs *js, const uint32_t *t, int nl, int nbits, 
  */
 static char *bi_to_radix(HpeJs *js, const HpeBigInt *a, int radix)
 {
-    char *buf = (char *)hpe_js_alloc(js, (size_t)a->n * 33 + 8);
+    char *buf = (char *)hpe_js_alloc(js, (size_t)a->n * HPE_BIGINT_DEC_RESERVE + 8);
     HpeBigInt *t = NULL;
     int len = 0, i = 0;
     if (bi_is_zero(a)) {
@@ -507,7 +507,7 @@ static char *bi_to_radix(HpeJs *js, const HpeBigInt *a, int radix)
  */
 static HpeBigInt *bi_from_radix(HpeJs *js, const char *s, int radix)
 {
-    int cap = (int)strlen(s) * 6 / 32 + 2;
+    int cap = (int)strlen(s) * 6 / HPE_BIGINT_LIMB_BITS + 2;
     HpeBigInt *a = bi_new(js, cap);
     a->n = 1;
     a->sign = 1;
@@ -520,7 +520,7 @@ static HpeBigInt *bi_from_radix(HpeJs *js, const char *s, int radix)
         for (i = 0; i < a->n; i++) {
             uint64_t cur = (uint64_t)a->limb[i] * (uint32_t)radix + carry;
             a->limb[i] = (uint32_t)(cur & 0xFFFFFFFFu);
-            carry = cur >> 32;
+            carry = cur >> HPE_BIGINT_LIMB_BITS;
         }
         if (carry && a->n < a->cap)
             a->limb[a->n++] = (uint32_t)carry;
@@ -580,7 +580,7 @@ JsValue js_bigint_from_i64(HpeJs *js, long long v)
     u = v < 0 ? (unsigned long long)(-(v + 1)) + 1ull : (unsigned long long)v;
     while (u) {
         a->limb[a->n++] = (uint32_t)(u & 0xFFFFFFFFu);
-        u >>= 32;
+        u >>= HPE_BIGINT_LIMB_BITS;
     }
     if (a->n == 0)
         a->n = 1;
@@ -617,7 +617,7 @@ JsValue js_bigint_from_str(HpeJs *js, const char *digits, int radix)
  */
 char *js_bigint_to_radix(HpeJs *js, JsValue v, int radix)
 {
-    if (radix < 2 || radix > 36)
+    if (radix < HPE_JS_RADIX_MIN || radix > HPE_BIGINT_RADIX_MAX)
         js_throw_value(js, js_make_error(js, "RangeError", "toString() radix must be between 2 and 36"));
     if (!js_is_bigint(v))
         return hpe_js_strdup(js, "0");
@@ -666,7 +666,7 @@ double js_bigint_to_number(JsValue v)
         return 0.0;
     a = (const HpeBigInt *)v.big;
     for (i = a->n - 1; i >= 0; i--)
-        d = d * 4294967296.0 + (double)a->limb[i];
+        d = d * HPE_BIGINT_LIMB_BASE + (double)a->limb[i];
     return a->sign < 0 ? -d : d;
 }
 /* ---------------- operators ---------------- */
@@ -818,7 +818,7 @@ static int bi_bitlen(const HpeBigInt *a)
     int i = 0;
     if (a->sign == 0)
         return 0;
-    for (i = a->n * 32; i > 0; i--)
+    for (i = a->n * HPE_BIGINT_LIMB_BITS; i > 0; i--)
         if (bi_get_bit(a, i - 1))
             return i;
     return 0;
@@ -885,7 +885,7 @@ static JsValue bi_bitwise(HpeJs *js, int op, const HpeBigInt *l, const HpeBigInt
     bi_to_twos(r, rt, nl);
     for (i = 0; i < nl; i++)
         lt[i] = op == JS_OP_BAND ? (lt[i] & rt[i]) : op == JS_OP_BOR ? (lt[i] | rt[i]) : (lt[i] ^ rt[i]);
-    return bi_value(bi_from_twos(js, lt, nl, nl * 32, 1));
+    return bi_value(bi_from_twos(js, lt, nl, nl * HPE_BIGINT_LIMB_BITS, 1));
 }
 
 /**
@@ -938,7 +938,7 @@ JsValue js_bigint_not(HpeJs *js, JsValue v)
  */
 static HpeBigInt *bi_shl_n(HpeJs *js, const HpeBigInt *a, long long n)
 {
-    int limbs = (int)(n / 32), bits = (int)(n % 32), i;
+    int limbs = (int)(n / HPE_BIGINT_LIMB_BITS), bits = (int)(n % HPE_BIGINT_LIMB_BITS), i;
     HpeBigInt *b = bi_new(js, a->n + limbs + 2);
     if (limbs) {
         memset(b->limb, 0, (size_t)limbs * sizeof(uint32_t));
@@ -950,7 +950,7 @@ static HpeBigInt *bi_shl_n(HpeJs *js, const HpeBigInt *a, long long n)
     }
     if (bits) {
         for (i = b->n; i > 0; i--)
-            b->limb[i] = (uint32_t)((b->limb[i] << bits) | (b->limb[i - 1] >> (32 - bits)));
+            b->limb[i] = (uint32_t)((b->limb[i] << bits) | (b->limb[i - 1] >> (HPE_BIGINT_LIMB_BITS - bits)));
         b->limb[0] <<= bits;
         b->n++;
     }
@@ -970,7 +970,7 @@ static HpeBigInt *bi_shl_n(HpeJs *js, const HpeBigInt *a, long long n)
  */
 static HpeBigInt *bi_shr_n(HpeJs *js, const HpeBigInt *a, long long n)
 {
-    int limbs = (int)(n / 32), bits = (int)(n % 32), i;
+    int limbs = (int)(n / HPE_BIGINT_LIMB_BITS), bits = (int)(n % HPE_BIGINT_LIMB_BITS), i;
     HpeBigInt *b = bi_new(js, a->n + 1);
     if (limbs >= a->n) {
         b->sign = 0;
@@ -981,7 +981,7 @@ static HpeBigInt *bi_shr_n(HpeJs *js, const HpeBigInt *a, long long n)
         b->limb[i] = a->limb[i + limbs];
     if (bits) {
         for (i = 0; i + 1 < b->n; i++)
-            b->limb[i] = (uint32_t)((b->limb[i] >> bits) | (b->limb[i + 1] << (32 - bits)));
+            b->limb[i] = (uint32_t)((b->limb[i] >> bits) | (b->limb[i + 1] << (HPE_BIGINT_LIMB_BITS - bits)));
         b->limb[b->n - 1] = (uint32_t)(b->limb[b->n - 1] >> bits);
     }
     b->sign = 1;
@@ -1012,15 +1012,15 @@ JsValue js_bigint_shift(HpeJs *js, JsValue l, JsValue r, int left)
     HpeBigInt *a = NULL;
     if (dv < 0)
         js_throw_value(js, js_make_error(js, "RangeError", "BigInt shift count must be non-negative"));
-    if (dv > 1e9)
-        dv = 1e9;
+    if (dv > HPE_JS_LENGTH_MAX)
+        dv = HPE_JS_LENGTH_MAX;
     n = (long long)dv;
     if (left) {
         a = bi_shl_n(js, src, n);
     } else {
         /* `>>` on BigInt is an arithmetic shift: floor division by 2^n, so a
          * negative value with discarded low bits rounds away from zero. */
-        for (i = 0; i < (int)n && i < src->n * 32; i++)
+        for (i = 0; i < (int)n && i < src->n * HPE_BIGINT_LIMB_BITS; i++)
             lost |= bi_get_bit(src, i);
         a = bi_shr_n(js, src, n);
         if (sign < 0 && lost) {
@@ -1053,15 +1053,15 @@ JsValue js_bigint_asn(HpeJs *js, double bits, JsValue v, int signedp)
 {
     int nb = 0, nl = 0;
     uint32_t *t = NULL;
-    if (bits != bits || bits < 0 || bits > 1e15)
+    if (bits != bits || bits < 0 || bits > HPE_JS_SHIFT_BITS_MAX)
         js_throw_value(js, js_make_error(js, "RangeError", "Invalid bit length"));
     nb = (int)bits;
     if (nb == 0 || !js_is_bigint(v))
         return js_bigint_from_i64(js, 0);
-    nl = (nb + 31) / 32;
+    nl = (nb + HPE_BIGINT_LIMB_MASK) / HPE_BIGINT_LIMB_BITS;
     t = (uint32_t *)hpe_js_alloc(js, (size_t)nl * sizeof(uint32_t));
     bi_to_twos((const HpeBigInt *)v.big, t, nl);
-    if (nb % 32)
-        t[nl - 1] &= (uint32_t)((1u << (nb % 32)) - 1u);
+    if (nb % HPE_BIGINT_LIMB_BITS)
+        t[nl - 1] &= (uint32_t)((1u << (nb % HPE_BIGINT_LIMB_BITS)) - 1u);
     return bi_value(bi_from_twos(js, t, nl, nb, signedp));
 }

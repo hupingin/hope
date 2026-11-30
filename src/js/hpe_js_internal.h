@@ -10,6 +10,84 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* JS 数值范围（ECMA-262 §6.1.6）/ JavaScript numeric ranges per ECMA-262 6.1.6 */
+#define HPE_JS_INT32_MOD 4294967296.0           /* 2^32，ToInt32/ToUint32 取模 / 2^32, the ToInt32/ToUint32 modulus */
+#define HPE_JS_UINT32_MASK 4294967295.0         /* 2^32-1，NodeFilter.SHOW_ALL 全位掩码 / 2^32-1, the all-bits mask */
+#define HPE_JS_MAX_SAFE_INT 9007199254740991.0  /* 2^53-1，Number.MAX_SAFE_INTEGER / 2^53-1 */
+#define HPE_JS_SAFE_BITS 9007199254740992.0     /* 2^53，双精度可精确表示的位数 / 2^53 */
+#define HPE_JS_EXACT_INT_RADIX 1e15             /* 按位输出整数的幅值上限 / Magnitude cap for digit-by-digit radix output */
+#define HPE_JS_LENGTH_MAX 1e9                   /* 数组/字符串长度实现上限 / Implementation cap on length */
+#define HPE_JS_SHIFT_BITS_MAX 1e15              /* BigInt 移位位数上限 / BigInt shift-count cap */
+#define HPE_BIGINT_LIMB_BASE 4294967296.0       /* 2^32，BigInt limb 进制 / 2^32, the BigInt limb radix */
+#define HPE_BIGINT_RADIX_MAX 36                 /* tostring 最大进制（0-9a-z）/ Highest radix for BigInt.toString */
+#define HPE_BIGINT_LIMB_BITS 32                 /* 单个 limb 的位宽 / Bit width of one BigInt limb */
+#define HPE_BIGINT_LIMB_MASK 31                 /* `LIMB_BITS - 1`，取 limb 内位偏移 / `LIMB_BITS - 1`, the intra-limb bit index */
+#define HPE_BIGINT_TWOS_LIMB 0x100000000LL      /* 2^32，补码展开时借入的一个 limb / 2^32, one limb borrowed during complement expansion */
+#define HPE_BIGINT_DEC_RESERVE 33               /* 每个 limb 预留的十进制字符数（含符号位）/ Decimal digits reserved per limb, sign included */
+
+/* `Number.prototype.toString` 小数位与整数位的实现上限 / Implementation caps on the
+ * fraction and integer digit counts of `Number.prototype.toString`. */
+#define HPE_JS_FRAC_DIGITS_MAX 20
+#define HPE_JS_RADIX_MIN 2                      /* 允许的最小进制 / Lowest accepted radix */
+#define HPE_JS_RADIX_MAX 36                     /* 允许的最大进制（0-9a-z）/ Highest accepted radix */
+#define HPE_JS_ASCII_MAX 128                    /* ASCII 上界：UTF-8 单字节序列的最大码点 +1 / One past the highest ASCII code point */
+#define HPE_JS_HEX_READ_MAX 64                  /* 一次读取十六进制字面量的位数上限 / Digit cap for one hexadecimal literal */
+#define HPE_JS_BITS_32 32                       /* 32 位边界（字节序换算与计数器）/ The 32-bit boundary */
+#define HPE_JS_TA_INT64_BITS 64.0               /* `asIntN`/`asUintN` 处理 BigInt64 时的位宽 / Bit width of BigInt64 in `asIntN`/`asUintN` */
+#define HPE_JS_NUMBUF 128                       /* 数字格式化临时缓冲（含 `-` 与 `e+308` 余量）/ Scratch buffer for number formatting */
+#define HPE_JS_INTL_BUF 100                     /* `Intl` 相对时间文案的临时缓冲 / Scratch buffer for `Intl` relative-time text */
+
+#define HPE_JS_TWO_DIGIT_MOD 100                /* 取一个数的末两位（两位年份、序数复数规则）/ Modulus yielding the last two digits of a number */
+#define HPE_BIGINT_LIMB_TOP_BIT 31              /* limb 的最高位下标，取符号位用 / Index of a limb's top bit, used to extract the sign */
+#define HPE_JS_OCTET_MAX 256                    /* 八位字节上界 / Upper bound of one octet */
+
+/* 缓冲初值：字符串构造、工作队列、热路径小缓冲 / Initial buffer sizes for string
+ * building, work queues and hot-path scratch space. */
+#define HPE_JS_STRBUF_INIT 256
+#define HPE_JS_WORKQ_INIT 1024
+#define HPE_JS_HOTBUF_INIT 64
+#define HPE_JS_LEXBUF_INIT 512
+
+/* 解释器护栏：源码扫描窗口、递归深度、序列化深度、迭代上限 /
+ * Interpreter guards: source-scan window, recursion depth, serialisation depth and
+ * loop iteration cap. */
+#define HPE_JS_SOURCE_SCAN 256
+#define HPE_JS_DEPTH_LIMIT 300
+#define HPE_JS_SERIALIZE_DEPTH_MAX 64
+#define HPE_JS_ITER_GUARD 1000000
+
+/* 正则编译与匹配的护栏 / Guards for regex compilation and matching. */
+#define HPE_REGEX_VISIBLE_MIN 0x21              /* 可见字符起点（空格 U+0020 之后）/ Lowest visible code point */
+#define HPE_REGEX_DEPTH_MAX 400                 /* 分组嵌套深度上限 / Nesting-depth cap */
+
+/* DOM 遍历过滤器（NodeFilter.SHOW_*）位标志 / DOM traversal filter bits. */
+#define HPE_SHOW_ELEMENT 0x1u
+#define HPE_SHOW_TEXT 0x4u
+#define HPE_SHOW_DOCUMENT 0x100u
+#define HPE_SHOW_DOCUMENT_FRAGMENT 0x400u
+
+/* `Math` 命名常量：ECMA-262 §21.3.1 规定的双精度近似值，逐位写死以便与引擎的
+ * 数值语义一致。/ `Math` namespace constants from ECMA-262 21.3.1; the exact
+ * double approximations are pinned here so the engine stays bit-consistent. */
+#define HPE_JS_MATH_PI 3.141592653589793          /* π，双精度（同样本模块的 `HPE_PI_D` 同值）/ Pi in double precision, same value as `HPE_PI_D` */
+#define HPE_JS_MATH_E 2.718281828459045            /* e / Euler's number */
+#define HPE_JS_MATH_LN2 0.6931471805599453         /* ln 2 / Natural logarithm of 2 */
+#define HPE_JS_MATH_LN10 2.302585092994046         /* ln 10 / Natural logarithm of 10 */
+#define HPE_JS_MATH_SQRT2 1.4142135623730951       /* √2 / Square root of 2 */
+#define HPE_JS_MATH_SQRT1_2 0.7071067811865476     /* √½ / Square root of one half */
+
+/* 双精度极值与机器 epsilon（ECMA-262 §21.1.2.9 / 21.1.2.16 / 21.1.2.11）/
+ * Double-precision extremes and the machine epsilon. */
+#define HPE_JS_NUM_MAX_VALUE 1.7976931348623157e308 /* Number.MAX_VALUE / Largest finite double */
+#define HPE_JS_NUM_MIN_VALUE 5e-324                 /* Number.MIN_VALUE，最小正次正规数 / Smallest positive subnormal double */
+#define HPE_JS_NUM_EPSILON 2.220446049250313e-16    /* Number.EPSILON，2^-52 / 2^-52, the difference between 1 and the next double */
+
+/* 对象完整性等级：`JsObj.num_val` 用它承载 [[Extensible]] 与冻结状态 /
+ * Object-integrity level carried in `JsObj.num_val`: extensible, sealed or frozen. */
+#define HPE_JS_INTEGRITY_EXTENSIBLE 0.0
+#define HPE_JS_INTEGRITY_SEALED 1.0
+#define HPE_JS_INTEGRITY_FROZEN 3.0 /* 冻结：既不可扩展、也不可写（`>=` 此值即冻结）/ Frozen: neither extensible nor writable, any level at or above this is frozen */
+
 #include "base/hpe_util.h"
 #include "js/hpe_js.h"
 

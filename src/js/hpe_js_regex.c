@@ -169,7 +169,7 @@ static uint32_t re_utf8(ReParser *rp)
         extra = 3;
     } else {
         rp->i++;
-        return 0xFFFD;
+        return HPE_UNICODE_REPLACEMENT;
     }
     for (k = 1; k <= extra; k++) {
         if (i + (size_t)k >= rp->len)
@@ -303,7 +303,7 @@ static int re_add_class_escapes(ReNode *cls, char e)
         return 1;
     case 'D':
         re_add_range(cls, 0, '0' - 1);
-        re_add_range(cls, '9' + 1, 0x10FFFF);
+        re_add_range(cls, '9' + 1, HPE_UNICODE_MAX);
         return 1;
     case 'w':
         re_add_range(cls, 'a', 'z');
@@ -316,7 +316,7 @@ static int re_add_class_escapes(ReNode *cls, char e)
         re_add_range(cls, ':', '@');
         re_add_range(cls, '[', '^');
         re_add_range(cls, '`', '`');
-        re_add_range(cls, '{', 0x10FFFF);
+        re_add_range(cls, '{', HPE_UNICODE_MAX);
         return 1;
     case 's':
         re_add_range(cls, ' ', ' ');
@@ -327,7 +327,7 @@ static int re_add_class_escapes(ReNode *cls, char e)
         re_add_range(cls, '\v', '\v');
         return 1;
     case 'S':
-        re_add_range(cls, 0x21, 0x10FFFF);
+        re_add_range(cls, HPE_REGEX_VISIBLE_MIN, HPE_UNICODE_MAX);
         return 1;
     default:
         return 0;
@@ -928,7 +928,7 @@ static int re_decode_at(const char *s, size_t len, size_t pos, uint32_t *out)
         cp = u[0] & 0x07U;
         extra = 3;
     } else {
-        *out = 0xFFFD;
+        *out = HPE_UNICODE_REPLACEMENT;
         return 1;
     }
     for (k = 1; k <= extra; k++) {
@@ -1621,7 +1621,7 @@ void hpe_regex_set_flags(HpeRegex *re, const char *flags)
         else if (*p == 'y')
             re->flags |= 16;
         else if (*p == 'd')
-            re->flags |= 32;
+            re->flags |= HPE_JS_BITS_32;
     }
 }
 

@@ -15,6 +15,28 @@
 #include "render/hpe_image.h"
 #include "render/hpe_raster.h"
 
+#define MAX_OPACITY_DEPTH 3
+
+/* 设备坐标吸附步长：把逻辑坐标量化到 1/64 像素再取整，避免半像素抖动 /
+ * Snap step for device coordinates: coordinates are quantised to 1/64 px before
+ * rounding, which removes half-pixel jitter. */
+#define HPE_PAINT_SNAP_STEP 64.0f
+/* 列表标记的度量，按字号的比例给出 / List-marker metrics, expressed as a fraction
+ * of the font size, plus their inline/outside offsets. */
+#define HPE_MARKER_BULLET_SCALE 0.32f   /* 实心圆点半径系数 / Solid-bullet radius factor */
+#define HPE_MARKER_BASELINE_SCALE 0.55f /* 标记中心相对基线的上移系数 / Centre offset above the baseline */
+#define HPE_MARKER_CIRCLE_SCALE 0.18f   /* 空心圆半径系数 / Hollow-circle radius factor */
+#define HPE_MARKER_INSIDE_OFFSET 6.0f   /* `inside` 时标记相对内容左缘的偏移 / Offset from the content edge when `inside` */
+#define HPE_MARKER_OUTSIDE_OFFSET 18.0f /* `outside` 时的悬挂偏移 / Hanging offset when `outside` */
+/* 滚动条滑块的最小可点击长度 / Smallest clickable length of a scrollbar thumb. */
+#define HPE_SCROLLBAR_THUMB_MIN 20.0f
+/* 变换行列式的退化阈值：小于此值视作不可逆 / Determinant below which a transform
+ * is treated as singular. */
+#define HPE_PAINT_EPS_DET 1e-9f
+
+/* selection highlight colour (Chrome-like light blue) / 选区高亮色（类 Chrome 浅蓝） */
+#define HPE_SEL_COLOR hpe_rgba(181, 213, 255, 255)
+
 /**
  * @brief 把设备 y 吸附到 1/64 像素栅格 / Snap a device y to a 1/64 px grid
  *
@@ -26,7 +48,7 @@
  */
 static float snap_y(float y)
 {
-    return (float)((double)(int)(y * 64.0f + (y >= 0.0f ? 0.5f : -0.5f))) / 64.0f;
+    return (float)((double)(int)(y * HPE_PAINT_SNAP_STEP + (y >= 0.0f ? 0.5f : -0.5f))) / HPE_PAINT_SNAP_STEP;
 }
 
 /* A paint pass maps document coordinates to device coordinates as
@@ -46,11 +68,6 @@ typedef struct PaintCtx {
     int backdrop_pending;
     float backdrop_y; /* device y of the viewport content top edge */
 } PaintCtx;
-
-#define MAX_OPACITY_DEPTH 3
-
-/* selection highlight colour (Chrome-like light blue) / 选区高亮色（类 Chrome 浅蓝） */
-#define HPE_SEL_COLOR hpe_rgba(181, 213, 255, 255)
 
 /* The engine installs the current selection before every repaint; paint reads
  * it while drawing text runs. Paint is single-threaded, so a module static
@@ -313,9 +330,9 @@ static HpeListStyleType effective_list_type(HpeBox *box)
  */
 static void paint_marker_square(HpePixmap *pm, HpeBox *box, float marker_x, float baseline)
 {
-    float size = box->style.font_size * 0.32f;
+    float size = box->style.font_size * HPE_MARKER_BULLET_SCALE;
     hpe_fill_rect(pm, hpe_rect(marker_x - size - 3.0f,
-                               baseline - box->style.font_size * 0.55f, size, size),
+                               baseline - box->style.font_size * HPE_MARKER_BASELINE_SCALE, size, size),
                   box->style.color);
 }
 
@@ -331,9 +348,9 @@ static void paint_marker_square(HpePixmap *pm, HpeBox *box, float marker_x, floa
  */
 static void paint_marker_circle(HpePixmap *pm, HpeBox *box, float marker_x, float baseline)
 {
-    float r = box->style.font_size * 0.18f;
+    float r = box->style.font_size * HPE_MARKER_CIRCLE_SCALE;
     hpe_stroke_round_rect(pm, hpe_rect(marker_x - r * 2.0f - 3.0f,
-                                       baseline - box->style.font_size * 0.55f, r * 2.0f,
+                                       baseline - box->style.font_size * HPE_MARKER_BASELINE_SCALE, r * 2.0f,
                                        r * 2.0f),
                           r, 1.0f, box->style.color);
 }
@@ -366,8 +383,8 @@ static void paint_list_marker(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float s
         return;
     baseline = snap_y(ctx_dev_y(ctx, box->lines[0].y + box->lines[0].baseline, scroll));
     base_x = box->content_box.x + ctx->dev_x;
-    marker_x = (box->style.list_style_position == HPE_LIST_INSIDE) ? base_x + 6.0f
-                                                                   : base_x - 18.0f;
+    marker_x = (box->style.list_style_position == HPE_LIST_INSIDE) ? base_x + HPE_MARKER_INSIDE_OFFSET
+                                                                   : base_x - HPE_MARKER_OUTSIDE_OFFSET;
 
     switch (type) {
     case HPE_LIST_DECIMAL: {
@@ -419,7 +436,7 @@ static void paint_text_decorations(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, fl
     for (i = 0; i < box->line_count; i++) {
         HpeLine *line = &box->lines[i];
         float baseline = snap_y(ctx_dev_y(ctx, line->y + line->baseline, scroll));
-        float run_x0 = 1e9f, run_x1 = -1e9f;
+        float run_x0 = HPE_COORD_SENTINEL, run_x1 = -HPE_COORD_SENTINEL;
         for (r = 0; r < line->run_count; r++) {
             HpeTextRun *run = &line->runs[r];
             float x0 = 0, x1 = 0;
@@ -443,7 +460,7 @@ static void paint_text_decorations(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, fl
                           box->style.color);
         if (dec & HPE_TD_LINE_THROUGH)
             hpe_fill_rect(pm,
-                          hpe_rect(run_x0, baseline - box->style.font_size * 0.32f,
+                          hpe_rect(run_x0, baseline - box->style.font_size * HPE_MARKER_BULLET_SCALE,
                                    run_x1 - run_x0, 1.0f),
                           box->style.color);
     }
@@ -621,12 +638,12 @@ static void blend_pixel(uint32_t *dst, float r, float g, float b, float wsum)
     sa = (uint32_t)(wsum + 0.5f);
     if (sa == 0)
         return;
-    if (sa > 255u)
-        sa = 255u;
+    if (sa > HPE_CHANNEL_MAX)
+        sa = HPE_CHANNEL_MAX;
     r = r / wsum;
     g = g / wsum;
     b = b / wsum;
-    if (sa >= 255u) {
+    if (sa >= HPE_CHANNEL_MAX) {
         *dst = 0xFF000000u | ((uint32_t)(r + 0.5f) << 16) | ((uint32_t)(g + 0.5f) << 8) |
                (uint32_t)(b + 0.5f);
         return;
@@ -634,11 +651,11 @@ static void blend_pixel(uint32_t *dst, float r, float g, float b, float wsum)
     dr = (float)((*dst >> 16) & 0xFFu);
     dg = (float)((*dst >> 8) & 0xFFu);
     db = (float)(*dst & 0xFFu);
-    inv = 255.0f - (float)sa;
+    inv = HPE_CHANNEL_MAXF - (float)sa;
     *dst = 0xFF000000u |
-           ((uint32_t)((r * (float)sa + dr * inv) / 255.0f + 0.5f) << 16) |
-           ((uint32_t)((g * (float)sa + dg * inv) / 255.0f + 0.5f) << 8) |
-           (uint32_t)((b * (float)sa + db * inv) / 255.0f + 0.5f);
+           ((uint32_t)((r * (float)sa + dr * inv) / HPE_CHANNEL_MAXF + 0.5f) << 16) |
+           ((uint32_t)((g * (float)sa + dg * inv) / HPE_CHANNEL_MAXF + 0.5f) << 8) |
+           (uint32_t)((b * (float)sa + db * inv) / HPE_CHANNEL_MAXF + 0.5f);
 }
 
 /**
@@ -1015,10 +1032,10 @@ static void bg_tile_counts(HpeBgRepeat repeat, float area_w, float area_h, float
         if (ny < 1)
             ny = 1;
     }
-    if (nx > 4096)
-        nx = 4096;
-    if (ny > 4096)
-        ny = 4096;
+    if (nx > HPE_PAINT_DIM_CAP)
+        nx = HPE_PAINT_DIM_CAP;
+    if (ny > HPE_PAINT_DIM_CAP)
+        ny = HPE_PAINT_DIM_CAP;
     *out_nx = nx;
     *out_ny = ny;
 }
@@ -1401,7 +1418,7 @@ static void group_composite(HpePixmap *pm, const HpePixmap *scratch, int x0, int
                 float det = xf->a * xf->d - xf->b * xf->c;
                 float ux = 0, uy = 0;
                 int ix = 0, iy = 0;
-                if (fabsf(det) < 1e-9f)
+                if (fabsf(det) < HPE_PAINT_EPS_DET)
                     continue;
                 ux = (xf->d * rx - xf->c * ry) / det;
                 uy = (-xf->b * rx + xf->a * ry) / det;
@@ -1425,9 +1442,9 @@ static void group_composite(HpePixmap *pm, const HpePixmap *scratch, int x0, int
             sr = (s >> 16) & 0xFFu;
             sg = (s >> 8) & 0xFFu;
             sb = s & 0xFFu;
-            inv = 255u - a;
-            dst_row[px] = 0xFF000000u | (((sr * a + dr * inv) / 255u) << 16) |
-                          (((sg * a + dg * inv) / 255u) << 8) | ((sb * a + db * inv) / 255u);
+            inv = HPE_CHANNEL_MAX - a;
+            dst_row[px] = 0xFF000000u | (((sr * a + dr * inv) / HPE_CHANNEL_MAX) << 16) |
+                          (((sg * a + dg * inv) / HPE_CHANNEL_MAX) << 8) | ((sb * a + db * inv) / HPE_CHANNEL_MAX);
         }
     }
 }
@@ -1503,7 +1520,7 @@ static void paint_group(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll,
 static HpeRect transform_bounds(HpeRect bb, HpeTransform *xf)
 {
     float cx[4] = {0}, cy[4] = {0};
-    float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
+    float minx = HPE_COORD_SENTINEL, miny = HPE_COORD_SENTINEL, maxx = -HPE_COORD_SENTINEL, maxy = -HPE_COORD_SENTINEL;
     int i = 0;
     if (xf->identity)
         return bb;
@@ -1709,11 +1726,11 @@ static void paint_run_emoji(HpePixmap *pm, HpeTextRun *run, float pen_x, float p
  */
 static int vert_upright(uint32_t cp)
 {
-    if (cp >= 0x2E80u && cp <= 0x9FFFu)
+    if (cp >= HPE_VERT_UPRIGHT_CJK_LO && cp <= HPE_VERT_UPRIGHT_CJK_HI)
         return 1;
-    if (cp >= 0xF900u && cp <= 0xFAFFu)
+    if (cp >= HPE_VERT_UPRIGHT_COMPAT_LO && cp <= HPE_VERT_UPRIGHT_COMPAT_HI)
         return 1;
-    if (cp >= 0xFF00u && cp <= 0xFF60u)
+    if (cp >= HPE_VERT_UPRIGHT_FULLWIDTH_LO && cp <= HPE_VERT_UPRIGHT_FULLWIDTH_HI)
         return 1;
     switch (cp) {
     case 0x2018u:
@@ -2238,14 +2255,14 @@ static void paint_box_scrollbar(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float
     track.w = sw;
 
     thumb_h = port_h * (port_h / content_h);
-    if (thumb_h < 20.0f)
-        thumb_h = 20.0f;
+    if (thumb_h < HPE_SCROLLBAR_THUMB_MIN)
+        thumb_h = HPE_SCROLLBAR_THUMB_MIN;
     if (thumb_h > port_h)
         thumb_h = port_h;
     pos = box->scroll_max > 0.0f ? (box->scroll_y / box->scroll_max) * (port_h - thumb_h) : 0.0f;
 
     /* the track is a light gutter, the thumb a darker slab inset by one pixel */
-    hpe_fill_rect(pm, track, hpe_rgba(240, 240, 240, 255));
+    hpe_fill_rect(pm, track, hpe_rgba(240, 240, 240, HPE_CHANNEL_MAX));
     thumb = track;
     thumb.y += pos;
     thumb.h = thumb_h;
@@ -2253,7 +2270,7 @@ static void paint_box_scrollbar(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float
     thumb.w -= 2.0f;
     if (thumb.h > 2.0f)
         thumb.h -= 2.0f;
-    hpe_fill_rect(pm, thumb, hpe_rgba(170, 170, 170, 255));
+    hpe_fill_rect(pm, thumb, hpe_rgba(170, 170, 170, HPE_CHANNEL_MAX));
 }
 
 /**
@@ -2514,8 +2531,8 @@ void hpe_paint_page_scrollbar(HpePixmap *pm, float view_top, float view_h, float
     track = hpe_rect((float)pm->width - width, view_top, width, view_h);
 
     thumb_h = view_h * (view_h / content_h);
-    if (thumb_h < 20.0f)
-        thumb_h = 20.0f;
+    if (thumb_h < HPE_SCROLLBAR_THUMB_MIN)
+        thumb_h = HPE_SCROLLBAR_THUMB_MIN;
     if (thumb_h > view_h)
         thumb_h = view_h;
     if (scroll_y < 0.0f)
@@ -2527,7 +2544,7 @@ void hpe_paint_page_scrollbar(HpePixmap *pm, float view_top, float view_h, float
     /* the track is a light gutter, the thumb a darker slab inset by one pixel,
      * both painted with the 1/64 device grid so scrolled repaints stay exact */
     track.y = snap_y(track.y);
-    hpe_fill_rect(pm, track, hpe_rgba(240, 240, 240, 255));
+    hpe_fill_rect(pm, track, hpe_rgba(240, 240, 240, HPE_CHANNEL_MAX));
     thumb = track;
     thumb.y += pos;
     thumb.h = thumb_h;
@@ -2537,5 +2554,5 @@ void hpe_paint_page_scrollbar(HpePixmap *pm, float view_top, float view_h, float
         thumb.h -= 2.0f;
     if (thumb.w < 1.0f)
         thumb.w = 1.0f;
-    hpe_fill_rect(pm, thumb, hpe_rgba(170, 170, 170, 255));
+    hpe_fill_rect(pm, thumb, hpe_rgba(170, 170, 170, HPE_CHANNEL_MAX));
 }

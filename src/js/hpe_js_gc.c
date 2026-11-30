@@ -148,7 +148,7 @@ static JsChunkHdr *chunk_of(HpeJs *js, void *p)
 static void work_push(JsChunkHdr *h)
 {
     if (gc_work.count == gc_work.cap) {
-        size_t ncap = gc_work.cap ? gc_work.cap * 2 : 256;
+        size_t ncap = gc_work.cap ? gc_work.cap * 2 : HPE_JS_STRBUF_INIT;
         JsChunkHdr **ni = (JsChunkHdr **)realloc(gc_work.items,
                                                  ncap * sizeof(JsChunkHdr *));
         if (!ni)

@@ -144,7 +144,7 @@ static HpeAnimNodeState *anim_state_get(HpeEngine *engine, const HpeDomNode *nod
 static double run_total_time(const HpeAnimRun *run)
 {
     float dur = run->decl.duration;
-    double iters = run->decl.iter_infinite ? 1e18 : (double)run->decl.iter_count;
+    double iters = run->decl.iter_infinite ? HPE_ANIM_ITER_INFINITE : (double)run->decl.iter_count;
     return (double)run->decl.delay + dur * iters;
 }
 
@@ -196,12 +196,12 @@ static void anim_evaluate_active(HpeEngine *engine, double dt)
         if (!st->used)
             continue;
         for (j = 0; j < HPE_ANIM_MAX && !active; j++) {
-            if (st->runs[j].used && since < run_total_time(&st->runs[j]) - 1e-4)
+            if (st->runs[j].used && since < run_total_time(&st->runs[j]) - HPE_EPS_TIME)
                 active = 1;
         }
         for (j = 0; j < HPE_TRANS_MAX && !active; j++) {
             if (st->trans[j].used &&
-                since < st->trans[j].start + (double)st->trans[j].duration - 1e-4)
+                since < st->trans[j].start + (double)st->trans[j].duration - HPE_EPS_TIME)
                 active = 1;
         }
     }
@@ -391,11 +391,11 @@ static int kf_bounds(const HpeKeyframes *kf, int prop, float u, const HpeStyle *
         const HpeKeyframeStop *stop = &kf->stops[i];
         if (!stop->decl || !stop_declares(stop->decl, prop))
             continue;
-        if (stop->pct <= u * 100.0f + 1e-4f && (!*lo || stop->pct >= *lo_pct)) {
+        if (stop->pct <= u * 100.0f + HPE_EPS_STEP && (!*lo || stop->pct >= *lo_pct)) {
             *lo = stop->decl;
             *lo_pct = stop->pct;
         }
-        if (stop->pct >= u * 100.0f - 1e-4f && (!*hi || stop->pct <= *hi_pct)) {
+        if (stop->pct >= u * 100.0f - HPE_EPS_STEP && (!*hi || stop->pct <= *hi_pct)) {
             *hi = stop->decl;
             *hi_pct = stop->pct;
         }
@@ -415,7 +415,7 @@ static void kf_lerp(const HpeStyle *lo, const HpeStyle *hi, float lo_pct, float 
 
     hpe_anim_value_get(lo, prop, &a);
     hpe_anim_value_get(hi, prop, &b);
-    if (hi_pct - lo_pct < 1e-4f) {
+    if (hi_pct - lo_pct < HPE_EPS_STEP) {
         *out = b;
         return;
     }
@@ -467,7 +467,7 @@ static void anim_apply_run(HpeEngine *engine, const HpeAnimRun *run, HpeStyle *s
     HpeAnimWorld *w = &engine->anim;
     double local = w->clock - run->start;
     float dur = run->decl.duration;
-    double iters = run->decl.iter_infinite ? 1e18 : (double)run->decl.iter_count;
+    double iters = run->decl.iter_infinite ? HPE_ANIM_ITER_INFINITE : (double)run->decl.iter_count;
     double k = 0.0;
     float u = 0;
     int backwards = run->decl.fill == HPE_ANIM_FILL_BACKWARDS ||

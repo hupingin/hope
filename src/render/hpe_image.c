@@ -205,11 +205,11 @@ static uint32_t mask_extract(uint32_t v, uint32_t mask)
         shift++;
     while (bits < 32 && ((mask >> (shift + bits)) & 1u))
         bits++;
-    if (bits == 0 || shift + bits > 32)
+    if (bits == 0 || shift + bits > IMAGE_MASK_BITS)
         return 0;
     raw = (v & mask) >> shift;
-    maxv = (bits >= 32) ? 0xFFFFFFFFu : ((1u << bits) - 1u);
-    return (raw * 255u + maxv / 2u) / maxv;
+    maxv = (bits >= IMAGE_MASK_BITS) ? 0xFFFFFFFFu : ((1u << bits) - 1u);
+    return (raw * HPE_CHANNEL_MAX + maxv / IMAGE_MASK_HALF) / maxv;
 }
 
 /**
@@ -272,10 +272,10 @@ HpeImageFormat hpe_image_sniff_format(const uint8_t *data, size_t len)
 {
     if (!data)
         return HPE_IMG_UNKNOWN;
-    if (len >= 8 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G' &&
-        data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A)
+    if (len >= 8 && data[0] == PNG_SIG_BYTE0 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G' &&
+        data[4] == 0x0D && data[5] == 0x0A && data[6] == PNG_SIG_BYTE6 && data[7] == 0x0A)
         return HPE_IMG_PNG;
-    if (len >= 2 && data[0] == 0xFF && data[1] == 0xD8)
+    if (len >= 2 && data[0] == 0xFF && data[1] == JPEG_MARKER_SOI)
         return HPE_IMG_JPEG;
     if (len >= 6 && (memcmp(data, "GIF87a", 6) == 0 || memcmp(data, "GIF89a", 6) == 0))
         return HPE_IMG_GIF;
@@ -284,7 +284,7 @@ HpeImageFormat hpe_image_sniff_format(const uint8_t *data, size_t len)
     if (len >= 4) {
         uint32_t hdr = (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) |
                        ((uint32_t)data[3] << 24);
-        if (hdr == 12 || hdr == 40 || hdr == 52 || hdr == 56 || hdr == 108 || hdr == 124)
+        if (hdr == BMP_DIB_CORE || hdr == BMP_DIB_INFO || hdr == BMP_DIB_V2 || hdr == BMP_DIB_V3 || hdr == BMP_DIB_V4 || hdr == BMP_DIB_V5)
             return HPE_IMG_BMP;
     }
     return HPE_IMG_UNKNOWN;
@@ -365,14 +365,14 @@ static void bmp_read_info_dib(ByteReader *br, BmpHeader *h, int *compression)
  */
 static void bmp_read_masks(ByteReader *br, BmpHeader *h)
 {
-    if (h->dib_size >= 56) {
+    if (h->dib_size >= BMP_DIB_V3) {
         h->rmask = br_u32le(br);
         h->gmask = br_u32le(br);
         h->bmask = br_u32le(br);
         h->amask = br_u32le(br);
         h->have_masks = 1;
-    } else if (h->dib_size == 40) {
-        br->pos = 14 + 40;
+    } else if (h->dib_size == BMP_DIB_INFO) {
+        br->pos = BMP_FILE_HEADER_LEN + BMP_DIB_INFO;
         h->rmask = br_u32le(br);
         h->gmask = br_u32le(br);
         h->bmask = br_u32le(br);
@@ -408,9 +408,9 @@ static int bmp_parse_header(ByteReader *br, BmpHeader *h)
     if (br->error)
         return 0;
 
-    if (h->dib_size == 12) {
+    if (h->dib_size == BMP_DIB_CORE) {
         bmp_read_core_dib(br, h);
-    } else if (h->dib_size >= 40) {
+    } else if (h->dib_size >= BMP_DIB_INFO) {
         bmp_read_info_dib(br, h, &compression);
         if (br->error)
             return 0;
@@ -419,9 +419,9 @@ static int bmp_parse_header(ByteReader *br, BmpHeader *h)
     } else {
         return 0;
     }
-    return !br->error && h->width != 0 && h->height > 0 && h->width <= 65535u && h->height <= 65535 &&
-           (h->bpp == 1 || h->bpp == 4 || h->bpp == 8 || h->bpp == 16 || h->bpp == 24 ||
-            h->bpp == 32);
+    return !br->error && h->width != 0 && h->height > 0 && h->width <= HPE_IMAGE_DIM_MAX && h->height <= HPE_IMAGE_DIM_MAX &&
+           (h->bpp == BMP_BPP_1 || h->bpp == BMP_BPP_4 || h->bpp == BMP_BPP_8 || h->bpp == BMP_BPP_16 || h->bpp == BMP_BPP_24 ||
+            h->bpp == BMP_BPP_32);
 }
 
 /**
@@ -441,10 +441,10 @@ static int bmp_read_palette(ByteReader *br, int bpp, uint32_t dib_size, uint32_t
                             uint8_t palette[256][4])
 {
     int entries = colors_used ? (int)colors_used : (1 << bpp);
-    int entry_size = (dib_size == 12) ? 3 : 4;
+    int entry_size = (dib_size == BMP_DIB_CORE) ? BMP_ENTRY_CORE : BMP_ENTRY_INFO;
     int i = 0;
-    if (entries > 256)
-        entries = 256;
+    if (entries > HPE_IMAGE_PALETTE_MAX)
+        entries = HPE_IMAGE_PALETTE_MAX;
     for (i = 0; i < entries; i++) {
         uint32_t b = br_u8(br), g = br_u8(br), r = br_u8(br);
         if (br->error)
@@ -452,8 +452,8 @@ static int bmp_read_palette(ByteReader *br, int bpp, uint32_t dib_size, uint32_t
         palette[i][0] = (uint8_t)r;
         palette[i][1] = (uint8_t)g;
         palette[i][2] = (uint8_t)b;
-        palette[i][3] = 255;
-        if (entry_size == 4 && !br_skip(br, 1))
+        palette[i][3] = HPE_CHANNEL_MAX;
+        if (entry_size == BMP_ENTRY_INFO && !br_skip(br, 1))
             return -1;
     }
     return entries;
@@ -489,32 +489,32 @@ static void bmp_decode_row(const uint8_t *row, int width, int bpp,
         case 1:
             idx = (row[i >> 3] >> (7 - (i & 7))) & 1;
             pi = idx < palette_entries ? idx : 0;
-            dst[i] = pack_rgba(palette[pi][0], palette[pi][1], palette[pi][2], 255);
+            dst[i] = pack_rgba(palette[pi][0], palette[pi][1], palette[pi][2], HPE_CHANNEL_MAX);
             break;
         case 4:
             idx = (i & 1) ? (row[i >> 1] & 0x0F) : (row[i >> 1] >> 4);
             pi = idx < palette_entries ? idx : 0;
-            dst[i] = pack_rgba(palette[pi][0], palette[pi][1], palette[pi][2], 255);
+            dst[i] = pack_rgba(palette[pi][0], palette[pi][1], palette[pi][2], HPE_CHANNEL_MAX);
             break;
         case 8:
             idx = row[i];
             pi = idx < palette_entries ? idx : 0;
-            dst[i] = pack_rgba(palette[pi][0], palette[pi][1], palette[pi][2], 255);
+            dst[i] = pack_rgba(palette[pi][0], palette[pi][1], palette[pi][2], HPE_CHANNEL_MAX);
             break;
         case 16:
             v = (uint32_t)row[i * 2] | ((uint32_t)row[i * 2 + 1] << 8);
             dst[i] = pack_rgba(mask_extract(v, rmask), mask_extract(v, gmask),
-                               mask_extract(v, bmask), 255);
+                               mask_extract(v, bmask), HPE_CHANNEL_MAX);
             break;
         case 24:
-            dst[i] = pack_rgba(row[i * 3 + 2], row[i * 3 + 1], row[i * 3], 255);
+            dst[i] = pack_rgba(row[i * 3 + 2], row[i * 3 + 1], row[i * 3], HPE_CHANNEL_MAX);
             break;
         default: /* 32 */
             v = (uint32_t)row[i * 4] | ((uint32_t)row[i * 4 + 1] << 8) |
                 ((uint32_t)row[i * 4 + 2] << 16) | ((uint32_t)row[i * 4 + 3] << 24);
-            a = amask ? mask_extract(v, amask) : 255u;
+            a = amask ? mask_extract(v, amask) : HPE_CHANNEL_MAX;
             if (!amask && a == 0)
-                a = 255u;
+                a = HPE_CHANNEL_MAX;
             dst[i] = pack_rgba(mask_extract(v, rmask), mask_extract(v, gmask),
                                mask_extract(v, bmask), a);
             break;
@@ -537,10 +537,10 @@ static void bmp_default_masks(BmpHeader *hdr)
     if (hdr->have_masks)
         return;
     if (hdr->bpp == 16) {
-        hdr->rmask = 0x7C00u;
-        hdr->gmask = 0x03E0u;
-        hdr->bmask = 0x001Fu;
-    } else if (hdr->bpp == 32) {
+        hdr->rmask = BMP_MASK_555_R;
+        hdr->gmask = BMP_MASK_555_G;
+        hdr->bmask = BMP_MASK_555_B;
+    } else if (hdr->bpp == BMP_BPP_32) {
         hdr->rmask = 0x00FF0000u;
         hdr->gmask = 0x0000FF00u;
         hdr->bmask = 0x000000FFu;
@@ -910,7 +910,7 @@ static int gif_read_header(ByteReader *br, GifState *st)
     packed = br_u8(br);
     st->bg_index = br_u8(br);
     (void)br_u8(br); /* pixel aspect ratio */
-    if (br->error || st->width == 0 || st->height == 0 || st->width > 16384 || st->height > 16384)
+    if (br->error || st->width == 0 || st->height == 0 || st->width > HPE_IMAGE_DIM_CAP || st->height > HPE_IMAGE_DIM_CAP)
         return 0;
     st->has_gct = (packed & 0x80) != 0;
     gct_size = packed & 0x07;
@@ -921,7 +921,7 @@ static int gif_read_header(ByteReader *br, GifState *st)
             st->gct[i][0] = (uint8_t)br_u8(br);
             st->gct[i][1] = (uint8_t)br_u8(br);
             st->gct[i][2] = (uint8_t)br_u8(br);
-            st->gct[i][3] = 255;
+            st->gct[i][3] = HPE_CHANNEL_MAX;
         }
         if (br->error)
             return 0;
@@ -967,7 +967,7 @@ static void gif_fill_background(uint8_t *canvas, uint32_t width, uint32_t height
 static void gif_handle_extension(ByteReader *br)
 {
     int label = br_u8(br);
-    if (label == 0xF9) {
+    if (label == GIF_LABEL_GRAPHIC_CTL) {
         int bs = br_u8(br);
         if (bs >= 4) {
             (void)br_u8(br);    /* flags */
@@ -1011,7 +1011,7 @@ static uint8_t *gif_read_subblocks(ByteReader *br, size_t *out_len)
         if (!br_need(br, (size_t)sz))
             break;
         if (data_len + (size_t)sz > data_cap) {
-            size_t ncap = data_cap ? data_cap : 4096;
+            size_t ncap = data_cap ? data_cap : GIF_SUBBLOCK_INIT;
             uint8_t *nb = NULL;
             while (ncap < data_len + (size_t)sz)
                 ncap *= 2;
@@ -1059,7 +1059,7 @@ static void gif_paint_indices(uint8_t *canvas, uint32_t width, uint32_t ix, uint
             canvas[((size_t)dy * width + dx) * 4 + 0] = palette[idx][0];
             canvas[((size_t)dy * width + dx) * 4 + 1] = palette[idx][1];
             canvas[((size_t)dy * width + dx) * 4 + 2] = palette[idx][2];
-            canvas[((size_t)dy * width + dx) * 4 + 3] = 255;
+            canvas[((size_t)dy * width + dx) * 4 + 3] = HPE_CHANNEL_MAX;
         }
     }
 }
@@ -1077,8 +1077,8 @@ static int gif_render_frame(ByteReader *br, const GifState *st, uint8_t *canvas)
 {
     uint32_t ix = br_u16le(br), iy = br_u16le(br), iw = br_u16le(br), ih = br_u16le(br);
     int ipacked = br_u8(br);
-    int has_lct = (ipacked & 0x80) != 0;
-    int interlaced = (ipacked & 0x40) != 0;
+    int has_lct = (ipacked & GIF_PACKED_LCT) != 0;
+    int interlaced = (ipacked & GIF_PACKED_INTERLACE) != 0;
     int palette_entries = 0, min_code_size = 0, i = 0;
     uint8_t palette[256][4] = {0};
     uint8_t *data = NULL, *indices = NULL;
@@ -1094,7 +1094,7 @@ static int gif_render_frame(ByteReader *br, const GifState *st, uint8_t *canvas)
             palette[i][0] = (uint8_t)br_u8(br);
             palette[i][1] = (uint8_t)br_u8(br);
             palette[i][2] = (uint8_t)br_u8(br);
-            palette[i][3] = 255;
+            palette[i][3] = HPE_CHANNEL_MAX;
         }
     } else {
         memcpy(palette, st->gct, sizeof(palette));
@@ -1137,15 +1137,15 @@ static int gif_scan_blocks(ByteReader *br, const GifState *st, uint8_t *canvas)
         int block = br_u8(br);
         if (br->error)
             break;
-        if (block == 0x3B) /* trailer */
+        if (block == GIF_BLOCK_TRAILER) /* trailer */
             break;
-        if (block == 0x21) { /* extension */
+        if (block == GIF_BLOCK_EXT) { /* extension */
             gif_handle_extension(br);
             if (br->error)
                 break;
             continue;
         }
-        if (block != 0x2C)
+        if (block != GIF_BLOCK_IMAGE)
             break; /* not an image descriptor */
         return gif_render_frame(br, st, canvas);
     }
@@ -1324,7 +1324,7 @@ typedef struct OutBuf {
 static int outbuf_put(OutBuf *o, uint8_t b)
 {
     if (o->len >= o->cap) {
-        size_t ncap = o->cap ? o->cap * 2 : 8192;
+        size_t ncap = o->cap ? o->cap * 2 : DEFLATE_OUTBUF_INIT;
         uint8_t *nb = (uint8_t *)hpe_realloc(o->data, ncap);
         if (!nb) {
             o->oom = 1;
@@ -1384,7 +1384,7 @@ static int inf_copy_match(InflateState *s, OutBuf *o, int lsym, const HuffTable 
 {
     int length = 0, dsym = 0, distval = 0, i = 0;
     size_t from = 0;
-    if (lsym >= 29) {
+    if (lsym >= DEFLATE_LEN_SYMS) {
         s->error = 1;
         return 0;
     }
@@ -1396,7 +1396,7 @@ static int inf_copy_match(InflateState *s, OutBuf *o, int lsym, const HuffTable 
         length += e;
     }
     dsym = inf_decode(s, dist);
-    if (dsym < 0 || dsym >= 30) {
+    if (dsym < 0 || dsym >= DEFLATE_DIST_SYMS) {
         s->error = 1;
         return 0;
     }
@@ -1438,12 +1438,12 @@ static int inf_codes(InflateState *s, OutBuf *o, const HuffTable *lit, const Huf
             s->error = 1;
             return 0;
         }
-        if (sym < 256) {
+        if (sym < DEFLATE_END_OF_BLOCK) {
             if (!outbuf_put(o, (uint8_t)sym))
                 return 0;
-        } else if (sym == 256) {
+        } else if (sym == DEFLATE_END_OF_BLOCK) {
             return 1;
-        } else if (!inf_copy_match(s, o, sym - 257, dist)) {
+        } else if (!inf_copy_match(s, o, sym - DEFLATE_LEN_SYM_BASE, dist)) {
             return 0;
         }
     }
@@ -1462,17 +1462,17 @@ static int inf_fixed(InflateState *s, OutBuf *o)
     HuffTable lit = {0}, dist = {0};
     uint8_t ll[288] = {0}, dl[30] = {0};
     int i = 0;
-    for (i = 0; i < 144; i++)
+    for (i = 0; i < DEFLATE_FIXED_LIT_END; i++)
         ll[i] = 8;
-    for (; i < 256; i++)
+    for (; i < DEFLATE_END_OF_BLOCK; i++)
         ll[i] = 9;
-    for (; i < 280; i++)
+    for (; i < DEFLATE_FIXED_LIT_MID; i++)
         ll[i] = 7;
-    for (; i < 288; i++)
+    for (; i < DEFLATE_LITLEN_SYMS; i++)
         ll[i] = 8;
-    for (i = 0; i < 30; i++)
+    for (i = 0; i < DEFLATE_DIST_SYMS; i++)
         dl[i] = 5;
-    if (!huff_build(&lit, ll, 288) || !huff_build(&dist, dl, 30)) {
+    if (!huff_build(&lit, ll, DEFLATE_LITLEN_SYMS) || !huff_build(&dist, dl, DEFLATE_DIST_SYMS)) {
         s->error = 1;
         return 0;
     }
@@ -1503,7 +1503,7 @@ static int inf_read_clen(InflateState *s, HuffTable *cl, int hclen)
             return 0;
         clen[order[i]] = (uint8_t)v;
     }
-    if (!huff_build(cl, clen, 19)) {
+    if (!huff_build(cl, clen, DEFLATE_CL_LEN)) {
         s->error = 1;
         return 0;
     }
@@ -1524,14 +1524,14 @@ static int inf_read_clen(InflateState *s, HuffTable *cl, int hclen)
 static int inf_apply_repeat(InflateState *s, int sym, uint8_t *lens, int *np, int limit)
 {
     int repeat = 0, value = 0;
-    if (sym == 16) {
+    if (sym == DEFLATE_CL_REPEAT_PREV) {
         if (*np == 0) {
             s->error = 1;
             return 0;
         }
         value = lens[*np - 1];
         repeat = 3 + inf_bits(s, 2);
-    } else if (sym == 17) {
+    } else if (sym == DEFLATE_CL_REPEAT_ZERO) {
         repeat = 3 + inf_bits(s, 3);
     } else {
         repeat = 11 + inf_bits(s, 7);
@@ -1560,7 +1560,7 @@ static int inf_read_lens(InflateState *s, const HuffTable *cl, uint8_t *lens, in
                          HuffTable *lit, HuffTable *dist)
 {
     int n = 0;
-    memset(lens, 0, 320);
+    memset(lens, 0, DEFLATE_LENS_MAX);
     while (n < hlit + hdist) {
         int sym = inf_decode(s, cl);
         if (sym < 0) {
@@ -1598,10 +1598,10 @@ static int inf_dynamic(InflateState *s, OutBuf *o)
     hclen = inf_bits(s, 4);
     if (s->error)
         return 0;
-    hlit += 257;
+    hlit += DEFLATE_LEN_SYM_BASE;
     hdist += 1;
     hclen += 4;
-    if (hlit > 286 || hdist > 30) {
+    if (hlit > DEFLATE_LITLEN_SYMS || hdist > DEFLATE_DIST_SYMS) {
         s->error = 1;
         return 0;
     }
@@ -1685,11 +1685,11 @@ static int zlib_inflate(const uint8_t *data, size_t len, size_t expected, OutBuf
     flg = br_u8(&br);
     if (br.error)
         return 0;
-    if ((cmf & 0x0F) != 8) /* only the deflate method is defined */
+    if ((cmf & 0x0F) != DEFLATE_ZLIB_CMF) /* only the deflate method is defined */
         return 0;
-    if (((cmf << 8) | flg) % 31 != 0)
+    if (((cmf << 8) | flg) % DEFLATE_ZLIB_FCHECK_MOD != 0)
         return 0;
-    if (flg & 0x20)
+    if (flg & DEFLATE_ZLIB_FDICT)
         return 0; /* preset dictionary: never used by PNG */
     /* the 4-byte Adler-32 checksum sits at the *end* of the stream, after the
      * deflate data, so the compressed payload starts right here */
@@ -1804,10 +1804,10 @@ static uint32_t png_gray_value(const uint8_t *src, int x, int bit_depth)
     if (bit_depth == 8)
         return src[x];
     if (bit_depth == 4)
-        return (uint32_t)(((src[x >> 1] >> ((x & 1) ? 0 : 4)) & 0x0F) * 17u);
+        return (uint32_t)(((src[x >> 1] >> ((x & 1) ? 0 : 4)) & 0x0F) * PNG_SCALE_4BIT);
     if (bit_depth == 2)
-        return (uint32_t)(((src[x >> 2] >> (6 - 2 * (x & 3))) & 0x03) * 85u);
-    return ((src[x >> 3] >> (7 - (x & 7))) & 0x01) ? 255u : 0u;
+        return (uint32_t)(((src[x >> 2] >> (6 - 2 * (x & 3))) & 0x03) * PNG_SCALE_2BIT);
+    return ((src[x >> 3] >> (7 - (x & 7))) & 0x01) ? HPE_CHANNEL_MAX : 0u;
 }
 
 /**
@@ -1848,7 +1848,7 @@ static void png_expand_gray(const uint8_t *src, int width, int bit_depth, uint32
     int x = 0;
     for (x = 0; x < width; x++) {
         uint32_t v = png_gray_value(src, x, bit_depth);
-        uint32_t a = (have_trns_gray && v == trns_gray) ? 0u : 255u;
+        uint32_t a = (have_trns_gray && v == trns_gray) ? 0u : HPE_CHANNEL_MAX;
         dst[x] = pack_rgba(v, v, v, a);
     }
 }
@@ -1868,7 +1868,7 @@ static void png_expand_truecolor(const uint8_t *src, int width, int bit_depth,
 {
     int x = 0;
     for (x = 0; x < width; x++) {
-        uint32_t r = 0, g = 0, b = 0, a = 255;
+        uint32_t r = 0, g = 0, b = 0, a = HPE_CHANNEL_MAX;
         if (bit_depth == 16) {
             r = src[x * 6];
             g = src[x * 6 + 2];
@@ -1906,7 +1906,7 @@ static void png_expand_palette(const uint8_t *src, int width, int bit_depth, con
         if (idx >= palette_entries)
             idx = 0;
         dst[x] = pack_rgba(palette[idx * 3], palette[idx * 3 + 1], palette[idx * 3 + 2],
-                           alpha ? alpha[idx] : 255);
+                           alpha ? alpha[idx] : HPE_CHANNEL_MAX);
     }
 }
 
@@ -2078,8 +2078,8 @@ static int png_handle_ihdr(ByteReader *br, PngInfo *pi)
     (void)br_u8(br); /* filter method, always 0 */
     pi->interlace = br_u8(br);
     pi->seen_ihdr = 1;
-    if (br->error || pi->width == 0 || pi->height == 0 || pi->width > 65535u ||
-        pi->height > 65535u)
+    if (br->error || pi->width == 0 || pi->height == 0 || pi->width > HPE_IMAGE_DIM_MAX ||
+        pi->height > HPE_IMAGE_DIM_MAX)
         return 0;
     if (pi->interlace != 0 && pi->interlace != 1)
         return 0;
@@ -2109,8 +2109,8 @@ static int png_handle_ihdr(ByteReader *br, PngInfo *pi)
 static int png_handle_plte(ByteReader *br, PngInfo *pi, uint32_t clen, size_t chunk_start)
 {
     uint32_t n = clen / 3;
-    if (n > 256)
-        n = 256;
+    if (n > HPE_IMAGE_PALETTE_MAX)
+        n = HPE_IMAGE_PALETTE_MAX;
     pi->palette_entries = (int)n;
     memcpy(pi->palette, br->data + chunk_start, (size_t)n * 3);
     return 1;
@@ -2132,12 +2132,12 @@ static int png_handle_trns(ByteReader *br, PngInfo *pi, uint32_t clen, size_t ch
 {
     if (pi->color_type == 3) {
         uint32_t n = clen, i = 0;
-        if (n > 256)
-            n = 256;
-        pi->alpha = (uint8_t *)hpe_alloc(256);
+        if (n > HPE_IMAGE_PALETTE_MAX)
+            n = HPE_IMAGE_PALETTE_MAX;
+        pi->alpha = (uint8_t *)hpe_alloc(HPE_IMAGE_PALETTE_MAX);
         if (!pi->alpha)
             return 0;
-        memset(pi->alpha, 255, 256);
+        memset(pi->alpha, HPE_CHANNEL_MAX, HPE_IMAGE_PALETTE_MAX);
         for (i = 0; i < n; i++)
             pi->alpha[i] = br->data[chunk_start + i];
     } else if (pi->color_type == 0 && clen >= 2) {
@@ -2405,11 +2405,11 @@ typedef struct JpegHuff {
  *
  * @return 成功返回 1，计数不符或超限返回 0 / 1 on success, 0 when the counts disagree or exceed the limit
  */
-static int jpeg_huff_build(JpegHuff *h, const uint8_t counts[17], const uint8_t *values,
+static int jpeg_huff_build(JpegHuff *h, const uint8_t counts[JPEG_HUFF_COUNTS], const uint8_t *values,
                            int total)
 {
     int i = 0, sum = 0;
-    if (total > 256)
+    if (total > JPEG_HUFF_MAX_SYMS)
         return 0;
     memset(h->count, 0, sizeof(h->count));
     for (i = 1; i <= 16; i++) {
@@ -2493,10 +2493,10 @@ static int jpeg_bits(JpegBits *b, int need)
                 return -1;
             }
         }
-        b->bitbuf |= (uint32_t)c << (24 - b->bitcnt);
+        b->bitbuf |= (uint32_t)c << (DEFLATE_BITBUF_HIGH - b->bitcnt);
         b->bitcnt += 8;
     }
-    v = (int)((b->bitbuf >> (32 - need)) & ((1u << need) - 1u));
+    v = (int)((b->bitbuf >> (DEFLATE_BITBUF_BITS - need)) & ((1u << need) - 1u));
     b->bitbuf <<= need;
     b->bitcnt -= need;
     return v;
@@ -2584,7 +2584,7 @@ static void jpeg_idct(const int *in, uint8_t *out, int stride, const int *quant)
     float blk[64] = {0}, tmp[64] = {0};
     int i = 0, k = 0, x = 0, y = 0;
 
-    for (i = 0; i < 64; i++)
+    for (i = 0; i < JPEG_BLOCK_COEFFS; i++)
         blk[i] = (float)(in[i] * (quant ? quant[i] : 1));
 
     /* rows: transform across u for every row y */
@@ -2602,13 +2602,13 @@ static void jpeg_idct(const int *in, uint8_t *out, int stride, const int *quant)
             float s = 0.0f;
             for (k = 0; k < 8; k++)
                 s += k_jpeg_idct_m[y][k] * tmp[k * 8 + x];
-            s += 128.0f;
+            s += JPEG_LEVEL_SHIFT;
             {
                 int v = (int)floorf(s + 0.5f);
                 if (v < 0)
                     v = 0;
-                if (v > 255)
-                    v = 255;
+                if (v > HPE_CHANNEL_MAX)
+                    v = HPE_CHANNEL_MAX;
                 out[(size_t)y * stride + x] = (uint8_t)v;
             }
         }
@@ -2721,14 +2721,14 @@ typedef struct JpegScan {
 static int jpeg_parse_sof(JpegState *st, ByteReader *br, int marker)
 {
     int i = 0, ncomp = 0;
-    st->progressive = (marker == 0xC2);
+    st->progressive = (marker == JPEG_MARKER_SOF2);
     (void)br_u8(br); /* sample precision, 8 or 12 */
     st->height = (int)br_u16be(br);
     st->width = (int)br_u16be(br);
     ncomp = br_u8(br);
     if (br->error || ncomp < 1 || ncomp > JPEG_MAX_COMPONENTS)
         return 0;
-    if (st->width <= 0 || st->height <= 0 || st->width > 65535 || st->height > 65535)
+    if (st->width <= 0 || st->height <= 0 || st->width > HPE_IMAGE_DIM_MAX || st->height > HPE_IMAGE_DIM_MAX)
         return 0;
     st->ncomp = ncomp;
     st->max_h = st->max_v = 1;
@@ -2768,7 +2768,7 @@ static void jpeg_parse_dqt(JpegState *st, ByteReader *br, size_t seg_end)
         int k = 0;
         if (tq > 3)
             break;
-        for (k = 0; k < 64; k++) {
+        for (k = 0; k < JPEG_BLOCK_COEFFS; k++) {
             int v = prec ? (int)br_u16be(br) : br_u8(br);
             st->quant[tq][k_jpeg_zigzag[k]] = v;
         }
@@ -2791,7 +2791,7 @@ static void jpeg_parse_dht(JpegState *st, ByteReader *br, size_t seg_end)
         int tc_th = br_u8(br);
         int tc = (tc_th >> 4) & 0x0F;
         int th = tc_th & 0x0F;
-        uint8_t counts[17] = {0};
+        uint8_t counts[JPEG_HUFF_COUNTS] = {0};
         uint8_t values[256] = {0};
         int total = 0, k = 0;
         if (th > 3 || tc > 1)
@@ -2801,7 +2801,7 @@ static void jpeg_parse_dht(JpegState *st, ByteReader *br, size_t seg_end)
             counts[k] = (uint8_t)br_u8(br);
         for (k = 1; k <= 16; k++)
             total += counts[k];
-        if (total > 256 || br->pos + (size_t)total > seg_end)
+        if (total > JPEG_HUFF_MAX_SYMS || br->pos + (size_t)total > seg_end)
             break;
         for (k = 0; k < total; k++)
             values[k] = (uint8_t)br_u8(br);
@@ -2851,10 +2851,10 @@ static int jpeg_init_grids(JpegState *st)
                 st->comps[i].bx = 1;
             if (st->comps[i].by < 1)
                 st->comps[i].by = 1;
-            if ((size_t)st->comps[i].bx > 65535u || (size_t)st->comps[i].by > 65535u)
+            if ((size_t)st->comps[i].bx > HPE_IMAGE_DIM_MAX || (size_t)st->comps[i].by > HPE_IMAGE_DIM_MAX)
                 return 0;
             st->comps[i].coeff = (int *)hpe_calloc(
-                (size_t)st->comps[i].bx * st->comps[i].by * 64, sizeof(int));
+                (size_t)st->comps[i].bx * st->comps[i].by * JPEG_BLOCK_COEFFS, sizeof(int));
             if (!st->comps[i].coeff)
                 return 0;
         }
@@ -2940,7 +2940,7 @@ static int jpeg_decode_block_seq(JpegState *st, const JpegScan *sc, JpegBits *bi
                                  int cc, int *blk)
 {
     int s = 0, k = 0;
-    memset(blk, 0, 64 * sizeof(int));
+    memset(blk, 0, JPEG_BLOCK_COEFFS * sizeof(int));
     if (!st->huff_dc_valid[sc->dc[ci]] || !st->huff_ac_valid[sc->ac[ci]])
         return 0;
     s = jpeg_huff_decode(bits, &st->huff_dc[sc->dc[ci]]);
@@ -2948,7 +2948,7 @@ static int jpeg_decode_block_seq(JpegState *st, const JpegScan *sc, JpegBits *bi
         return 0;
     st->comps[cc].dc_pred += jpeg_extend(bits, s);
     blk[0] = st->comps[cc].dc_pred;
-    for (k = 1; k < 64;) {
+    for (k = 1; k < JPEG_BLOCK_COEFFS;) {
         int rs = jpeg_huff_decode(bits, &st->huff_ac[sc->ac[ci]]);
         int r = 0, sz = 0;
         if (rs < 0)
@@ -2963,7 +2963,7 @@ static int jpeg_decode_block_seq(JpegState *st, const JpegScan *sc, JpegBits *bi
             break; /* EOB */
         }
         k += r;
-        if (k > 63)
+        if (k > JPEG_BLOCK_MAX_COEFF)
             break;
         blk[k_jpeg_zigzag[k]] = jpeg_extend(bits, sz);
         k++;
@@ -3237,7 +3237,7 @@ static int jpeg_scan_component(JpegState *st, JpegScan *sc, JpegBits *bits, int 
             if (bx >= st->comps[cc].tw || by >= st->comps[cc].th)
                 blk = scratch;
             else
-                blk = st->comps[cc].coeff + ((size_t)by * st->comps[cc].bx + bx) * 64;
+                blk = st->comps[cc].coeff + ((size_t)by * st->comps[cc].bx + bx) * JPEG_BLOCK_COEFFS;
             if (!jpeg_decode_block(st, sc, bits, ci, cc, blk))
                 return 0;
         }
@@ -3259,7 +3259,7 @@ static void jpeg_restart(JpegState *st, JpegScan *sc, JpegBits *bits)
     int ci = 0;
     while (!bits->eof && bits->marker == 0)
         jpeg_bits(bits, 1);
-    if (bits->marker >= 0xD0 && bits->marker <= 0xD7)
+    if (bits->marker >= JPEG_MARKER_RST0 && bits->marker <= JPEG_MARKER_RST7)
         bits->br.pos += 2; /* skip 0xFF and the marker byte */
     bits->eof = 0;
     bits->marker = 0;
@@ -3343,7 +3343,7 @@ static int jpeg_idct_planes(JpegState *st, uint8_t **planes, int *plane_w)
         plane_w[c] = cw;
         for (byi = 0; byi < st->comps[c].by; byi++) {
             for (bxi = 0; bxi < st->comps[c].bx; bxi++) {
-                const int *blk = st->comps[c].coeff + ((size_t)byi * st->comps[c].bx + bxi) * 64;
+                const int *blk = st->comps[c].coeff + ((size_t)byi * st->comps[c].bx + bxi) * JPEG_BLOCK_COEFFS;
                 jpeg_idct(blk, planes[c] + (size_t)byi * 8 * cw + (size_t)bxi * 8, cw,
                           st->quant_valid[st->comps[c].tq] ? st->quant[st->comps[c].tq] : NULL);
             }
@@ -3372,7 +3372,7 @@ static void jpeg_lerp_pos(int o, int s, int src_n, int *idx, int *f)
         return;
     }
     *idx = n / den;
-    *f = (n - *idx * den) * 256 / den;
+    *f = (n - *idx * den) * JPEG_FRAC_ONE / den;
     if (*idx >= src_n - 1) {
         *idx = src_n - 1;
         *f = 0;
@@ -3392,7 +3392,7 @@ static uint8_t jpeg_lerp(uint8_t a, uint8_t b, int f)
 {
     if (!f)
         return a;
-    return (uint8_t)(((256 - f) * a + f * b + 128) >> 8);
+    return (uint8_t)(((JPEG_FRAC_ONE - f) * a + f * b + IMAGE_CHANNEL_HALF) >> 8);
 }
 
 /**
@@ -3510,29 +3510,29 @@ static void jpeg_to_rgb(JpegState *st, uint8_t **planes, const int *plane_w, uin
     for (y = 0; y < st->height; y++) {
         for (x = 0; x < st->width; x++) {
             int yy = planes[yc][(size_t)y * plane_w[yc] + x];
-            int cb = 128, cr = 128;
+            int cb = IMAGE_CHROMA_MID, cr = IMAGE_CHROMA_MID;
             int r = 0, g = 0, b = 0;
             if (cbc >= 0)
                 cb = planes[cbc][(size_t)y * plane_w[cbc] + x];
             if (crc >= 0)
                 cr = planes[crc][(size_t)y * plane_w[crc] + x];
-            r = yy + ((cr - 128) * 1436) / 1024;
-            g = yy - ((cb - 128) * 352 + (cr - 128) * 731) / 1024;
-            b = yy + ((cb - 128) * 1815) / 1024;
+            r = yy + ((cr - IMAGE_CHROMA_MID) * JPEG_CR_TO_R) / IMAGE_CHROMA_FIXED;
+            g = yy - ((cb - IMAGE_CHROMA_MID) * JPEG_CB_TO_G + (cr - IMAGE_CHROMA_MID) * JPEG_CR_TO_G) / IMAGE_CHROMA_FIXED;
+            b = yy + ((cb - IMAGE_CHROMA_MID) * JPEG_CB_TO_B) / IMAGE_CHROMA_FIXED;
             if (r < 0)
                 r = 0;
-            if (r > 255)
-                r = 255;
+            if (r > HPE_CHANNEL_MAX)
+                r = HPE_CHANNEL_MAX;
             if (g < 0)
                 g = 0;
-            if (g > 255)
-                g = 255;
+            if (g > HPE_CHANNEL_MAX)
+                g = HPE_CHANNEL_MAX;
             if (b < 0)
                 b = 0;
-            if (b > 255)
-                b = 255;
+            if (b > HPE_CHANNEL_MAX)
+                b = HPE_CHANNEL_MAX;
             pixels[(size_t)y * st->width + x] =
-                pack_rgba((uint32_t)r, (uint32_t)g, (uint32_t)b, 255);
+                pack_rgba((uint32_t)r, (uint32_t)g, (uint32_t)b, HPE_CHANNEL_MAX);
         }
     }
 }
@@ -3554,9 +3554,9 @@ static int jpeg_parse_segments(JpegState *st, ByteReader *br)
         size_t seg_end = 0;
         if (marker < 0)
             return 0;
-        if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7))
+        if (marker == JPEG_MARKER_SOI || marker == JPEG_MARKER_TEM || (marker >= JPEG_MARKER_RST0 && marker <= JPEG_MARKER_RST7))
             continue;
-        if (marker == 0xD9) {
+        if (marker == JPEG_MARKER_EOI) {
             /* end of image: normal once at least one scan has been decoded,
              * premature before that */
             return st->have_scan;
@@ -3568,18 +3568,18 @@ static int jpeg_parse_segments(JpegState *st, ByteReader *br)
         if (seg_end > br->len)
             return 0;
 
-        if (marker == 0xC0 || marker == 0xC1 || marker == 0xC2) {
+        if (marker == JPEG_MARKER_SOF0 || marker == JPEG_MARKER_SOF1 || marker == JPEG_MARKER_SOF2) {
             if (!jpeg_parse_sof(st, br, marker))
                 return 0;
-        } else if (marker == 0xDB) {
+        } else if (marker == JPEG_MARKER_DQT) {
             jpeg_parse_dqt(st, br, seg_end);
-        } else if (marker == 0xC4) {
+        } else if (marker == JPEG_MARKER_DHT) {
             jpeg_parse_dht(st, br, seg_end);
-        } else if (marker == 0xDD) {
+        } else if (marker == JPEG_MARKER_DRI) {
             st->restart_interval = (int)br_u16be(br);
             if (br->error)
                 return 0;
-        } else if (marker == 0xDA) {
+        } else if (marker == JPEG_MARKER_SOS) {
             size_t entropy_start = 0;
             if (!jpeg_do_scan(st, br, &entropy_start))
                 return 0;
@@ -3738,7 +3738,7 @@ static uint32_t scale_sample(const HpeImage *src, int x0, int y0, int x1, int y1
         (float)((p01 >> 8) & 0xFF) * w01 + (float)((p11 >> 8) & 0xFF) * w11;
     b = (float)(p00 & 0xFF) * w00 + (float)(p10 & 0xFF) * w10 + (float)(p01 & 0xFF) * w01 +
         (float)(p11 & 0xFF) * w11;
-    wa = wsum / 255.0f;
+    wa = wsum / HPE_CHANNEL_MAXF;
     return pack_rgba((uint32_t)((r / wsum) + 0.5f), (uint32_t)((g / wsum) + 0.5f),
                      (uint32_t)((b / wsum) + 0.5f), (uint32_t)(wa + 0.5f));
 }

@@ -116,8 +116,8 @@ static int canvas_attr_size(const HpeDomNode *node, const char *name, int fallba
     n = atoi(v);
     if (n < 1)
         n = 1;
-    if (n > 4096)
-        n = 4096;
+    if (n > HPE_CANVAS_DIM_MAX)
+        n = HPE_CANVAS_DIM_MAX;
     return n;
 }
 
@@ -141,8 +141,8 @@ HpeCanvas *hpe_canvas_get(HpeDomNode *node)
     c = hpe_canvas_find(node);
     if (c)
         return c;
-    w = canvas_attr_size(node, "width", 300);
-    h = canvas_attr_size(node, "height", 150);
+    w = canvas_attr_size(node, "width", HPE_CANVAS_DEFAULT_W);
+    h = canvas_attr_size(node, "height", HPE_CANVAS_DEFAULT_H);
     c = (HpeCanvas *)hpe_calloc(1, sizeof(*c));
     canvas_init_state(c);
     hpe_pixmap_init(&c->pm, w, h);
@@ -256,26 +256,26 @@ static void canvas_put_pixel(HpeCanvas *c, int x, int y, HpeColor col)
     src = ((uint32_t)col.a << 24) | ((uint32_t)col.r << 16) |
           ((uint32_t)col.g << 8) | (uint32_t)col.b;
     dst = c->pm.pixels[(size_t)y * (size_t)c->pm.width + (size_t)x];
-    if (col.a == 255 || ((dst >> 24) & 0xff) == 0) {
+    if (col.a == HPE_CHANNEL_MAX || ((dst >> 24) & 0xff) == 0) {
         c->pm.pixels[(size_t)y * (size_t)c->pm.width + (size_t)x] = src;
         return;
     }
     sa = (src >> 24) & 0xff;
     da = (dst >> 24) & 0xff;
-    a = sa + da * (255 - sa) / 255;
+    a = sa + da * (HPE_CHANNEL_MAX - sa) / HPE_CHANNEL_MAX;
     if (a == 0) {
         c->pm.pixels[(size_t)y * (size_t)c->pm.width + (size_t)x] = 0;
         return;
     }
     sr = (src >> 16) & 0xff;
     dr = (dst >> 16) & 0xff;
-    r = (sr * sa + dr * da * (255 - sa) / 255) / a;
+    r = (sr * sa + dr * da * (HPE_CHANNEL_MAX - sa) / HPE_CHANNEL_MAX) / a;
     sr = (src >> 8) & 0xff;
     dr = (dst >> 8) & 0xff;
-    g = (sr * sa + dr * da * (255 - sa) / 255) / a;
+    g = (sr * sa + dr * da * (HPE_CHANNEL_MAX - sa) / HPE_CHANNEL_MAX) / a;
     sr = src & 0xff;
     dr = dst & 0xff;
-    b = (sr * sa + dr * da * (255 - sa) / 255) / a;
+    b = (sr * sa + dr * da * (HPE_CHANNEL_MAX - sa) / HPE_CHANNEL_MAX) / a;
     out = (a << 24) | (r << 16) | (g << 8) | b;
     c->pm.pixels[(size_t)y * (size_t)c->pm.width + (size_t)x] = out;
 }
@@ -599,9 +599,43 @@ void hpe_canvas_line_to(HpeCanvas *c, float x, float y)
 }
 
 /**
+ * @brief 把起止角之差规约为规范允许的扫掠角 / Normalise the start-to-end angle difference into a spec-legal sweep
+ *
+ * @details 按 WHATWG canvas 规范，一段弧的扫掠角绝对值永不超过 2π：`|a1-a0| >= 2π` 时整段退化为整圆（取 ±2π）；否则按绘制方向把差值补成同向的角。用一次 `fmodf` 求余替代反复增减 2π，避免角度量级大到 2π 小于一个 ULP 时浮点减法不再改变数值、`while` 永不退出。
+ *          Per the WHATWG canvas spec an arc's sweep magnitude never exceeds 2π: when `|a1-a0| >= 2π` it degenerates to a full circle (±2π); otherwise the difference is folded into the drawing direction. A single `fmodf` replaces the repeated ±2π loop, which stops making progress once the angle is large enough that 2π is below one ULP.
+ *
+ * @param[in] a0 起始角（弧度）/ Start angle in radians
+ * @param[in] a1 终止角（弧度）/ End angle in radians
+ * @param[in] ccw 逆时针为 1、顺时针为 0 / 1 for counter-clockwise, 0 for clockwise
+ *
+ * @return 规约后的扫掠角，符号与绘制方向一致 / The normalised sweep, signed along the drawing direction
+ *
+ * @note 返回值恒落在 `[-2π, 2π]`；任何输入都不会触发循环 / The result always lies within `[-2π, 2π]`; no input can spin a loop
+ *
+ * @see hpe_canvas_arc
+ */
+static float canvas_arc_sweep(float a0, float a1, int ccw)
+{
+    float two_pi = 2.0f * (float)M_PI;
+    float d = a1 - a0;
+    if (!ccw) {
+        if (d >= two_pi)
+            return two_pi; /* whole circle / 整圆 */
+        if (d >= 0.0f)
+            return d;
+        return two_pi - fmodf(-d, two_pi);
+    }
+    if (d <= -two_pi)
+        return -two_pi; /* whole circle / 整圆 */
+    if (d <= 0.0f)
+        return d;
+    return -(two_pi - fmodf(d, two_pi));
+}
+
+/**
  * @brief 把一段圆弧细分为路径点追加到当前路径 / Tessellate an arc into path points on the current path
  *
- * @details 按弧长取步数（夹取到 3..128），每步用 cos/sin 采样一点；首点视路径状态用 move_to，其余用 line_to / Steps are derived from arc length (clamped to 3..128) and each step samples one point with cos/sin; the first point uses move_to when the path is empty, the rest use line_to
+ * @details 先用 canvas_arc_sweep 把起止角之差规约到 `[-2π, 2π]`，再按弧长取步数（夹取到 3..128），每步用 cos/sin 采样一点；首点视路径状态用 move_to，其余用 line_to / The start-to-end difference is first normalised to `[-2π, 2π]` by canvas_arc_sweep, then steps are derived from arc length (clamped to 3..128) and each step samples one point with cos/sin; the first point uses move_to when the path is empty, the rest use line_to
  *
  * @param[in,out] c 绘制表面 / The drawing surface
  * @param[in]     x 圆心 X（用户空间）/ Arc centre X in user space
@@ -619,16 +653,11 @@ void hpe_canvas_arc(HpeCanvas *c, float x, float y, float r, float a0, float a1,
     int i = 0, n = 0;
     if (!c || r <= 0.0f)
         return;
-    sweep = a1 - a0;
-    if (!ccw) {
-        while (sweep <= 0.0f) sweep += 2.0f * (float)M_PI;
-    } else {
-        while (sweep >= 0.0f) sweep -= 2.0f * (float)M_PI;
-    }
+    sweep = canvas_arc_sweep(a0, a1, ccw);
     steps = fabsf(sweep) * r * 0.5f;
     n = (int)steps;
     if (n < 3) n = 3;
-    if (n > 128) n = 128;
+    if (n > HPE_CANVAS_ARC_STEPS_MAX) n = HPE_CANVAS_ARC_STEPS_MAX;
     for (i = 0; i <= n; i++) {
         t = (float)i / (float)n;
         ang = a0 + sweep * t;

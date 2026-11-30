@@ -10,6 +10,18 @@
 
 #include "hpe_css.h"
 
+/* 三次贝塞尔采样：CSS 的 `cubic-bezier` 没有解析解，按参数 t 均匀采样若干点再查表 /
+ * A cubic bezier has no closed form in CSS, so it is sampled at this many uniform
+ * values of t and looked up afterwards. */
+#define HPE_CSS_BEZIER_SAMPLES 32
+
+/* 三次贝塞尔基函数求导后的系数：B'(t) = 3(1-t)²x₁ + 6(1-t)t(x₂-x₁) + 3t²(1-x₂)。
+ * 这三个常数是基函数展开的固定系数，不是可调的缓动参数。
+ * Coefficients of the differentiated cubic-bezier basis function
+ * `B'(t) = 3(1-t)^2*x1 + 6(1-t)t*(x2-x1) + 3t^2*(1-x2)`; fixed by the basis, not
+ * tunable easing parameters. */
+#define HPE_CSS_BEZIER_DERIV_B 6.0f
+
 /* ---------- declaration parsing ---------- */
 
 /**

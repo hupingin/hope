@@ -6,6 +6,18 @@
 #include "platform/hpe_platform.h"
 #include "render/hpe_pixmap.h"
 
+/* 投影柔化的同心层数上限：每层 alpha 递减，层数越多越接近高斯模糊，
+ * 超过此值视觉收益消失而填充成本线性上升 / Upper bound on the concentric
+ * rings used to approximate a gaussian shadow blur. */
+#define HPE_SHADOW_RINGS_MAX 24
+
+/* 覆盖率低于此值视为全透明，跳过混合 / Coverage below this counts as fully transparent. */
+
+/* 通道值等于满量程（`HPE_CHANNEL_MAX`）即完全不透明，可跳过混合直接覆盖 /
+ * A channel at full scale (`HPE_CHANNEL_MAX`) means the pixel is opaque, so the blend
+ * can be skipped and the source written directly. */
+#define HPE_ALPHA_OPAQUE 255
+
 /**
  * @brief 用纯色填充一个矩形 / Fill a rectangle with a solid colour
  *

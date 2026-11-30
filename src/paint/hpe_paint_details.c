@@ -8,6 +8,9 @@
 /* triangle geometry: 8px wide, sits in the left gutter before the summary text */
 #define MARKER_W 8.0f
 #define MARKER_PAD 6.0f
+/* 缺省标记字号：未指定 `font-size` 时的三角形边长 / Default marker size used when no
+ * `font-size` is available. */
+#define HPE_DETAILS_MARKER_PX 16.0f
 
 /* the one dialog currently acting as a modal top layer (frame-scoped) */
 static HpeDomNode *g_modal_dialog = NULL;
@@ -86,7 +89,7 @@ void hpe_paint_summary_marker(HpePixmap *pm, const HpeBox *box, HpeRect bb, int 
         return;
     size = box->style.font_size;
     if (size <= 0.0f)
-        size = 16.0f;
+        size = HPE_DETAILS_MARKER_PX;
     /* centre the triangle vertically on the first line's baseline */
     y = bb.y + (size - MARKER_W) * 0.5f;
     /* summary has padding-left:18px; place the marker inside the left gutter,

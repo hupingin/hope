@@ -11,6 +11,42 @@
 #define VK_F5_CODE 0x74
 #define VK_ESCAPE_CODE 0x1B
 
+/* 导出的 BMP 文件头布局（BITMAPFILEHEADER + BITMAPINFOHEADER，共 54 字节）/
+ * Layout of the exported BMP headers: BITMAPFILEHEADER plus BITMAPINFOHEADER,
+ * 54 bytes in total. */
+#define BMP_FILE_HEADER_BYTES 54
+#define BMP_INFO_HEADER_BYTES 40
+#define BMP_PLANES 1
+#define BMP_BITS_PER_PIXEL 32
+/* BMP 头内部字段偏移 / Field offsets inside the BMP headers. */
+#define BMP_OFF_FILE_SIZE 2    /* `bfSize`：文件总字节数 / Total file size in bytes */
+#define BMP_OFF_PIXEL_DATA 10  /* `bfOffBits`：像素数据起始偏移 / Offset of the pixel array */
+#define BMP_OFF_INFO_SIZE 14   /* `biSize`：信息头自身长度 / Size of the info header */
+#define BMP_OFF_WIDTH 18       /* `biWidth` / `biWidth` */
+#define BMP_OFF_HEIGHT 22      /* `biHeight`：正数表示行自下而上 / `biHeight`, positive means bottom-up rows */
+#define BMP_OFF_PLANES 26      /* `biPlanes` / `biPlanes` */
+#define BMP_OFF_BPP 28         /* `biBitCount` / `biBitCount` */
+#define BMP_OFF_IMAGE_SIZE 34  /* `biSizeImage`：像素数据字节数 / Byte count of the pixel array */
+
+/* 无头测试钩子的缺省指针落点与滚轮每格的像素步长 / Default pointer position
+ * for headless hooks and the pixel step of one wheel notch. */
+#define TEST_POINTER_X 100
+#define TEST_POINTER_Y 200
+#define WHEEL_STEP_PX 48.0f
+
+/* 合成点击导航按钮时的落点：CHROME_PAD(10) 起，每按钮前进
+ * NAV_BTN_W(28) + NAV_BTN_GAP(4)，再加半宽 14 取到按钮中心。
+ * Synthesised nav-button click position: starting at `CHROME_PAD(10)`, advancing by
+ * `NAV_BTN_W(28) + NAV_BTN_GAP(4)` per button, plus a half width of 14 to reach the
+ * button centre. */
+#define TEST_NAV_ORIGIN_X 10
+#define TEST_NAV_BTN_STEP 32
+#define TEST_NAV_BTN_HALF 14
+
+/* 缺省窗口尺寸 / Default window size. */
+#define MAIN_WINDOW_W 1000
+#define MAIN_WINDOW_H 700
+
 /**
  * @brief 独立运行一个 JS 脚本文件（开发辅助）/ Run a standalone JS script file (development helper)
  *
@@ -91,7 +127,7 @@ static void put_u32(unsigned char *p, uint32_t v)
 static int write_bmp(const char *path, const HpePixmap *pm)
 {
     FILE *f = NULL;
-    unsigned char header[54] = {0};
+    unsigned char header[BMP_FILE_HEADER_BYTES] = {0};
     uint32_t image_size = 0;
     int y = 0;
 
@@ -105,14 +141,14 @@ static int write_bmp(const char *path, const HpePixmap *pm)
     memset(header, 0, sizeof(header));
     header[0] = 'B';
     header[1] = 'M';
-    put_u32(header + 2, 54 + image_size);
-    put_u32(header + 10, 54);
-    put_u32(header + 14, 40);
-    put_u32(header + 18, (uint32_t)pm->width);
-    put_u32(header + 22, (uint32_t)pm->height); /* positive: bottom-up rows */
-    header[26] = 1;
-    header[28] = 32;
-    put_u32(header + 34, image_size);
+    put_u32(header + BMP_OFF_FILE_SIZE, BMP_FILE_HEADER_BYTES + image_size);
+    put_u32(header + BMP_OFF_PIXEL_DATA, BMP_FILE_HEADER_BYTES);
+    put_u32(header + BMP_OFF_INFO_SIZE, BMP_INFO_HEADER_BYTES);
+    put_u32(header + BMP_OFF_WIDTH, (uint32_t)pm->width);
+    put_u32(header + BMP_OFF_HEIGHT, (uint32_t)pm->height); /* positive: bottom-up rows */
+    header[BMP_OFF_PLANES] = BMP_PLANES;
+    header[BMP_OFF_BPP] = BMP_BITS_PER_PIXEL;
+    put_u32(header + BMP_OFF_IMAGE_SIZE, image_size);
     fwrite(header, 1, sizeof(header), f);
     for (y = pm->height - 1; y >= 0; y--) {
         const unsigned char *row = (const unsigned char *)pm->pixels + (size_t)y * pm->stride;
@@ -213,7 +249,7 @@ static void app_scroll(void *user, float lines)
 static void app_scroll_h(void *user, float delta)
 {
     App *app = (App *)user;
-    int dx = (int)(delta * 48.0f);
+    int dx = (int)(delta * WHEEL_STEP_PX);
     hpe_engine_wheel_event_ex(app->engine, app->mouse_x, app->mouse_y, dx, 0, 0, 0, 0);
     hpe_window_invalidate(app->window);
 }
@@ -952,7 +988,7 @@ static void hook_test_events(HpeEngine *engine)
     const char *at = getenv("HOPE_TEST_EVENT_AT");
     char buf[512] = {0};
     char *tok = NULL;
-    int px = 100, py = 200;
+    int px = TEST_POINTER_X, py = TEST_POINTER_Y;
     if (!spec || !*spec)
         return;
     if (at && *at)
@@ -971,7 +1007,7 @@ static void hook_test_events(HpeEngine *engine)
             hpe_engine_key_event(engine, arg, arg, 0, 2, 0);
         else if (!strncmp(tok, "wheel", 5)) {
             if (colon && sscanf(colon + 1, "%d,%d", &dx, &dy) >= 1)
-                hpe_engine_wheel_event(engine, px, py, dx, (float)dy / 48.0f, 0);
+                hpe_engine_wheel_event(engine, px, py, dx, (float)dy / WHEEL_STEP_PX, 0);
         } else if (!strncmp(tok, "move", 4)) {
             hpe_engine_mouse_move(engine, px, py);
         } else if (!strncmp(tok, "scroll", 6)) {
@@ -1086,7 +1122,7 @@ static void hook_test_nav_click(HpeEngine *engine)
     for (tok = strtok(buf, ";"); tok; tok = strtok(NULL, ";")) {
         int i = atoi(tok);
         /* CHROME_PAD 10 + i * (NAV_BTN_W 28 + NAV_BTN_GAP 4), centre of a 28px box */
-        int x = 10 + i * 32 + 14;
+        int x = TEST_NAV_ORIGIN_X + i * TEST_NAV_BTN_STEP + TEST_NAV_BTN_HALF;
         if (i >= 0 && i < 3)
             synth_click(engine, x, ADDR_TEST_Y, 0);
     }
@@ -1253,7 +1289,7 @@ static int run_headless(HpeEngine *engine, const Options *o)
         for (n = 1; n < o->bench; n++)
             hpe_engine_render(engine);
         t_last = hpe_time_seconds();
-        avg = (t_last - t0) * 1000.0 / (o->bench - 1);
+        avg = (t_last - t0) * HPE_SEC_TO_MS / (o->bench - 1);
         fprintf(stderr, "bench: %d repaints, avg paint %.4f ms\n", o->bench - 1, avg);
     }
     if (o->dump) {
@@ -1336,8 +1372,8 @@ int main(int argc, char **argv)
 
     hpe_js_gc_capture_main_base(); /* outermost frame = GC stack scan bound */
     memset(&o, 0, sizeof(o));
-    o.width = 1000;
-    o.height = 700;
+    o.width = MAIN_WINDOW_W;
+    o.height = MAIN_WINDOW_H;
     rc = parse_args(argc, argv, &o);
     if (rc >= 0)
         return rc;

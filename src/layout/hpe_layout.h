@@ -6,6 +6,62 @@
 #include "dom/hpe_dom.h"
 #include "render/hpe_font.h"
 
+/* 布局尺寸保护上限：盒宽高超过即夹取，避免病态样式撑爆内存 / Layout dimension guard. */
+#define HPE_LAYOUT_DIM_CAP 4096
+
+/* 表单控件的固有尺寸（对齐浏览器缺省值）/ Intrinsic sizes of form controls,
+ * mirroring the browser defaults. */
+#define HPE_FORM_DEFAULT_W 170        /* 文本类控件宽 / Text-like control width */
+#define HPE_FORM_DEFAULT_H 22         /* 文本类控件高 / Text-like control height */
+#define HPE_FORM_CHECK_PX 13          /* 复选/单选框边长 / Checkbox and radio box size */
+#define HPE_FORM_RANGE_W 130          /* 滑块宽 / Range slider width */
+#define HPE_FORM_RANGE_H 16           /* 滑块高 / Range slider height */
+#define HPE_FORM_COLOR_W 44           /* 取色器宽 / Colour picker width */
+#define HPE_FORM_COLOR_H 23           /* 取色器高 / Colour picker height */
+#define HPE_FORM_FILE_W 210           /* 文件选择宽 / File input width */
+#define HPE_FORM_FILE_H 22            /* 文件选择高 / File input height */
+#define HPE_FORM_PROGRESS_W 160       /* 进度条宽 / Progress bar width */
+#define HPE_FORM_METER_W 120          /* 度量条宽 / Meter width */
+#define HPE_FORM_BAR_H 16             /* 进度/度量条高 / Progress and meter bar height */
+#define HPE_FORM_TEXT_SIZE_MAX 200    /* `size` 属性参与固有宽计算的上限 / Largest `size` attribute that still drives the intrinsic width */
+#define HPE_FORM_CHAR_ADVANCE 9       /* 文本控件每字符平均步进（像素）/ Average per-character advance used for the text-family hint */
+#define HPE_FORM_TEXT_PADDING 17      /* 文本控件的左右内边距合计（像素）/ Combined horizontal padding of the text family */
+
+/* canvas 固有尺寸（HTML 缺省 300×150）/ Intrinsic canvas size, the HTML default. */
+#define HPE_CANVAS_INTRINSIC_W 300
+#define HPE_CANVAS_INTRINSIC_H 150
+
+/* 内联布局最多同时打开的匿名内联盒数：超出则拒收，防止深嵌套栈溢出 /
+ * Largest number of simultaneously open inline boxes; deeper nesting is rejected. */
+#define HPE_INLINE_OPEN_MAX 24
+
+/* ---------------- 东亚文字区段 / East-Asian script ranges ----------------
+ * 判断「要不要按表意文字走整字折行、竖排时是否直立」所用的码点区间。区间端点
+ * 本身就是语义，直接读是十六进制数、看不出指哪一族文字，故统一命名。
+ * Code-point ranges used to decide integral wrapping and upright vertical
+ * orientation. The endpoints *are* the semantics — as bare hex they do not say
+ * which script they cover — so they are named here.
+ */
+#define HPE_UNI_HANGUL_JAMO_LO 0x1100    /* 谚文字母区段起点 / Start of the Hangul Jamo block */
+#define HPE_UNI_HANGUL_JAMO_HI 0x11FF    /* 谚文字母区段终点 / End of the Hangul Jamo block */
+#define HPE_UNI_CJK_RADICAL_LO 0x2E80    /* 部首 + 假名 + 注音 + 汉字统一表意区段起点 / Start of the radical, kana and CJK ideograph run */
+#define HPE_UNI_CJK_RADICAL_HI 0xA4CF    /* 上述区段终点（其后为彝文，不算表意整体）/ End of that run; Yi follows and is not part of it */
+#define HPE_UNI_HANGUL_SYLLABLE_LO 0xAC00 /* 谚文音节区段起点 / Start of the precomposed Hangul syllables */
+#define HPE_UNI_HANGUL_SYLLABLE_HI 0xD7AF /* 谚文音节区段终点 / End of the precomposed Hangul syllables */
+#define HPE_UNI_CJK_COMPAT_LO 0xF900     /* CJK 兼容表意区段起点 / Start of the CJK compatibility ideographs */
+#define HPE_UNI_CJK_COMPAT_HI 0xFAFF     /* CJK 兼容表意区段终点 / End of the CJK compatibility ideographs */
+#define HPE_UNI_CJK_STROKE_LO 0xFE30     /* CJK 兼容形式区段起点（竖排标点）/ Start of the CJK compatibility forms, the vertical punctuation */
+#define HPE_UNI_CJK_STROKE_HI 0xFE4F     /* CJK 兼容形式区段终点 / End of the CJK compatibility forms */
+#define HPE_UNI_HALFWIDTH_LO 0xFF00      /* 半宽与全宽形式区段起点 / Start of the halfwidth and fullwidth forms */
+#define HPE_UNI_HALFWIDTH_HI 0xFF60      /* 半宽与全宽形式区段终点（不含全宽符号后段）/ End of that block, excluding the trailing fullwidth signs */
+#define HPE_UNI_SUPPLEMENTAL_CJK_LO 0x20000 /* 表意文字扩展 B 区起点 / Start of CJK unified ideographs extension B */
+#define HPE_UNI_SUPPLEMENTAL_CJK_HI 0x3FFFF /* 表意文字扩展 B..F 覆盖范围终点 / End of the range covered by extensions B through F */
+
+/* 不换行空格 U+00A0：在 CSS 中是空白但不是可折行点 / NO-BREAK SPACE,
+ * whitespace for collapsing yet not a line-break opportunity. */
+#define HPE_UNI_NO_BREAK_SPACE 0x00A0
+#define HPE_UNI_NO_BREAK_SPACE_U 0x00A0u /* 同上，`uint32_t` 码点形式 / The same code point as a `uint32_t` */
+
 typedef enum HpeBoxKind {
     HPE_BOX_BLOCK = 0,
     HPE_BOX_INLINE,

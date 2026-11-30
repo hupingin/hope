@@ -210,7 +210,7 @@ static int ta_hexval(char c)
  */
 static void ta_store_big(HpeJs *js, unsigned char *p, JsValue v, int is_signed)
 {
-    JsValue w = js_bigint_asn(js, 64.0, v, is_signed);
+    JsValue w = js_bigint_asn(js, HPE_JS_TA_INT64_BITS, v, is_signed);
     int neg = js_bigint_sign(w) < 0;
     int i = 0;
     /* The radix form carries a leading '-', so take the magnitude's digits and
@@ -262,7 +262,7 @@ static void ta_store(HpeJs *js, unsigned char *p, int kind, JsValue v)
     if (kind == TA_UINT8C) {
         double n = js_to_number(js, v);
         double r = (n != n) ? 0.0 : nearbyint(n);
-        p[0] = (unsigned char)(r < 0.0 ? 0 : (r > 255.0 ? 255 : r));
+        p[0] = (unsigned char)(r < 0.0 ? 0 : (r > HPE_CHANNEL_MAXF ? HPE_CHANNEL_MAX : r));
         return;
     }
     if (t->is_float) {
@@ -1174,9 +1174,9 @@ static JsValue dv_get(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
         u = (u << 8) | p[i];
     if (is_signed) {
         int bits = width * 8;
-        if (bits < 32 && ((u >> (bits - 1)) & 1ull))
+        if (bits < HPE_JS_BITS_32 && ((u >> (bits - 1)) & 1ull))
             return js_num((double)(long long)(u | ~((1ull << bits) - 1ull)));
-        if (bits == 32)
+        if (bits == HPE_JS_BITS_32)
             return js_num((double)(int)(unsigned int)u);
     }
     return js_num((double)u);

@@ -92,8 +92,8 @@ static void style_init_scalars(HpeStyle *s)
 {
     s->color = hpe_rgb(0, 0, 0);
     s->display = HPE_DISPLAY_INLINE;
-    s->font_size = 16.0f;   /* CSS `medium` */
-    s->font_weight = 400;   /* CSS `normal` */
+    s->font_size = HPE_DEFAULT_FONT_PX;   /* CSS `medium` */
+    s->font_weight = HPE_FONT_WEIGHT_NORMAL;   /* CSS `normal` */
     s->line_height = 0.0f;  /* 0 means `normal` */
     s->family = HPE_FONT_DEFAULT;
     s->flex_dir = HPE_FLEX_ROW;
@@ -130,8 +130,8 @@ static void style_init_scalars(HpeStyle *s)
     s->object_fit = HPE_OBJECT_FIT_FILL;
     s->bg_repeat = HPE_BG_REPEAT_REPEAT;
     s->object_pos.present = 0;
-    s->object_pos.x = 50.0f;
-    s->object_pos.y = 50.0f;
+    s->object_pos.x = HPE_CSS_POS_CENTER_PCT;
+    s->object_pos.y = HPE_CSS_POS_CENTER_PCT;
     s->object_pos.x_pct = 1;
     s->object_pos.y_pct = 1;
 }
@@ -323,9 +323,9 @@ static int parse_float_token(const char *s, float *out)
     if (*end == '\0')
         ; /* plain number */
     else if (!strcmp(end, "rad"))
-        v = v * 180.0f / 3.14159265f;
+        v = v * HPE_HALF_TURN_DEG / HPE_PI;
     else if (!strcmp(end, "turn"))
-        v = v * 360.0f;
+        v = v * HPE_FULL_TURN_DEG;
     *out = v;
     return 1;
 }
@@ -390,19 +390,19 @@ static int gradient_direction(const char *tok, float *angle)
         if (hpe_str_ieq(dir, "top"))
             *angle = 0.0f;
         else if (hpe_str_ieq(dir, "bottom"))
-            *angle = 180.0f;
+            *angle = HPE_HALF_TURN_DEG;
         else if (hpe_str_ieq(dir, "left"))
-            *angle = 270.0f;
+            *angle = HPE_CSS_DIR_LEFT_DEG;
         else if (hpe_str_ieq(dir, "right"))
-            *angle = 90.0f;
+            *angle = HPE_CSS_DIR_RIGHT_DEG;
         else if (hpe_str_ieq(dir, "top right") || hpe_str_ieq(dir, "right top"))
-            *angle = 45.0f;
+            *angle = HPE_CSS_DIR_TOP_RIGHT_DEG;
         else if (hpe_str_ieq(dir, "bottom right") || hpe_str_ieq(dir, "right bottom"))
-            *angle = 135.0f;
+            *angle = HPE_CSS_DIR_BOTTOM_RIGHT_DEG;
         else if (hpe_str_ieq(dir, "top left") || hpe_str_ieq(dir, "left top"))
-            *angle = 315.0f;
+            *angle = HPE_CSS_DIR_TOP_LEFT_DEG;
         else if (hpe_str_ieq(dir, "bottom left") || hpe_str_ieq(dir, "left bottom"))
-            *angle = 225.0f;
+            *angle = HPE_CSS_DIR_BOTTOM_LEFT_DEG;
         return 1;
     }
     {
@@ -545,10 +545,10 @@ static int parse_linear_gradient(const char *value, HpeBackground *bg)
 {
     const char *lp = NULL, *rp = NULL;
     int count = 0;
-    float angle = 180.0f; /* css default: to bottom */
+    float angle = HPE_HALF_TURN_DEG; /* css default: to bottom */
     bg->kind = HPE_BG_NONE;
     bg->stop_count = 0;
-    bg->angle_deg = 180.0f;
+    bg->angle_deg = HPE_HALF_TURN_DEG;
     if (!value)
         return 0;
     while (*value && hpe_is_space(*value))
@@ -867,16 +867,16 @@ static void transform_from_fn(const char *fn, float v1, float v2, HpeTransform *
     else if (!strcmp(fn, "scaley"))
         m->d = v1;
     else if (!strcmp(fn, "rotate")) {
-        float r = v1 * 3.14159265f / 180.0f;
+        float r = v1 * HPE_PI / HPE_HALF_TURN_DEG;
         m->a = cosf(r);
         m->b = sinf(r);
         m->c = -sinf(r);
         m->d = cosf(r);
     } else if (!strcmp(fn, "skewx")) {
-        float r = v1 * 3.14159265f / 180.0f;
+        float r = v1 * HPE_PI / HPE_HALF_TURN_DEG;
         m->c = tanf(r);
     } else if (!strcmp(fn, "skewy")) {
-        float r = v1 * 3.14159265f / 180.0f;
+        float r = v1 * HPE_PI / HPE_HALF_TURN_DEG;
         m->b = tanf(r);
     }
     m->identity =
@@ -1788,27 +1788,27 @@ static void apply_font_size(HpeStyle *d, const char *value)
     float v = 0.0f;
 
     if (!strcmp(value, "small"))
-        v = 13.0f;
+        v = HPE_CSS_FONT_SMALL_PX;
     else if (!strcmp(value, "medium"))
-        v = 16.0f;
+        v = HPE_DEFAULT_FONT_PX;
     else if (!strcmp(value, "large"))
-        v = 18.0f;
+        v = HPE_CSS_FONT_LARGE_PX;
     else if (!strcmp(value, "x-large"))
-        v = 24.0f;
+        v = HPE_CSS_FONT_XLARGE_PX;
     else if (!strcmp(value, "xx-large"))
-        v = 32.0f;
+        v = HPE_CSS_FONT_XXLARGE_PX;
     else if (!strcmp(value, "smaller"))
-        v = 13.0f;
+        v = HPE_CSS_FONT_SMALL_PX;
     else if (!strcmp(value, "larger"))
-        v = 19.0f;
+        v = HPE_CSS_FONT_LARGER_PX;
     else {
         HpeLength len = hpe_len_parse(value);
         if (len.unit == HPE_LEN_PCT || len.unit == HPE_LEN_EM)
-            v = 16.0f * len.value / 100.0f; /* resolved against the parent (16px default) */
+            v = HPE_DEFAULT_FONT_PX * len.value / 100.0f; /* resolved against the parent (16px default) */
         else if (len.unit == HPE_LEN_PX)
             v = len.value;
         else if (len.unit == HPE_LEN_REM)
-            v = 16.0f * len.value; /* the root font size is 16px by default */
+            v = HPE_DEFAULT_FONT_PX * len.value; /* the root font size is 16px by default */
     }
     if (v > 0.0f) {
         d->font_size = v;
@@ -1830,15 +1830,15 @@ static void apply_font_size(HpeStyle *d, const char *value)
 static void apply_font_weight(HpeStyle *d, const char *value)
 {
     float v = 0;
-    int w = 400;
+    int w = HPE_FONT_WEIGHT_NORMAL;
 
     if (!strcmp(value, "bold"))
-        w = 700;
+        w = HPE_FONT_WEIGHT_BOLD;
     else if (!strcmp(value, "normal"))
-        w = 400;
+        w = HPE_FONT_WEIGHT_NORMAL;
     else if (parse_plain_number(value, &v))
         w = (int)v;
-    d->font_weight = w >= 600 ? 700 : 400;
+    d->font_weight = w >= HPE_FONT_WEIGHT_SEMIBOLD ? HPE_FONT_WEIGHT_BOLD : HPE_FONT_WEIGHT_NORMAL;
     d->set |= HPE_PROP_FONT_WEIGHT;
 }
 
@@ -3146,7 +3146,7 @@ static void apply_background_position(HpeStyle *d, const char *value)
         else if (hpe_str_ieq(tok, "bottom"))
             v = 100.0f, is_pct = 1;
         else if (hpe_str_ieq(tok, "center"))
-            v = 50.0f, is_pct = 1;
+            v = HPE_CSS_POS_CENTER_PCT, is_pct = 1;
         else {
             size_t ln = strlen(tok);
             if (ln && tok[ln - 1] == '%') {
@@ -3164,9 +3164,9 @@ static void apply_background_position(HpeStyle *d, const char *value)
     }
     if (n == 0) {
         d->bg_pos.x = 0.0f, d->bg_pos.x_pct = 1;
-        d->bg_pos.y = 50.0f, d->bg_pos.y_pct = 1;
+        d->bg_pos.y = HPE_CSS_POS_CENTER_PCT, d->bg_pos.y_pct = 1;
     } else if (n == 1) {
-        d->bg_pos.y = 50.0f;
+        d->bg_pos.y = HPE_CSS_POS_CENTER_PCT;
         d->bg_pos.y_pct = 1;
     }
     d->set2 |= HPE_PROP2_BACKGROUND_POSITION;
@@ -3605,9 +3605,9 @@ static void apply_scrollbar_width(HpeStyle *d, const char *value)
     memcpy(buf, value, n);
     buf[n] = '\0';
     if (hpe_str_ieq(buf, "auto")) {
-        d->scrollbar_width = 12.0f;
+        d->scrollbar_width = HPE_SCROLLBAR_WIDTH_AUTO;
     } else if (hpe_str_ieq(buf, "thin")) {
-        d->scrollbar_width = 8.0f;
+        d->scrollbar_width = HPE_SCROLLBAR_THIN_PX;
     } else if (hpe_str_ieq(buf, "none")) {
         d->scrollbar_width = 0.0f;
     } else {
@@ -4987,21 +4987,21 @@ static int compound_specificity(const HpeCompound *part)
     int spec = 0;
     int i = 0, j = 0;
     if (part->id)
-        spec += 100;
-    spec += part->class_count * 10;
-    spec += part->attr_count * 10;
+        spec += HPE_SPEC_ID;
+    spec += part->class_count * HPE_SPEC_CLASS;
+    spec += part->attr_count * HPE_SPEC_CLASS;
     /* one pseudo-class bit pair per declaration; count bits */
     {
         unsigned bits = part->pseudo;
         while (bits) {
             if (bits & 1u)
-                spec += 10;
+                spec += HPE_SPEC_CLASS;
             bits >>= 1;
         }
     }
     if (part->nth_child.present || part->nth_last_child.present ||
         part->nth_of_type.present || part->nth_last_of_type.present)
-        spec += 10;
+        spec += HPE_SPEC_CLASS;
     if (!part->is_where) {
         for (i = 0; i < part->is_count; i++) {
             int best = 0;
@@ -5017,9 +5017,9 @@ static int compound_specificity(const HpeCompound *part)
         }
     }
     if (part->pseudo_element != HPE_PE_NONE)
-        spec += 1;
+        spec += HPE_SPEC_ELEMENT;
     if (part->tag)
-        spec += 1;
+        spec += HPE_SPEC_ELEMENT;
     return spec;
 }
 
@@ -6445,9 +6445,9 @@ static int kf_pct_from_selector(const char *p, int len)
     if (hpe_str_ieq(buf, "from"))
         return 0;
     if (hpe_str_ieq(buf, "to"))
-        return 100;
+        return HPE_PERCENT_MAX;
     v = strtol(buf, &end, 10);
-    if (end != buf && end[0] == '%' && end[1] == '\0' && v >= 0 && v <= 100)
+    if (end != buf && end[0] == '%' && end[1] == '\0' && v >= 0 && v <= HPE_PERCENT_MAX)
         return (int)v;
     return -1;
 }
@@ -6870,8 +6870,8 @@ void hpe_css_init(HpeStylesheet *sheet)
     if (!sheet)
         return;
     memset(sheet, 0, sizeof(*sheet));
-    sheet->vw = 800.0f; /* a sensible default until the engine sets the viewport */
-    sheet->vh = 600.0f;
+    sheet->vw = HPE_VIEWPORT_W; /* a sensible default until the engine sets the viewport */
+    sheet->vh = HPE_VIEWPORT_H;
     hpe_css_parse(sheet, hpe_ua_stylesheet(), strlen(hpe_ua_stylesheet()));
 }
 

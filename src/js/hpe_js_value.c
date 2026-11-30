@@ -105,7 +105,7 @@ void *hpe_js_alloc_typed(HpeJs *js, size_t size, int tag)
         b->used += sizeof(JsChunkHdr) + size;
         js->gc_total += sizeof(JsChunkHdr) + size;
         h->size = size;
-    } else if (h->size > size + sizeof(JsChunkHdr) + 32) {
+    } else if (h->size > size + sizeof(JsChunkHdr) + HPE_JS_BITS_32) {
         /* split the leftover of an oversized reused chunk back onto the free
          * list: the new `rest` header keeps the block's chunk chain walking
          * to the same next-chunk position as before */
@@ -1064,7 +1064,7 @@ char *js_num_to_string(HpeJs *js, double v)
         return hpe_js_strdup(js, "0");
     if (isinf(v))
         return hpe_js_strdup(js, v > 0 ? "Infinity" : "-Infinity");
-    if (v == (double)(long long)v && v > -1e15 && v < 1e15)
+    if (v == (double)(long long)v && v > -HPE_JS_EXACT_INT_RADIX && v < HPE_JS_EXACT_INT_RADIX)
         snprintf(buf, sizeof(buf), "%lld", (long long)v);
     else
         snprintf(buf, sizeof(buf), "%.14g", v);

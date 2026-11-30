@@ -61,10 +61,10 @@ static HpeDomNode *host_node(JsValue v)
 static unsigned node_mask(HpeDomNode *n)
 {
     switch (n->type) {
-    case HPE_NODE_DOCUMENT: return 0x100u;
-    case HPE_NODE_ELEMENT:  return 0x1u;
-    case HPE_NODE_TEXT:     return 0x4u;
-    case HPE_NODE_FRAGMENT: return 0x400u;
+    case HPE_NODE_DOCUMENT: return HPE_SHOW_DOCUMENT;
+    case HPE_NODE_ELEMENT:  return HPE_SHOW_ELEMENT;
+    case HPE_NODE_TEXT:     return HPE_SHOW_TEXT;
+    case HPE_NODE_FRAGMENT: return HPE_SHOW_DOCUMENT_FRAGMENT;
     default: break;
     }
     return 0u;
@@ -543,7 +543,7 @@ static JsValue make_traversal(HpeJs *js, HpeDomNode *doc, JsValue *args, int arg
     JsValue what = argc > 1 ? args[1] : js_undef();
     JsValue filter = argc > 2 ? args[2] : js_null();
     js_obj_set(js, o, "root", root);
-    js_obj_set(js, o, "whatToShow", what.t == JS_UNDEF ? js_num(4294967295.0) : what);
+    js_obj_set(js, o, "whatToShow", what.t == JS_UNDEF ? js_num(HPE_JS_UINT32_MASK) : what);
     js_obj_set(js, o, "filter", filter);
     if (is_walker) {
         install_methods(js, o, walk_m, walker_method);
@@ -605,10 +605,10 @@ JsValue hpe_js_node_filter_object(HpeJs *js)
     js_obj_set(js, o, "FILTER_ACCEPT", js_num(1));
     js_obj_set(js, o, "FILTER_REJECT", js_num(2));
     js_obj_set(js, o, "FILTER_SKIP", js_num(3));
-    js_obj_set(js, o, "SHOW_ALL", js_num(4294967295.0));
+    js_obj_set(js, o, "SHOW_ALL", js_num(HPE_JS_UINT32_MASK));
     js_obj_set(js, o, "SHOW_ELEMENT", js_num(1));
     js_obj_set(js, o, "SHOW_TEXT", js_num(4));
-    js_obj_set(js, o, "SHOW_DOCUMENT", js_num(256));
-    js_obj_set(js, o, "SHOW_DOCUMENT_FRAGMENT", js_num(1024));
+    js_obj_set(js, o, "SHOW_DOCUMENT", js_num(HPE_SHOW_DOCUMENT));
+    js_obj_set(js, o, "SHOW_DOCUMENT_FRAGMENT", js_num(HPE_SHOW_DOCUMENT_FRAGMENT));
     return js_objval(o);
 }

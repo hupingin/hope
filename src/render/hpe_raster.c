@@ -24,18 +24,18 @@ static inline uint32_t blend(uint32_t dst, uint32_t src, uint32_t alpha)
     uint32_t inv = 0, dr = 0, dg = 0, db = 0, sr = 0, sg = 0, sb = 0, r = 0, g = 0, b = 0;
     if (alpha == 0)
         return dst;
-    if (alpha >= 255)
+    if (alpha >= HPE_ALPHA_OPAQUE)
         return (src & 0x00FFFFFFu) | 0xFF000000u;
-    inv = 255u - alpha;
+    inv = HPE_CHANNEL_MAX - alpha;
     dr = (dst >> 16) & 0xFFu;
     dg = (dst >> 8) & 0xFFu;
     db = dst & 0xFFu;
     sr = (src >> 16) & 0xFFu;
     sg = (src >> 8) & 0xFFu;
     sb = src & 0xFFu;
-    r = (sr * alpha + dr * inv) / 255u;
-    g = (sg * alpha + dg * inv) / 255u;
-    b = (sb * alpha + db * inv) / 255u;
+    r = (sr * alpha + dr * inv) / HPE_CHANNEL_MAX;
+    g = (sg * alpha + dg * inv) / HPE_CHANNEL_MAX;
+    b = (sb * alpha + db * inv) / HPE_CHANNEL_MAX;
     return 0xFF000000u | (r << 16) | (g << 8) | b;
 }
 
@@ -102,7 +102,7 @@ void hpe_fill_rect_i(HpePixmap *pm, int x, int y, int w, int h, HpeColor color)
         return;
 
     src = hpe_argb(color);
-    if (color.a == 255) {
+    if (color.a == HPE_ALPHA_OPAQUE) {
         uint32_t *row_ptr = NULL;
         int i = 0;
         for (row = y; row < y + h; row++) {
@@ -161,7 +161,7 @@ void hpe_draw_text_mask(HpePixmap *pm, int x, int y, const HpeTextMask *mask, Hp
                 continue;
             if (!cov_row[col])
                 continue;
-            a = ((uint32_t)cov_row[col] * color.a) / 255u;
+            a = ((uint32_t)cov_row[col] * color.a) / HPE_CHANNEL_MAX;
             dst_row[dx] = blend(dst_row[dx], src, a);
         }
     }
@@ -196,7 +196,7 @@ static void blend_px_pm(HpePixmap *pm, int x, int y, HpeColor c, float cov)
         return;
     if (cov > 1.0f)
         cov = 1.0f;
-    a = cov * ((float)c.a / 255.0f);
+    a = cov * ((float)c.a / HPE_CHANNEL_MAXF);
     if (a <= 0.0f)
         return;
     dst = &pm->pixels[(size_t)y * (size_t)pm->width + (size_t)x];
@@ -377,7 +377,7 @@ static void stop_sample(const HpeRasterStop *stops, int n, float t, HpeColor *ou
             float f = 0;
             prev_pos = stops[i - 1].pos;
             span = stops[i].pos - prev_pos;
-            f = span > 1e-6f ? (t - prev_pos) / span : 0.0f;
+            f = span > HPE_EPS_SPAN ? (t - prev_pos) / span : 0.0f;
             out->r = (uint8_t)(stops[i - 1].color.r +
                                (stops[i].color.r - stops[i - 1].color.r) * f);
             out->g = (uint8_t)(stops[i - 1].color.g +
@@ -437,7 +437,7 @@ void hpe_fill_linear_gradient(HpePixmap *pm, HpeRect rect, float angle_deg,
                               const HpeRasterStop *stops, int stop_count)
 {
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0, px = 0, py = 0;
-    float rad = angle_deg * 3.14159265f / 180.0f;
+    float rad = angle_deg * HPE_PI / HPE_HALF_TURN_DEG;
     float dx = sinf(rad), dy = -cosf(rad);
     float cx = rect.x + rect.w * 0.5f, cy = rect.y + rect.h * 0.5f;
     float len = fabsf(rect.w * dx) + fabsf(rect.h * dy);
@@ -563,7 +563,7 @@ static void gradient_composite_rrect(HpePixmap *pm, const HpePixmap *local, HpeR
             c.r = (uint8_t)((p >> 16) & 0xFFu);
             c.g = (uint8_t)((p >> 8) & 0xFFu);
             c.b = (uint8_t)(p & 0xFFu);
-            c.a = (uint8_t)((p >> 24) & 0xFFu);
+            c.a = (uint8_t)((p >> HPE_SHADOW_RINGS_MAX) & 0xFFu);
             blend_px_pm(pm, px, py, c, cov);
         }
     }
@@ -699,7 +699,7 @@ static void conic_grad_sample(void *ud, float sx, float sy, HpeColor *out)
     GradConicUd *u = (GradConicUd *)ud;
     float dx = sx + u->ox - u->cx;
     float dy = sy + u->oy - u->cy;
-    float t = (atan2f(dx, -dy) * 57.29577951f - u->from) / 360.0f;
+    float t = (atan2f(dx, -dy) * HPE_RAD_TO_DEG - u->from) / HPE_FULL_TURN_DEG;
     t -= floorf(t); /* wrap into [0, 1) */
     stop_sample(u->stops, u->stop_count, t, out);
 }
@@ -725,7 +725,7 @@ void hpe_fill_round_rect_gradient(HpePixmap *pm, HpeRect rect, float radius, flo
                                   const HpeRasterStop *stops, int stop_count)
 {
     HpePixmap local = {0};
-    float rad = angle_deg * 3.14159265f / 180.0f;
+    float rad = angle_deg * HPE_PI / HPE_HALF_TURN_DEG;
     float dx = sinf(rad), dy = -cosf(rad);
 
     if (!pm || !pm->pixels || stop_count <= 0)
@@ -859,8 +859,8 @@ void hpe_fill_shadow(HpePixmap *pm, HpeRect rect, float radius, float blur, HpeC
     steps = (int)(blur * 0.5f);
     if (steps < 1)
         steps = 1;
-    if (steps > 24)
-        steps = 24;
+    if (steps > HPE_SHADOW_RINGS_MAX)
+        steps = HPE_SHADOW_RINGS_MAX;
     /* draw from the outside in, so the opaque core lands on top */
     for (i = steps; i >= 0; i--) {
         float t = (float)i / (float)steps;

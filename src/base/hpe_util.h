@@ -4,6 +4,14 @@
 
 #include "base/hpe_types.h"
 
+/* 拖拽启动阈值：位移平方达到此值才视为拖拽（6px 半径）/ Drag-start threshold;
+ * the squared displacement must reach this, i.e. a 6 px radius. */
+#define HPE_DRAG_THRESHOLD_SQ 36
+
+/* HSL 色相扇区宽度：一圈 360° 均分为 6 个 60° 扇区 / Hue-sextant width: a full
+ * 360 degrees turn divides into six 60-degree sectors. */
+#define HPE_HUE_SEXTANT_DEG 60.0f
+
 /**
  * @brief 分配一块堆内存 / Allocate a block of heap memory
  *

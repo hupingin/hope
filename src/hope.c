@@ -766,7 +766,7 @@ static void dump_boxes(HpeBox *box, int depth)
                 fprintf(stderr, "          run x=%.1f w=%.1f <atomic>\n", run->x, run->width);
             else if (run->font)
                 fprintf(stderr, "          run x=%.1f w=%.1f \"%.*s\" #%02x%02x%02x\n", run->x,
-                        run->width, run->len > 24 ? 24 : run->len, run->text, run->color.r,
+                        run->width, run->len > HPE_LOG_RUN_MAX ? HPE_LOG_RUN_MAX : run->len, run->text, run->color.r,
                         run->color.g, run->color.b);
         }
     }
@@ -1135,8 +1135,8 @@ void hpe_engine_relayout(HpeEngine *engine)
 HpeEngine *hpe_engine_create(int width, int height)
 {
     HpeEngine *engine = (HpeEngine *)hpe_calloc(1, sizeof(HpeEngine));
-    engine->width = width > 0 ? width : 800;
-    engine->height = height > 0 ? height : 600;
+    engine->width = width > 0 ? width : HPE_VIEWPORT_W;
+    engine->height = height > 0 ? height : HPE_VIEWPORT_H;
     engine->page_cursor = HPE_CURSOR_DEFAULT;
     engine->caret_key = -1;
     engine->chrome_hover_btn = -1;
@@ -1553,7 +1553,7 @@ static void debug_dump_document(HpeEngine *engine)
         return;
     dump_dom(engine->doc, 0);
     fprintf(stderr, "hope: %d css rules after UA+author\n", engine->sheet.rule_count);
-    for (ri = 0; ri < engine->sheet.rule_count && ri < 40; ri++) {
+    for (ri = 0; ri < engine->sheet.rule_count && ri < HPE_DEBUG_RULE_MAX; ri++) {
         HpeRule *r = &engine->sheet.rules[ri];
         int si = 0, di = 0;
         fprintf(stderr, "  rule %d: %d selectors, %d decls, spec=%d\n", ri, r->selector_count,
@@ -1598,8 +1598,8 @@ static void test_hook_pointer(HpeEngine *engine)
     hpe_engine_pointer_event(engine, x, y, 0, 0, 1, 1, "mouse", 0);
     /* the move/up land outside the target: only setPointerCapture can route
      * them back, which is exactly what the assertion page checks */
-    hpe_engine_pointer_event(engine, x + 500, y + 500, 2, 0, 1, 1, "mouse", 0);
-    hpe_engine_pointer_event(engine, x + 500, y + 500, 1, 0, 0, 1, "mouse", 0);
+    hpe_engine_pointer_event(engine, x + HPE_TEST_OFFSET, y + HPE_TEST_OFFSET, 2, 0, 1, 1, "mouse", 0);
+    hpe_engine_pointer_event(engine, x + HPE_TEST_OFFSET, y + HPE_TEST_OFFSET, 1, 0, 0, 1, "mouse", 0);
     hpe_engine_pointer_event(engine, x, y, 3, 0, 0, 1, "mouse", 0);
     hpe_engine_pointer_event(engine, x, y, 4, 0, 0, 1, "mouse", 0);
 }
@@ -1785,7 +1785,7 @@ static int load_source(HpeEngine *engine, char *src, size_t size, const char *pa
 
     if (getenv("HOPE_DEBUG") && engine->root)
         dump_boxes(engine->root, 0);
-    engine->load_ms = (hpe_time_seconds() - t0) * 1000.0;
+    engine->load_ms = (hpe_time_seconds() - t0) * HPE_SEC_TO_MS;
     hpe_engine_refresh_status(engine);
     return engine->root != NULL;
 }
@@ -2612,7 +2612,7 @@ static void key_names_of(int vk, int printable, char *key, char *code, size_t n)
     code[0] = '\0';
     /* A `keydown` carries no printable character, but the shell's virtual key
      * code is still an ASCII letter or digit for those keys, so recover it. */
-    if (c == 0 && ((vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A)))
+    if (c == 0 && ((vk >= HPE_VK_DIGIT_LO && vk <= HPE_VK_DIGIT_HI) || (vk >= HPE_VK_LETTER_LO && vk <= HPE_VK_LETTER_HI)))
         c = vk;
     if (c > 0 && c < 0x80) {
         snprintf(key, n, "%c", (char)(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
@@ -2830,8 +2830,8 @@ static int page_scrollbar_thumb(HpeEngine *engine, float *out_thumb_h, float *ou
         return 0;
     max_scroll = engine->content_height - view_h;
     thumb_h = view_h * (view_h / engine->content_height);
-    if (thumb_h < 20.0f)
-        thumb_h = 20.0f;
+    if (thumb_h < HPE_SCROLLBAR_THUMB_MIN)
+        thumb_h = HPE_SCROLLBAR_THUMB_MIN;
     if (thumb_h > view_h)
         thumb_h = view_h;
     if (engine->scroll_y > max_scroll)
@@ -3045,7 +3045,7 @@ void hpe_engine_render(HpeEngine *engine)
         engine->painted = 1;
     }
     engine->dirty = HPE_DIRTY_NONE;
-    engine->render_ms = (hpe_time_seconds() - t0) * 1000.0;
+    engine->render_ms = (hpe_time_seconds() - t0) * HPE_SEC_TO_MS;
     hpe_engine_refresh_status(engine);
 }
 
@@ -3956,7 +3956,7 @@ int hpe_engine_mouse_event_mods(HpeEngine *engine, int x, int y, int button, int
 static int click_element_by_id(HpeEngine *engine, const char *id)
 {
     HpeDomNode **queue = NULL;
-    int qh = 0, qt = 0, qcap = 1024;
+    int qh = 0, qt = 0, qcap = HPE_MEDIUM_BUF;
     HpeDomNode *found = NULL;
     HpeDomNode *n = engine->doc;
 
@@ -4004,7 +4004,7 @@ static int click_element_by_id(HpeEngine *engine, const char *id)
 static HpeDomNode *find_element_by_id(HpeEngine *engine, const char *id)
 {
     HpeDomNode **queue = NULL;
-    int qh = 0, qt = 0, qcap = 1024;
+    int qh = 0, qt = 0, qcap = HPE_MEDIUM_BUF;
     HpeDomNode *found = NULL;
     HpeDomNode *n = engine->doc;
 
@@ -4127,7 +4127,7 @@ static void print_text_by_id(HpeEngine *engine, const char *id)
                     if (t->type == HPE_NODE_TEXT && t->text)
                         fprintf(stdout, "%s", t->text);
                     for (tc = t->first_child; tc; tc = tc->next_sibling)
-                        if (tsp < 256)
+                        if (tsp < HPE_SMALL_BUF)
                             tstack[tsp++] = tc;
                 }
                 fprintf(stdout, "\n");
@@ -4135,7 +4135,7 @@ static void print_text_by_id(HpeEngine *engine, const char *id)
             }
         }
         for (c = cur->first_child; c; c = c->next_sibling)
-            if (sp < 256)
+            if (sp < HPE_SMALL_BUF)
                 stack[sp++] = c;
     }
     fprintf(stdout, "<no element id=%s>\n", id);

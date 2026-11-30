@@ -141,13 +141,13 @@ static int is_valid_utf8(const char *s, size_t len)
         }
         if (extra == 1 && cp < 0x80)
             return 0;
-        if (extra == 2 && cp < 0x800)
+        if (extra == 2 && cp < HPE_UTF8_2BYTE_MIN)
             return 0;
-        if (extra == 3 && cp < 0x10000)
+        if (extra == 3 && cp < HPE_UTF8_4BYTE_MIN)
             return 0;
-        if (cp > 0x10FFFF)
+        if (cp > HPE_UNICODE_MAX)
             return 0;
-        if (cp >= 0xD800 && cp <= 0xDFFF)
+        if (cp >= HPE_UTF16_HIGH_SURROGATE_MIN && cp <= HPE_UTF16_LOW_SURROGATE_MAX)
             return 0;
         i += (size_t)extra + 1;
     }
@@ -181,14 +181,14 @@ static char *utf16_to_utf8(const char *raw, size_t len, int big_endian, size_t *
         else
             u = ((uint32_t)(unsigned char)raw[i + 1] << 8) | (unsigned char)raw[i];
         i += 2;
-        if (u >= 0xD800 && u <= 0xDBFF && i + 2 <= len) {
+        if (u >= HPE_UTF16_HIGH_SURROGATE_MIN && u <= HPE_UTF16_HIGH_SURROGATE_MAX && i + 2 <= len) {
             uint32_t lo = 0;
             if (big_endian)
                 lo = ((uint32_t)(unsigned char)raw[i] << 8) | (unsigned char)raw[i + 1];
             else
                 lo = ((uint32_t)(unsigned char)raw[i + 1] << 8) | (unsigned char)raw[i];
-            if (lo >= 0xDC00 && lo <= 0xDFFF) {
-                u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+            if (lo >= HPE_UTF16_LOW_SURROGATE_MIN && lo <= HPE_UTF16_LOW_SURROGATE_MAX) {
+                u = HPE_UTF8_4BYTE_MIN + ((u - HPE_UTF16_HIGH_SURROGATE_MIN) << 10) + (lo - HPE_UTF16_LOW_SURROGATE_MIN);
                 i += 2;
             }
         }
@@ -221,18 +221,18 @@ static char *utf16_to_utf8(const char *raw, size_t len, int big_endian, size_t *
  */
 static size_t detect_bom(const char *raw, size_t len, HpeDocEncoding *enc)
 {
-    if (len >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB &&
-        (unsigned char)raw[2] == 0xBF) {
+    if (len >= HPE_ENC_BOM_MIN_LEN && (unsigned char)raw[0] == HPE_BOM_UTF8_B0 && (unsigned char)raw[1] == HPE_BOM_UTF8_B1 &&
+        (unsigned char)raw[2] == HPE_BOM_UTF8_B2) {
         *enc = HPE_ENC_UTF8;
-        return 3;
+        return HPE_BOM_UTF8_LEN;
     }
-    if (len >= 2 && (unsigned char)raw[0] == 0xFF && (unsigned char)raw[1] == 0xFE) {
+    if (len >= HPE_ENC_UTF16_BOM_LEN && (unsigned char)raw[0] == 0xFF && (unsigned char)raw[1] == 0xFE) {
         *enc = HPE_ENC_UTF16LE;
-        return 2;
+        return HPE_ENC_UTF16_BOM_LEN;
     }
-    if (len >= 2 && (unsigned char)raw[0] == 0xFE && (unsigned char)raw[1] == 0xFF) {
+    if (len >= HPE_ENC_UTF16_BOM_LEN && (unsigned char)raw[0] == 0xFE && (unsigned char)raw[1] == 0xFF) {
         *enc = HPE_ENC_UTF16BE;
-        return 2;
+        return HPE_ENC_UTF16_BOM_LEN;
     }
     return 0;
 }

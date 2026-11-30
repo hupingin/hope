@@ -333,8 +333,8 @@ static void nf_parts(double av, int minf, int maxf, char *ip, size_t icap, char 
     int flen = 0;
     if (maxf < 0)
         maxf = 0;
-    if (maxf > 20)
-        maxf = 20;
+    if (maxf > HPE_JS_FRAC_DIGITS_MAX)
+        maxf = HPE_JS_FRAC_DIGITS_MAX;
     if (minf < 0)
         minf = 0;
     if (minf > maxf)
@@ -689,7 +689,7 @@ static int dt_date_part(const HpeDateFields *f, JsObj *o, HpeJs *js, char *buf, 
             len = i_append(buf, cap, len, ", ");
         else if (mo || d)
             len = i_append(buf, cap, len, "/");
-        len = dt_num(buf, cap, len, y == DT_2DIG ? f->year % 100 : f->year, y);
+        len = dt_num(buf, cap, len, y == DT_2DIG ? f->year % HPE_JS_TWO_DIGIT_MOD : f->year, y);
     }
     return len;
 }
@@ -1033,7 +1033,7 @@ static JsValue pr_select(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *u
     int ordinal = type.t == JS_STR && type.str && !strcmp(type.str, "ordinal");
     HPE_UNUSED(ud);
     if (ordinal)
-        return js_string(js, ((int)n % 10 == 1 && (int)n % 100 != 11) ? "one" : "other");
+        return js_string(js, ((int)n % 10 == 1 && (int)n % HPE_JS_TWO_DIGIT_MOD != 11) ? "one" : "other");
     return js_string(js, hpe_intl_plural_one(n) ? "one" : "other");
 }
 
@@ -1126,7 +1126,7 @@ static JsValue rtf_format(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *
         return js_string(js, buf);  /* "3 days ago" */
     }
     {
-        char out[100];
+        char out[HPE_JS_INTL_BUF];
         snprintf(out, sizeof(out), "in %s", buf);
         return js_string(js, out);  /* "in 3 days" */
     }

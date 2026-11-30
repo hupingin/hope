@@ -5,6 +5,19 @@
 #include "layout/hpe_layout.h"
 #include "render/hpe_pixmap.h"
 
+/* 绘制尺寸保护上限：离屏合成/阴影扩张超过即夹取 / Paint dimension guard for offscreen compositing. */
+#define HPE_PAINT_DIM_CAP 4096
+
+/* 竖排直立的 CJK 区段（与 layout 模块 `is_cjk` 的判定保持一致，改用 `uint32_t` 字面量）/
+ * CJK ranges that stay upright in vertical writing, mirroring the layout module's
+ * `is_cjk` test but written with `uint32_t` literals. */
+#define HPE_VERT_UPRIGHT_CJK_LO 0x2E80u     /* 部首 + 假名起 / Radicals and kana block start */
+#define HPE_VERT_UPRIGHT_CJK_HI 0x9FFFu     /* 到 CJK 兼容表意之前 / Up to just before the compatibility ideographs */
+#define HPE_VERT_UPRIGHT_COMPAT_LO 0xF900u  /* CJK 兼容表意起 / Compatibility ideographs start */
+#define HPE_VERT_UPRIGHT_COMPAT_HI 0xFAFFu  /* CJK 兼容表意止 / Compatibility ideographs end */
+#define HPE_VERT_UPRIGHT_FULLWIDTH_LO 0xFF00u /* 全宽形式起 / Fullwidth forms start */
+#define HPE_VERT_UPRIGHT_FULLWIDTH_HI 0xFF60u /* 全宽形式止 / Fullwidth forms end */
+
 /* ---------- text selection highlight ---------- */
 
 /**

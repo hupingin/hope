@@ -215,6 +215,37 @@ typedef enum HpeCursor {
 #define HPE_CONTENT_MAX 256
 #define HPE_GRID_MAX_TRACKS 12
 
+/* CSS 关键字字号（`medium` 为 16px 基准）/ Keyword font sizes anchored at the 16px `medium`. */
+#define HPE_CSS_FONT_SMALL_PX 13.0f
+#define HPE_CSS_FONT_LARGER_PX 19.0f
+#define HPE_CSS_FONT_LARGE_PX 18.0f
+#define HPE_CSS_FONT_XLARGE_PX 24.0f
+#define HPE_CSS_FONT_XXLARGE_PX 32.0f
+/* `background-position: center`（百分比 50%）/ The `center` keyword as a percentage. */
+#define HPE_CSS_POS_CENTER_PCT 50.0f
+/* `linear-gradient(to <corner>)` 的对应角度 / Angles for the `to <corner>` gradient keywords. */
+#define HPE_CSS_DIR_RIGHT_DEG 90.0f
+#define HPE_CSS_DIR_TOP_RIGHT_DEG 45.0f
+#define HPE_CSS_DIR_BOTTOM_RIGHT_DEG 135.0f
+#define HPE_CSS_DIR_BOTTOM_LEFT_DEG 225.0f
+#define HPE_CSS_DIR_LEFT_DEG 270.0f
+#define HPE_CSS_DIR_TOP_LEFT_DEG 315.0f
+/* `cubic-bezier` `ease-in` 的两条控制点分量 / The two control values of `ease-in`. */
+#define HPE_CSS_EASE_IN_CTRL1 0.42f
+#define HPE_CSS_EASE_IN_CTRL2 0.58f
+
+/* 选择器特异度的位权（对齐 CSS 规范 A,B,C 三档）/ Specificity weights of a
+ * compound selector, matching the spec's three columns. */
+#define HPE_SPEC_ID 100
+#define HPE_SPEC_CLASS 10
+#define HPE_SPEC_ELEMENT 1
+/* 百分比数值（含关键帧 `to` 与 `<percentage>`）的上界 / Upper bound of a percentage. */
+#define HPE_PERCENT_MAX 100
+
+/* 滚动条 `thin` 关键字的宽度（`auto` 见 `HPE_SCROLLBAR_WIDTH_AUTO`）/
+ * Scrollbar width for the `thin` keyword; `auto` lives in `HPE_SCROLLBAR_WIDTH_AUTO`. */
+#define HPE_SCROLLBAR_THIN_PX 8.0f
+
 /* a `background-position` / `background-size` pair (px or %; `auto` = negative sentinel) */
 typedef struct HpeBgPos {
     float x, y;      /* position: px, or a percentage when `x_pct`/`y_pct` */

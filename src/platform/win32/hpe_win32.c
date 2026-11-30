@@ -8,6 +8,38 @@
 
 #include "base/hpe_util.h"
 
+/* FILETIME 与 Unix 纪元换算：FILETIME 是自 1601-01-01 起的 100ns 计数，
+ * 两个纪元相差 11644473600 秒。/ FILETIME counts 100ns ticks since 1601-01-01;
+ * the two epochs are 11,644,473,600 seconds apart. */
+#define HPE_FILETIME_EPOCH_OFFSET_MS 11644473600000.0
+#define HPE_FILETIME_TICKS_PER_MS 10000.0
+#define HPE_FILETIME_TICKS_PER_MS_INT 10000ULL /* 同上，整数形式：反向换算时须保持 64 位精度 / Integer form; the reverse conversion needs full 64-bit precision */
+#define HPE_FILETIME_TICKS_PER_MIN 600000000.0 /* 每分 100ns 计数 = 60 × 10^7 / 100ns ticks in a minute */
+/* 最小窗口客户区，避免布局在 0 尺寸下退化 / Smallest client area accepted. */
+#define WIN_MIN_CLIENT_PX 64
+/* 字体像素上限：GDI 位图字体超过此值改用轮廓渲染 / Pixel-size clamp for GDI glyph masks. */
+#define WIN_FONT_PX_MAX 240
+/* 字体名宽字符缓冲容量 / Wide-char capacity for a typeface name. */
+#define WIN_FACENAME_MAX 64
+/* 窗口标题宽字符缓冲容量 / Wide-char capacity for the window title. */
+#define WIN_TITLE_MAX 512
+/* `hpe_plat_font_mask` 的宽字符中转缓冲容量：须容下整段待量测文本 /
+ * Wide-char staging buffer of `hpe_plat_font_mask`; it must hold the whole run. */
+#define WIN_MASK_TEXT_MAX 8192
+/* 传给 `utf8_to_wide_n` 的容量上限：留一个字符给终止符 / Capacity handed to
+ * `utf8_to_wide_n`, one character reserved for the terminator. */
+#define WIN_MASK_TEXT_LIMIT (WIN_MASK_TEXT_MAX - 1)
+/* GDI 的 DIB 段位深：引擎整条管线都是 32bpp `0xAARRGGBB` / DIB bit depth; the whole
+ * engine pipeline is 32bpp `0xAARRGGBB`. */
+#define WIN_DIB_BITS_PER_PIXEL 32
+/* GGO_GRAY8_BITMAP 的覆盖率满量程：灰度 8 位图把覆盖度放大到 0..64，需再归一到
+ * 0..255。/ Full-scale coverage of `GGO_GRAY8_BITMAP`: the 8-bit grey bitmap scales
+ * coverage to 0..64, which is then normalised onto 0..255. */
+#define WIN_GGO_COVERAGE_MAX 64
+/* DIB 每行按 4 字节（DWORD）对齐，故行跨距取此掩码向下取整 / DIB rows are DWORD
+ * aligned, so the stride is rounded down through this mask. */
+#define WIN_DIB_ROW_ALIGN_MASK 3u
+
 struct HpeWindow {
     HWND hwnd;
     HpeWindowCallbacks cb;
@@ -121,7 +153,7 @@ static HWND hope_create_hwnd(HINSTANCE inst, const char *title, int width, int h
 {
     wchar_t wtitle[512] = {0};
     RECT rc = {0};
-    utf8_to_wide(title ? title : "Hope", wtitle, 512);
+    utf8_to_wide(title ? title : "Hope", wtitle, WIN_TITLE_MAX);
     rc.left = 0;
     rc.top = 0;
     rc.right = width;
@@ -154,10 +186,10 @@ HpeWindow *hpe_window_create(const char *title, int width, int height,
     HpeWindow *win = NULL;
     HINSTANCE inst = GetModuleHandleW(NULL);
 
-    if (width < 64)
-        width = 64;
-    if (height < 64)
-        height = 64;
+    if (width < WIN_MIN_CLIENT_PX)
+        width = WIN_MIN_CLIENT_PX;
+    if (height < WIN_MIN_CLIENT_PX)
+        height = WIN_MIN_CLIENT_PX;
 
     SetProcessDPIAware();
     if (!hope_register_class(inst))
@@ -224,7 +256,7 @@ void hpe_window_set_title(HpeWindow *win, const char *title)
     wchar_t wtitle[512] = {0};
     if (!win || !win->hwnd)
         return;
-    utf8_to_wide(title, wtitle, 512);
+    utf8_to_wide(title, wtitle, WIN_TITLE_MAX);
     SetWindowTextW(win->hwnd, wtitle);
 }
 
@@ -299,7 +331,7 @@ static void hope_blit(HpeWindow *win)
         bmi.bmiHeader.biWidth = win->width;
         bmi.bmiHeader.biHeight = -win->height; /* top-down */
         bmi.bmiHeader.biPlanes = 1;
-        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biBitCount = WIN_DIB_BITS_PER_PIXEL;
         bmi.bmiHeader.biCompression = BI_RGB;
         SetStretchBltMode(hdc, COLORONCOLOR);
         StretchDIBits(hdc, ps.rcPaint.left, ps.rcPaint.top,
@@ -440,7 +472,7 @@ static LRESULT hope_on_char(HpeWindow *win, WPARAM wparam)
 {
     unsigned int ch = (unsigned int)wparam;
     /* skip control chars (handled as VK_*) and UTF-16 surrogates */
-    if (win->cb.on_char && ch >= 32 && (ch < 0xD800 || ch > 0xDFFF))
+    if (win->cb.on_char && ch >= HPE_ASCII_PRINTABLE_MIN && (ch < HPE_UTF16_HIGH_SURROGATE_MIN || ch > HPE_UTF16_LOW_SURROGATE_MAX))
         win->cb.on_char(win->user, (int)ch);
     return 0;
 }
@@ -790,7 +822,7 @@ double hpe_time_epoch_ms(void)
     GetSystemTimeAsFileTime(&ft);
     u.LowPart = ft.dwLowDateTime;
     u.HighPart = ft.dwHighDateTime;
-    return (double)u.QuadPart / 10000.0 - 11644473600000.0;
+    return (double)u.QuadPart / HPE_FILETIME_TICKS_PER_MS - HPE_FILETIME_EPOCH_OFFSET_MS;
 }
 
 /**
@@ -836,7 +868,7 @@ static int tz_offset_for(const TIME_ZONE_INFORMATION *tzi, const SYSTEMTIME *utc
     ua.HighPart = fa.dwHighDateTime;
     ub.LowPart = fb.dwLowDateTime;
     ub.HighPart = fb.dwHighDateTime;
-    diff = ((double)ub.QuadPart - (double)ua.QuadPart) / 600000000.0;
+    diff = ((double)ub.QuadPart - (double)ua.QuadPart) / HPE_FILETIME_TICKS_PER_MIN;
     if (out_dst)
         *out_dst = tzi->DaylightDate.wMonth != 0 && loc.wHour != utc->wHour;
     return (int)(diff >= 0 ? diff + 0.5 : diff - 0.5);
@@ -864,7 +896,7 @@ int hpe_time_utc_offset_minutes(double epoch_ms, char *out_name, size_t cap, int
 
     ZeroMemory(&dyn, sizeof(dyn));
     GetDynamicTimeZoneInformation(&dyn);
-    u.QuadPart = (unsigned long long)(epoch_ms + 11644473600000.0) * 10000ULL;
+    u.QuadPart = (unsigned long long)(epoch_ms + HPE_FILETIME_EPOCH_OFFSET_MS) * HPE_FILETIME_TICKS_PER_MS_INT;
     ZeroMemory(&utc, sizeof(utc));
     ok = FileTimeToSystemTime((FILETIME *)&u, &utc) != 0;
     ZeroMemory(&tzi, sizeof(tzi));
@@ -1088,8 +1120,8 @@ char *hpe_read_file(const char *path, size_t *out_size)
     got = fread(buf, 1, (size_t)size, f);
     fclose(f);
     buf[got] = '\0';
-    if (got >= 3 && (unsigned char)buf[0] == 0xEF && (unsigned char)buf[1] == 0xBB &&
-        (unsigned char)buf[2] == 0xBF) {
+    if (got >= 3 && (unsigned char)buf[0] == HPE_BOM_UTF8_B0 && (unsigned char)buf[1] == HPE_BOM_UTF8_B1 &&
+        (unsigned char)buf[2] == HPE_BOM_UTF8_B2) {
         memmove(buf, buf + 3, got - 3);
         got -= 3;
         buf[got] = '\0';
@@ -1391,8 +1423,8 @@ static HpePlatFont *plat_font_create_named(float pixel_size, int weight, const w
 
     if (px < 6)
         px = 6;
-    if (px > 240)
-        px = 240;
+    if (px > WIN_FONT_PX_MAX)
+        px = WIN_FONT_PX_MAX;
 
     font = (HpePlatFont *)hpe_calloc(1, sizeof(HpePlatFont));
     font->hdc = CreateCompatibleDC(NULL);
@@ -1400,7 +1432,7 @@ static HpePlatFont *plat_font_create_named(float pixel_size, int weight, const w
         hpe_free(font);
         return NULL;
     }
-    font->hfont = CreateFontW(-px, 0, 0, 0, weight >= 700 ? FW_BOLD : FW_NORMAL,
+    font->hfont = CreateFontW(-px, 0, 0, 0, weight >= HPE_FONT_WEIGHT_BOLD ? FW_BOLD : FW_NORMAL,
                               FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS,
                               CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
                               DEFAULT_PITCH | FF_DONTCARE, face);
@@ -1459,7 +1491,7 @@ HpePlatFont *hpe_plat_font_create_face(float pixel_size, int weight, const char 
     wchar_t wface[64] = {0};
     if (!face_utf8 || !face_utf8[0])
         return plat_font_create_named(pixel_size, weight, face_for_family(HPE_FONT_SANS));
-    utf8_to_wide(face_utf8, wface, 64);
+    utf8_to_wide(face_utf8, wface, WIN_FACENAME_MAX);
     return plat_font_create_named(pixel_size, weight, wface);
 }
 
@@ -1560,13 +1592,13 @@ float hpe_plat_font_line_height(HpePlatFont *font)
  */
 static int cp_to_wchars(uint32_t cp, wchar_t out[2])
 {
-    if (cp < 0x10000) {
+    if (cp < HPE_UTF16_SUPPLEMENTAL_BASE) {
         out[0] = (wchar_t)cp;
         return 1;
     }
-    cp -= 0x10000;
-    out[0] = (wchar_t)(0xD800 + (cp >> 10));
-    out[1] = (wchar_t)(0xDC00 + (cp & 0x3FF));
+    cp -= HPE_UTF16_SUPPLEMENTAL_BASE;
+    out[0] = (wchar_t)(HPE_UTF16_HIGH_SURROGATE_MIN + (cp >> 10));
+    out[1] = (wchar_t)(HPE_UTF16_LOW_SURROGATE_MIN + (cp & 0x3FF));
     return 2;
 }
 
@@ -1637,7 +1669,7 @@ static void *mask_render(HpePlatFont *font, const wchar_t *wbuf, int wlen, float
     bmi.bmiHeader.biWidth = w;
     bmi.bmiHeader.biHeight = -h;
     bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biBitCount = WIN_DIB_BITS_PER_PIXEL;
     bmi.bmiHeader.biCompression = BI_RGB;
 
     hbm = CreateDIBSection(font->hdc, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
@@ -1654,7 +1686,7 @@ static void *mask_render(HpePlatFont *font, const wchar_t *wbuf, int wlen, float
     old_bm = SelectObject(memdc, hbm);
     old_font = SelectObject(memdc, font->hfont);
     SetBkMode(memdc, TRANSPARENT);
-    SetTextColor(memdc, RGB(255, 255, 255));
+    SetTextColor(memdc, RGB(HPE_CHANNEL_MAX, HPE_CHANNEL_MAX, HPE_CHANNEL_MAX));
     SetTextAlign(memdc, TA_LEFT | TA_TOP);
     if (dx > 0.0f && dx < 1.0f) {
         /* sub-pixel phase: GDI honours the world transform when rendering
@@ -1732,7 +1764,7 @@ int hpe_plat_font_mask(HpePlatFont *font, const char *utf8, int len, float dx, H
     if (!font || !utf8 || len <= 0)
         return mask_empty(out);
 
-    wlen = utf8_to_wide_n(utf8, len, wbuf, 8191);
+    wlen = utf8_to_wide_n(utf8, len, wbuf, WIN_MASK_TEXT_LIMIT);
     if (wlen <= 0)
         return mask_empty(out);
 
@@ -1801,8 +1833,8 @@ HpePlatEmojiFont *hpe_plat_emoji_font_create(float pixel_size)
     int px = (int)(pixel_size + 0.5f);
     if (px < 6)
         px = 6;
-    if (px > 240)
-        px = 240;
+    if (px > WIN_FONT_PX_MAX)
+        px = WIN_FONT_PX_MAX;
     ef = (HpePlatEmojiFont *)hpe_calloc(1, sizeof(HpePlatEmojiFont));
     ef->px = px;
     ef->hdc = CreateCompatibleDC(NULL);
@@ -1821,7 +1853,7 @@ HpePlatEmojiFont *hpe_plat_emoji_font_create(float pixel_size)
     ef->old_font = SelectObject(ef->hdc, ef->hfont);
     SetMapMode(ef->hdc, MM_TEXT);
     /* a missing face is silently substituted; verify it really is the emoji font */
-    if (GetTextFaceW(ef->hdc, 64, face) == 0 || lstrcmpiW(face, L"Segoe UI Emoji") != 0) {
+    if (GetTextFaceW(ef->hdc, WIN_FACENAME_MAX, face) == 0 || lstrcmpiW(face, L"Segoe UI Emoji") != 0) {
         hpe_plat_emoji_font_destroy(ef);
         return NULL;
     }
@@ -1870,11 +1902,11 @@ int hpe_plat_emoji_glyph(HpePlatEmojiFont *font, uint32_t glyph_id, HpeGlyphOutl
     cov = (unsigned char *)hpe_alloc((size_t)gm.gmBlackBoxX * gm.gmBlackBoxY);
     {
         /* rows are DWORD-aligned in the GGO buffer / GGO 缓冲每行按 DWORD 对齐 */
-        DWORD stride = (gm.gmBlackBoxX + 3u) & ~3u;
+        DWORD stride = (gm.gmBlackBoxX + WIN_DIB_ROW_ALIGN_MASK) & ~WIN_DIB_ROW_ALIGN_MASK;
         DWORD y, x;
         for (y = 0; y < gm.gmBlackBoxY; y++)
             for (x = 0; x < gm.gmBlackBoxX; x++)
-                cov[y * gm.gmBlackBoxX + x] = (unsigned char)(buf[y * stride + x] * 255 / 64);
+                cov[y * gm.gmBlackBoxX + x] = (unsigned char)(buf[y * stride + x] * HPE_CHANNEL_MAX / WIN_GGO_COVERAGE_MAX);
     }
     hpe_free(buf);
     out->coverage = cov;

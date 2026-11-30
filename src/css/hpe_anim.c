@@ -184,11 +184,11 @@ static float bezier_solve_t(float x1, float x2, float x)
     int i = 0;
     for (i = 0; i < 8; i++) {
         float cx = bezier_axis(x1, x2, t) - x;
-        float d = 3.0f * (1.0f - t) * (1.0f - t) * x1 + 6.0f * (1.0f - t) * t * (x2 - x1) +
+        float d = 3.0f * (1.0f - t) * (1.0f - t) * x1 + HPE_CSS_BEZIER_DERIV_B * (1.0f - t) * t * (x2 - x1) +
                   3.0f * t * t * (1.0f - x2);
-        if (fabsf(cx) < 1e-5f)
+        if (fabsf(cx) < HPE_EPS_IDENTITY)
             return t;
-        if (fabsf(d) < 1e-6f)
+        if (fabsf(d) < HPE_EPS_DET)
             break;
         t -= cx / d;
         if (t < 0.0f)
@@ -198,7 +198,7 @@ static float bezier_solve_t(float x1, float x2, float x)
     }
     {
         float lo = 0.0f, hi = 1.0f;
-        for (i = 0; i < 32; i++) {
+        for (i = 0; i < HPE_CSS_BEZIER_SAMPLES; i++) {
             float mid = (lo + hi) * 0.5f;
             if (bezier_axis(x1, x2, mid) < x)
                 lo = mid;
@@ -223,9 +223,9 @@ float hpe_easing_solve(const HpeEasing *e, float t)
     static const HpeEasing k_presets[] = {
         {HPE_EASING_LINEAR, 0, 0, 0, 0, 0, 0},
         {HPE_EASING_CUBIC, 0.25f, 0.1f, 0.25f, 1.0f, 0, 0},     /* ease */
-        {HPE_EASING_CUBIC, 0.42f, 0.0f, 1.0f, 1.0f, 0, 0},      /* ease-in */
-        {HPE_EASING_CUBIC, 0.0f, 0.0f, 0.58f, 1.0f, 0, 0},      /* ease-out */
-        {HPE_EASING_CUBIC, 0.42f, 0.0f, 0.58f, 1.0f, 0, 0},     /* ease-in-out */
+        {HPE_EASING_CUBIC, HPE_CSS_EASE_IN_CTRL1, 0.0f, 1.0f, 1.0f, 0, 0},      /* ease-in */
+        {HPE_EASING_CUBIC, 0.0f, 0.0f, HPE_CSS_EASE_IN_CTRL2, 1.0f, 0, 0},      /* ease-out */
+        {HPE_EASING_CUBIC, HPE_CSS_EASE_IN_CTRL1, 0.0f, HPE_CSS_EASE_IN_CTRL2, 1.0f, 0, 0},     /* ease-in-out */
     };
 
     if (e->kind == HPE_EASING_STEPS) {
@@ -247,7 +247,7 @@ float hpe_easing_solve(const HpeEasing *e, float t)
         int n = e->steps > 0 ? e->steps : 1;
         float q = t * (float)n;
         if (e->steps_start)
-            return ceilf(q - 1e-4f) / (float)n;
+            return ceilf(q - HPE_EPS_STEP) / (float)n;
         return floorf(q) / (float)n;
     }
     if (e->kind == HPE_EASING_CUBIC)
@@ -316,7 +316,7 @@ void hpe_anim_parse_time(const char *v, float *out)
     *out = (float)atof(tmp);
     /* `500ms` -> 0.5s; a bare unitless number counts as seconds */
     if (n >= 2 && tmp[n - 1] == 's' && (tmp[n - 2] == 'm' || tmp[n - 2] == 'M'))
-        *out /= 1000.0f;
+        *out /= HPE_SEC_TO_MS;
 }
 
 /* ---------------- transition parsing ---------------- */
@@ -979,11 +979,11 @@ static int transform_decompose(const HpeTransform *tf, float *tx, float *ty, flo
 {
     float det = tf->a * tf->d - tf->b * tf->c;
     float a = tf->a, b = tf->b;
-    if (fabsf(a) < 1e-6f && fabsf(b) < 1e-6f)
+    if (fabsf(a) < HPE_EPS_DET && fabsf(b) < HPE_EPS_DET)
         return 0;
-    if (det < 1e-6f)
+    if (det < HPE_EPS_DET)
         return 0;
-    if (fabsf(tf->c + tf->b) > 1e-3f)
+    if (fabsf(tf->c + tf->b) > HPE_EPS_CUBIC_LINEAR)
         return 0; /* skew present: fall back to discrete */
     if (fabsf(a) < fabsf(b)) {
         float tmp = a;
@@ -1011,9 +1011,9 @@ static HpeTransform transform_compose(float tx, float ty, float angle, float sx,
     tf.d = c * sy;
     tf.e = tx;
     tf.f = ty;
-    tf.identity = fabsf(tf.a - 1.0f) < 1e-5f && fabsf(tf.b) < 1e-5f &&
-                  fabsf(tf.c) < 1e-5f && fabsf(tf.d - 1.0f) < 1e-5f &&
-                  fabsf(tf.e) < 1e-5f && fabsf(tf.f) < 1e-5f;
+    tf.identity = fabsf(tf.a - 1.0f) < HPE_EPS_IDENTITY && fabsf(tf.b) < HPE_EPS_IDENTITY &&
+                  fabsf(tf.c) < HPE_EPS_IDENTITY && fabsf(tf.d - 1.0f) < HPE_EPS_IDENTITY &&
+                  fabsf(tf.e) < HPE_EPS_IDENTITY && fabsf(tf.f) < HPE_EPS_IDENTITY;
     return tf;
 }
 
@@ -1028,10 +1028,10 @@ static void value_lerp_transform(const HpeAnimValue *a, const HpeAnimValue *b, f
     if (transform_decompose(&a->tf, &tx1, &ty1, &an1, &sx1, &sy1) &&
         transform_decompose(&b->tf, &tx2, &ty2, &an2, &sx2, &sy2)) {
         float da = an2 - an1;
-        while (da > 3.14159265f)
-            da -= 6.28318531f;
-        while (da < -3.14159265f)
-            da += 6.28318531f;
+        while (da > HPE_PI)
+            da -= HPE_TWO_PI;
+        while (da < -HPE_PI)
+            da += HPE_TWO_PI;
         out->tf = transform_compose(tx1 + (tx2 - tx1) * t, ty1 + (ty2 - ty1) * t,
                                     an1 + da * t, sx1 + (sx2 - sx1) * t,
                                     sy1 + (sy2 - sy1) * t);

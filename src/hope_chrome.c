@@ -57,6 +57,37 @@
 /* how far the pointer has to travel before a press turns into a drag */
 #define DRAG_SLOP 3.0f
 
+/* nav 图标的几何：图标外接方框边长与圆角，箭头相对中心的偏移 /
+ * Geometry of the nav arrow icons: bounding-box side, corner radius and the arrow
+ * half-extents relative to the centre. */
+#define NAV_ICON_BOX 11.0f
+#define NAV_ICON_HALF 5.5f
+#define NAV_ICON_RADIUS 6.0f
+#define NAV_ICON_INSET 1.6f
+#define NAV_ARROW_W 9.0f
+#define NAV_ARROW_H 6.0f
+/* 刷新图标小箭头相对按钮中心的偏移（水平与垂直镜像同值）/ Offset of the reload
+ * glyph's small arrow from the nav-button centre; the horizontal and vertical
+ * offsets are mirror images and share this value. */
+#define NAV_RELOAD_ARROW_OFF 5.0f
+/* 刷新图标的小箭头外形（画在导航按钮右上角）/ Small arrow of the reload glyph, drawn
+ * in the top-right corner of the nav button. */
+#define NAV_RELOAD_HALF 4.0f
+#define NAV_RELOAD_H 3.0f
+/* 标签条底部留白与标签内文字、加号相对左缘的偏移 / Bottom inset of the tab strip and
+ * the text and plus offsets inside a tab. */
+#define TAB_BOTTOM_INSET 8.0f
+#define TAB_TEXT_INSET 8.0f
+#define TAB_PLUS_INSET 7.0f
+/* 地址栏内光标相对字段边缘的留白，以及控件行在标签条下方的垂直留边 /
+ * Caret padding inside the address field and the vertical padding of the control row. */
+#define CHROME_CARET_PAD 5.0f
+#define CHROME_VPAD 8.0f
+#define NAV_BTN_H 24.0f
+/* 控制字符判定边界：最小可打印 ASCII 与 DEL / Printable-ASCII boundaries. */
+#define CHROME_PRINTABLE_MIN 32
+#define CHROME_DEL 127
+
 static const char PLACEHOLDER[] = "\xE8\xBE\x93\xE5\x85\xA5\xE6\x9C\xAC\xE5\x9C\xB0 "
                                   "HTML \xE6\x96\x87\xE4\xBB\xB6\xE8\xB7\xAF\xE5\xBE\x84"
                                   "\xEF\xBC\x8C\xE5\x9B\x9E\xE8\xBD\xA6\xE6\x89\x93\xE5\xBC\x80";
@@ -76,7 +107,7 @@ static const char PLACEHOLDER[] = "\xE8\xBE\x93\xE5\x85\xA5\xE6\x9C\xAC\xE5\x9C\
 static HpeRect nav_btn_rect(const HpeEngine *engine, int i)
 {
     float x = CHROME_PAD + (float)i * (NAV_BTN_W + NAV_BTN_GAP);
-    return hpe_rect(x, (float)HPE_TAB_H + 8.0f + (FIELD_H - 24.0f) * 0.5f, NAV_BTN_W, 24.0f);
+    return hpe_rect(x, (float)HPE_TAB_H + CHROME_VPAD + (FIELD_H - NAV_BTN_H) * 0.5f, NAV_BTN_W, NAV_BTN_H);
 }
 
 /**
@@ -94,7 +125,7 @@ static HpeRect nav_btn_rect(const HpeEngine *engine, int i)
 static HpeRect field_rect(const HpeEngine *engine)
 {
     float left = CHROME_PAD + (float)NAV_BTN_COUNT * (NAV_BTN_W + NAV_BTN_GAP);
-    return hpe_rect(left, (float)HPE_TAB_H + 8.0f, (float)engine->width - left - CHROME_PAD,
+    return hpe_rect(left, (float)HPE_TAB_H + CHROME_VPAD, (float)engine->width - left - CHROME_PAD,
                     FIELD_H);
 }
 
@@ -131,7 +162,7 @@ static int addr_layout(HpeEngine *engine, AddrLayout *L)
     if (!engine || engine->chrome_h <= 0)
         return 0;
     L->field = field_rect(engine);
-    L->font = hpe_font_get(ADDR_FONT_PX, 400, HPE_FONT_SANS);
+    L->font = hpe_font_get(ADDR_FONT_PX, HPE_FONT_WEIGHT_NORMAL, HPE_FONT_SANS);
     if (!L->font)
         return 0;
     ascent = hpe_font_ascent(L->font);
@@ -614,7 +645,7 @@ static char *sanitize_paste(const char *src)
 
     while (*p) {
         unsigned char c = *p++;
-        if (c < 32 || c == 127)
+        if (c < CHROME_PRINTABLE_MIN || c == CHROME_DEL)
             continue; /* CR/LF/TAB and other control chars are dropped */
         out[n++] = (char)c;
     }
@@ -771,14 +802,14 @@ static void nav_paint_button(HpeEngine *engine, HpePixmap *pm, int i)
     if (!enabled)
         glyph = hpe_rgb(178, 184, 192);
     if (engine->chrome_hover_btn == i)
-        hpe_fill_round_rect(pm, r, 6.0f, hpe_rgb(212, 217, 224));
+        hpe_fill_round_rect(pm, r, NAV_ICON_RADIUS, hpe_rgb(212, 217, 224));
 
     if (i == 2) {
         /* reload: a circular arrow, approximated with an open ring plus a head */
-        hpe_stroke_round_rect(pm, hpe_rect(cx - 5.5f, cy - 5.5f, 11.0f, 11.0f), 5.5f, 1.6f, glyph);
-        nav_paint_arrow(pm, cx + 5.0f, cy - 5.0f, 1, 4.0f, 3.0f, glyph);
+        hpe_stroke_round_rect(pm, hpe_rect(cx - NAV_ICON_HALF, cy - NAV_ICON_HALF, NAV_ICON_BOX, NAV_ICON_BOX), NAV_ICON_HALF, NAV_ICON_INSET, glyph);
+        nav_paint_arrow(pm, cx + NAV_RELOAD_ARROW_OFF, cy - NAV_RELOAD_ARROW_OFF, 1, NAV_RELOAD_HALF, NAV_RELOAD_H, glyph);
     } else {
-        nav_paint_arrow(pm, cx, cy, i == 0 ? -1 : 1, 9.0f, 6.0f, glyph);
+        nav_paint_arrow(pm, cx, cy, i == 0 ? -1 : 1, NAV_ARROW_W, NAV_ARROW_H, glyph);
     }
 }
 
@@ -824,7 +855,7 @@ static HpeRect tab_rect(int i)
 static HpeRect tab_plus_rect(const HpeEngine *engine)
 {
     return hpe_rect(HPE_TAB_X0 + (float)engine->tab_count * HPE_TAB_STEP + 2.0f, 4.0f,
-                    HPE_TAB_PLUS_W, (float)HPE_TAB_H - 8.0f);
+                    HPE_TAB_PLUS_W, (float)HPE_TAB_H - TAB_BOTTOM_INSET);
 }
 
 /**
@@ -880,7 +911,7 @@ static void tab_title_fit(HpeFont *font, char *buf, float max_w)
  */
 static void tab_paint_all(HpeEngine *engine, HpePixmap *pm)
 {
-    HpeFont *font = hpe_font_get(ADDR_FONT_PX, 400, HPE_FONT_SANS);
+    HpeFont *font = hpe_font_get(ADDR_FONT_PX, HPE_FONT_WEIGHT_NORMAL, HPE_FONT_SANS);
     HpeColor active_bg = hpe_rgb(255, 255, 255);
     HpeColor idle_bg = hpe_rgb(218, 222, 228);
     HpeColor text_color = hpe_rgb(60, 64, 67);
@@ -893,7 +924,7 @@ static void tab_paint_all(HpeEngine *engine, HpePixmap *pm)
         char title[TAB_TITLE_MAX] = {0};
         float asc = hpe_font_ascent(font), desc = hpe_font_descent(font);
         float baseline = r.y + (r.h + asc - desc) * 0.5f;
-        float text_x = r.x + 8.0f;
+        float text_x = r.x + TAB_TEXT_INSET;
         float close_x = 0;
         hpe_fill_rect(pm, r, i == engine->tab_active ? active_bg : idle_bg);
         tab_title_of(&engine->tabs[i], title, sizeof(title));
@@ -905,7 +936,7 @@ static void tab_paint_all(HpeEngine *engine, HpePixmap *pm)
     if (engine->tab_count < HPE_TAB_MAX) {
         HpeRect pr = tab_plus_rect(engine);
         float asc = hpe_font_ascent(font), desc = hpe_font_descent(font);
-        draw_run(pm, font, "+", 1, pr.x + 7.0f,
+        draw_run(pm, font, "+", 1, pr.x + TAB_PLUS_INSET,
                  pr.y + (pr.h + asc - desc) * 0.5f, hpe_rgb(96, 102, 110));
     }
 }
@@ -968,7 +999,7 @@ static void chrome_paint_field_text(HpeEngine *engine, HpePixmap *pm, const Addr
         if (ix1 <= ix0)
             ix1 = ix0 + 1;
         hpe_fill_round_rect(pm,
-                            hpe_rect((float)ix0, L->field.y + 5.0f, (float)(ix1 - ix0),
+                            hpe_rect((float)ix0, L->field.y + CHROME_CARET_PAD, (float)(ix1 - ix0),
                                      L->field.h - 10.0f),
                             SEL_RADIUS, sel_bg);
         draw_run(pm, L->font, engine->addr, sel_a, L->inner_x - scroll, L->baseline, text_color);
@@ -1007,7 +1038,7 @@ static void chrome_paint_caret(HpeEngine *engine, HpePixmap *pm, const AddrLayou
     if (cx < L->inner_x)
         cx = L->inner_x;
     if (cx <= L->inner_x + L->inner_w)
-        hpe_fill_rect(pm, hpe_rect(cx, L->field.y + 5.0f, 1.0f, L->field.h - 10.0f), color);
+        hpe_fill_rect(pm, hpe_rect(cx, L->field.y + CHROME_CARET_PAD, 1.0f, L->field.h - 10.0f), color);
 }
 
 /**
@@ -1712,7 +1743,7 @@ static int addr_key_edit(HpeEngine *engine, int key, int ctrl, int shift)
     case HPE_KEY_PASTE:
         return addr_paste(engine);
     default:
-        if (key >= 32 && key <= 0x10FFFF) {
+        if (key >= CHROME_PRINTABLE_MIN && key <= HPE_UNICODE_MAX) {
             char enc[4] = {0};
             int n = hpe_utf8_encode((uint32_t)key, enc);
             return addr_insert_at_caret(engine, enc, n);

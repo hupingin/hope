@@ -33,7 +33,7 @@ typedef struct {
  */
 static void sb_init(SB *sb)
 {
-    sb->cap = 256;
+    sb->cap = HPE_JS_STRBUF_INIT;
     sb->len = 0;
     sb->s = (char *)malloc(sb->cap);
     sb->s[0] = '\0';
@@ -779,7 +779,7 @@ static int collect_elements(HpeDomNode *node, HpeDomNode ***out, int *cap, int c
         if (child->type != HPE_NODE_ELEMENT)
             continue;
         if (count >= *cap) {
-            *cap = *cap ? *cap * 2 : 64;
+            *cap = *cap ? *cap * 2 : HPE_JS_HOTBUF_INIT;
             *out = (HpeDomNode **)realloc(*out, sizeof(HpeDomNode *) * (size_t)*cap);
         }
         (*out)[count++] = child;
@@ -859,7 +859,7 @@ typedef struct {
 static HpeDomNode *dom_find_by_id(HpeDomNode *node, const char *id)
 {
     HpeDomNode **queue = NULL;
-    int qh = 0, qt = 0, qcap = 1024;
+    int qh = 0, qt = 0, qcap = HPE_JS_WORKQ_INIT;
     HpeDomNode *found = NULL;
 
     queue = (HpeDomNode **)malloc(sizeof(HpeDomNode *) * (size_t)qcap);
@@ -5011,7 +5011,7 @@ static int computed_box_value(HpeBox *box, const char *prop, char *out, size_t n
         snprintf(out, n, "rgb(%d, %d, %d)", s->color.r, s->color.g, s->color.b);
     } else if (!strcmp(prop, "background-color")) {
         snprintf(out, n, "rgba(%d, %d, %d, %g)", s->background.r, s->background.g,
-                 s->background.b, (double)s->background.a / 255.0);
+                 s->background.b, (double)s->background.a / HPE_CHANNEL_MAXF);
     } else if (!strcmp(prop, "font-size")) {
         snprintf(out, n, "%gpx", (double)s->font_size);
     } else if (!strcmp(prop, "font-weight")) {

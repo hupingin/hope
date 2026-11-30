@@ -33,7 +33,7 @@ static void layout_ctx_init(LayoutCtx *ctx, float vw, float vh, float root_font)
 {
     ctx->vw = vw;
     ctx->vh = vh > 0.0f ? vh : vw * 4.0f;
-    ctx->root_font_size = root_font > 0.0f ? root_font : 16.0f;
+    ctx->root_font_size = root_font > 0.0f ? root_font : HPE_DEFAULT_FONT_PX;
     ctx->abspos = NULL;
     ctx->abspos_count = 0;
     ctx->abspos_cap = 0;
@@ -188,10 +188,10 @@ static float style_line_height(const HpeStyle *st, HpeFont *font)
  */
 static int is_cjk(uint32_t cp)
 {
-    return (cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x2E80 && cp <= 0xA4CF) ||
-           (cp >= 0xAC00 && cp <= 0xD7AF) || (cp >= 0xF900 && cp <= 0xFAFF) ||
-           (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF60) ||
-           (cp >= 0x20000 && cp <= 0x3FFFF);
+    return (cp >= HPE_UNI_HANGUL_JAMO_LO && cp <= HPE_UNI_HANGUL_JAMO_HI) || (cp >= HPE_UNI_CJK_RADICAL_LO && cp <= HPE_UNI_CJK_RADICAL_HI) ||
+           (cp >= HPE_UNI_HANGUL_SYLLABLE_LO && cp <= HPE_UNI_HANGUL_SYLLABLE_HI) || (cp >= HPE_UNI_CJK_COMPAT_LO && cp <= HPE_UNI_CJK_COMPAT_HI) ||
+           (cp >= HPE_UNI_CJK_STROKE_LO && cp <= HPE_UNI_CJK_STROKE_HI) || (cp >= HPE_UNI_HALFWIDTH_LO && cp <= HPE_UNI_HALFWIDTH_HI) ||
+           (cp >= HPE_UNI_SUPPLEMENTAL_CJK_LO && cp <= HPE_UNI_SUPPLEMENTAL_CJK_HI);
 }
 
 /**
@@ -466,38 +466,38 @@ static void form_intrinsic_size(const HpeDomNode *node, int *w, int *h)
     const char *tag = node->tag;
     const char *type = hpe_dom_attr(node, "type");
 
-    *w = 170;
-    *h = 22;
+    *w = HPE_FORM_DEFAULT_W;
+    *h = HPE_FORM_DEFAULT_H;
     if (!strcmp(tag, "select"))
         return;
     if (!strcmp(tag, "progress")) {
-        *w = 160;
-        *h = 16;
+        *w = HPE_FORM_PROGRESS_W;
+        *h = HPE_FORM_BAR_H;
         return;
     }
     if (!strcmp(tag, "meter")) {
-        *w = 120;
-        *h = 16;
+        *w = HPE_FORM_METER_W;
+        *h = HPE_FORM_BAR_H;
         return;
     }
     if (!type || !*type)
         return;
     if (!strcmp(type, "checkbox") || !strcmp(type, "radio")) {
-        *w = 13;
-        *h = 13;
+        *w = HPE_FORM_CHECK_PX;
+        *h = HPE_FORM_CHECK_PX;
     } else if (!strcmp(type, "range")) {
-        *w = 130;
-        *h = 16;
+        *w = HPE_FORM_RANGE_W;
+        *h = HPE_FORM_RANGE_H;
     } else if (!strcmp(type, "color")) {
-        *w = 44;
-        *h = 23;
+        *w = HPE_FORM_COLOR_W;
+        *h = HPE_FORM_COLOR_H;
     } else if (!strcmp(type, "file")) {
-        *w = 210;
-        *h = 22;
+        *w = HPE_FORM_FILE_W;
+        *h = HPE_FORM_DEFAULT_H;
     } else {
         int size = atoi(hpe_dom_attr(node, "size") ? hpe_dom_attr(node, "size") : "");
-        if (size > 0 && size < 200)
-            *w = size * 9 + 17;
+        if (size > 0 && size < HPE_FORM_TEXT_SIZE_MAX)
+            *w = size * HPE_FORM_CHAR_ADVANCE + HPE_FORM_TEXT_PADDING;
     }
 }
 
@@ -553,7 +553,7 @@ static HpeBox *build_canvas_box(HpeDomNode *node, HpeStyle style)
     const char *aw = hpe_dom_attr(node, "width");
     const char *ah = hpe_dom_attr(node, "height");
     HpeBox *box = NULL;
-    int w = 300, h = 150;
+    int w = HPE_CANVAS_INTRINSIC_W, h = HPE_CANVAS_INTRINSIC_H;
 
     if (style.position == HPE_POS_ABSOLUTE || style.position == HPE_POS_FIXED ||
         style.display == HPE_DISPLAY_BLOCK || style.display == HPE_DISPLAY_FLEX ||
@@ -564,8 +564,8 @@ static HpeBox *build_canvas_box(HpeDomNode *node, HpeStyle style)
         box = box_new(HPE_BOX_INLINE_BLOCK);
     if (aw && aw[0] && atoi(aw) > 0) w = atoi(aw);
     if (ah && ah[0] && atoi(ah) > 0) h = atoi(ah);
-    if (w > 4096) w = 4096;
-    if (h > 4096) h = 4096;
+    if (w > HPE_LAYOUT_DIM_CAP) w = HPE_LAYOUT_DIM_CAP;
+    if (h > HPE_LAYOUT_DIM_CAP) h = HPE_LAYOUT_DIM_CAP;
     box->node = node;
     box->is_replaced = 1;
     box->repl_css_w = style.width;
@@ -1188,10 +1188,10 @@ typedef struct {
     float indent;
     int indent_pending;   /* text-indent shifts only the first line */
     /* stack of inline boxes currently open, for per-line fragment recording */
-    HpeBox *open_b[24];
-    float open_x0[24];    /* fragment left edge of the current line */
-    float open_carry[24]; /* own left advance folded into pad_carry (no line yet) */
-    int open_started[24]; /* 1 once the box has emitted its first fragment */
+    HpeBox *open_b[HPE_INLINE_OPEN_MAX];
+    float open_x0[HPE_INLINE_OPEN_MAX];    /* fragment left edge of the current line */
+    float open_carry[HPE_INLINE_OPEN_MAX]; /* own left advance folded into pad_carry (no line yet) */
+    int open_started[HPE_INLINE_OPEN_MAX]; /* 1 once the box has emitted its first fragment */
     int open_n;
     float pad_carry;      /* inline pad/border advances made while no line is open */
 } ParaState;
@@ -1272,7 +1272,7 @@ static void para_inline_open(ParaState *ps, HpeBox *box)
 {
     const HpeStyle *st = &box->style;
     float adv = 0;
-    if (ps->open_n >= 24)
+    if (ps->open_n >= HPE_INLINE_OPEN_MAX)
         return;
     ps->open_b[ps->open_n] = box;
     ps->open_x0[ps->open_n] = ps->x;
@@ -1446,7 +1446,7 @@ static const char *text_measure_cluster(HpeFont *font, const char *p, const char
         int n2 = hpe_utf8_next(p, &c2);
         if (n2 <= 0)
             break;
-        if (c2 == ' ' || c2 == '\n' || c2 == '\r' || c2 == '\t' || c2 == 0x00A0 || is_cjk(c2))
+        if (c2 == ' ' || c2 == '\n' || c2 == '\r' || c2 == '\t' || c2 == HPE_UNI_NO_BREAK_SPACE || is_cjk(c2))
             break;
         w += hpe_font_advance(font, c2) + letter_spacing;
         p += n2;
@@ -1522,7 +1522,7 @@ static void para_place_text(ParaState *ps, const HpeSegment *seg)
     while (p < end) {
         uint32_t cp = 0;
         int n = hpe_utf8_next(p, &cp);
-        int is_ws = (cp == ' ' || cp == '\t' || cp == '\r' || cp == 0x00A0);
+        int is_ws = (cp == ' ' || cp == '\t' || cp == '\r' || cp == HPE_UNI_NO_BREAK_SPACE);
         int is_nl = (cp == '\n');
         const char *chunk = NULL;
         float chunk_w = 0.0f;
@@ -1770,7 +1770,7 @@ static void vert_place_text(VertState *vs, const HpeSegment *seg)
         int n = hpe_utf8_next(p, &cp);
         if (n <= 0)
             break;
-        if (cp == ' ' || cp == '\n' || cp == '\r' || cp == '\t' || cp == 0x00A0u) {
+        if (cp == ' ' || cp == '\n' || cp == '\r' || cp == '\t' || cp == HPE_UNI_NO_BREAK_SPACE_U) {
             vs->pending_space = 1;
             p += n;
             continue;
@@ -2198,7 +2198,7 @@ static void layout_inline_block(LayoutCtx *ctx, HpeBox *box, float parent_inner_
  */
 static float measure_preferred_w(LayoutCtx *ctx, HpeBox *box)
 {
-    layout_block(ctx, box, 0.0f, 0.0f, 1.0e6f, -1.0f);
+    layout_block(ctx, box, 0.0f, 0.0f, HPE_LAYOUT_AVAIL_HUGE, -1.0f);
     /* the block pass clamps to the huge avail; take the real content extent instead */
     {
         float content_w = 0.0f;
@@ -5514,7 +5514,7 @@ HpeBox *hpe_layout_build(HpeDomNode *document, HpeStylesheet *sheet, float viewp
     /* the initial containing block is the viewport: `height: 100%` on html/body
      * and abspos `bottom:` both resolve against it */
     ctx.vh = viewport_height > 0.0f ? viewport_height : viewport_width * 4.0f;
-    ctx.root_font_size = 16.0f; /* refined once the root style is known */
+    ctx.root_font_size = HPE_DEFAULT_FONT_PX; /* refined once the root style is known */
     ctx.abspos = NULL;
     ctx.abspos_count = 0;
     ctx.abspos_cap = 0;

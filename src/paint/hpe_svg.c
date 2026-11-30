@@ -30,6 +30,32 @@
 
 #define SVG_MAX_STOPS 8
 
+/* 贝塞尔/椭圆离散化的步数上限：再细的曲线在像素网格上也无差别 /
+ * Upper bound on the steps used to flatten a curve or an ellipse; finer steps make
+ * no visible difference on the pixel grid. */
+#define SVG_FLATTEN_STEPS_MAX 200
+/* 椭圆的固定离散段数 / Fixed segment count used to approximate an ellipse. */
+#define SVG_ELLIPSE_SEGS 64
+/* 覆盖率与面积的忽略阈值：低于此值的图形不可见 / Coverage and area below which a
+ * shape contributes nothing visible. */
+#define SVG_EPS_COVERAGE 0.002f
+/* 变换行列式的退化阈值 / Determinant below which a transform is singular. */
+#define SVG_EPS_DET 1e-9f
+/* 缺省文字度量：`12px` 常规字重 / Default text metrics: 12 px at the normal weight. */
+#define SVG_DEFAULT_FONT_PX 12.0f
+/* SVG `font-weight` 缺省值 `normal`，与 CSS 数值档位一致 / SVG's default
+ * `font-weight`, the same numeric step as CSS `normal`. */
+#define SVG_DEFAULT_FONT_WEIGHT 400
+/* 亮度加权系数（Rec. 601）/ Luminance weights per Rec. 601. */
+#define SVG_LUM_R 0.299f
+#define SVG_LUM_G 0.587f
+#define SVG_LUM_B 0.114f
+/* 内切圆半径与正六边形外接圆半径之比 √3 / Ratio of the inscribed-circle radius to
+ * the circumradius of a regular hexagon. */
+#define SVG_HEX_RADIUS_RATIO 1.732f
+/* 命中测试的容差半径平方（3 px）/ Squared hit-test tolerance, a 3 px radius. */
+#define SVG_HIT_TOLERANCE_SQ 9.0f
+
 /* ---------------- affine matrix (user space -> device space) ----------------
  * point' = (a*x + c*y + e, b*x + d*y + f)                                   */
 
@@ -96,7 +122,7 @@ static Mat mat_invert(Mat m)
 {
     float det = m.a * m.d - m.b * m.c;
     Mat r = mat_identity();
-    if (fabsf(det) < 1e-9f)
+    if (fabsf(det) < SVG_EPS_DET)
         return r;
     r.a = m.d / det;
     r.b = -m.b / det;
@@ -120,7 +146,7 @@ static float mat_scale(Mat m)
 {
     float det = m.a * m.d - m.b * m.c;
     float s = sqrtf(fabsf(det));
-    return s > 1e-6f ? s : 1.0f;
+    return s > HPE_EPS_SVG ? s : 1.0f;
 }
 
 /* ---------------- gradient definition ---------------- */
@@ -182,7 +208,7 @@ static void blend_px(HpePixmap *pm, int x, int y, HpeColor c, float cov)
         return;
     if (cov > 1.0f)
         cov = 1.0f;
-    a = cov * ((float)c.a / 255.0f);
+    a = cov * ((float)c.a / HPE_CHANNEL_MAXF);
     if (a <= 0.0f)
         return;
     dst = &pm->pixels[(size_t)y * (size_t)pm->width + (size_t)x];
@@ -197,7 +223,7 @@ static void blend_px(HpePixmap *pm, int x, int y, HpeColor c, float cov)
     if (pm->alpha_record) {
         /* offscreen group: keep the accumulated coverage in the alpha byte so
          * the compositor can weight the whole group by clip/mask factors */
-        float da = (float)((d >> 24) & 0xFF) / 255.0f;
+        float da = (float)((d >> 24) & 0xFF) / HPE_CHANNEL_MAXF;
         float oa = a + da * ia;
         int r = 0, g = 0, b = 0;
         if (oa <= 0.0f)
@@ -205,7 +231,7 @@ static void blend_px(HpePixmap *pm, int x, int y, HpeColor c, float cov)
         r = (int)((sr * a + dr * da * ia) / oa + 0.5f);
         g = (int)((sg * a + dg * da * ia) / oa + 0.5f);
         b = (int)((sb * a + db * da * ia) / oa + 0.5f);
-        *dst = (uint32_t)(oa * 255.0f + 0.5f) << 24 | (uint32_t)r << 16 |
+        *dst = (uint32_t)(oa * HPE_CHANNEL_MAXF + 0.5f) << 24 | (uint32_t)r << 16 |
                (uint32_t)g << 8 | (uint32_t)b;
         return;
     }
@@ -242,7 +268,7 @@ static HpeColor grad_color_at(const SvgGrad *grad, Mat ctm, HpeColor flat, float
         dx = gx1 - gx0;
         dy = gy1 - gy0;
         len2 = dx * dx + dy * dy;
-        t = len2 > 1e-6f ? ((px + 0.5f - gx0) * dx + (py + 0.5f - gy0) * dy) / len2 : 0.0f;
+        t = len2 > HPE_EPS_SVG ? ((px + 0.5f - gx0) * dx + (py + 0.5f - gy0) * dy) / len2 : 0.0f;
         if (t < 0.0f)
             t = 0.0f;
         if (t > 1.0f)
@@ -255,7 +281,7 @@ static HpeColor grad_color_at(const SvgGrad *grad, Mat ctm, HpeColor flat, float
         mat_apply(ctm, grad->cx, grad->cy, &cx, &cy);
         r = grad->r * mat_scale(ctm);
         d = sqrtf((px + 0.5f - cx) * (px + 0.5f - cx) + (py + 0.5f - cy) * (py + 0.5f - cy));
-        t = r > 1e-6f ? d / r : 0.0f;
+        t = r > HPE_EPS_SVG ? d / r : 0.0f;
         if (t > 1.0f)
             t = 1.0f;
         hpe_sample_stops(grad->stops, grad->stop_count, t, &c);
@@ -426,7 +452,7 @@ static void add_span(float *cov, int x0, int x1, float a, float b, float w)
 static void polys_bbox_clipped(Polys *p, HpePixmap *pm, float bx0, float by0, float bx1, float by1,
                                int *ox0, int *oy0, int *ox1, int *oy1)
 {
-    float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
+    float minx = HPE_COORD_SENTINEL, miny = HPE_COORD_SENTINEL, maxx = -HPE_COORD_SENTINEL, maxy = -HPE_COORD_SENTINEL;
     int i = 0;
     for (i = 0; i < p->count; i++) {
         SubPath *sp = &p->subs[i];
@@ -578,7 +604,7 @@ static HpeColor fill_grad_color(const SvgGrad *grad, HpeColor color, float dcx, 
     HpeColor c = {0};
     float t = 0;
     if (grad && grad->kind == 1) {
-        t = len2 > 1e-6f ? ((dcx - lin[0]) * lin[2] + (dcy - lin[1]) * lin[3]) / len2 : 0.0f;
+        t = len2 > HPE_EPS_SVG ? ((dcx - lin[0]) * lin[2] + (dcy - lin[1]) * lin[3]) / len2 : 0.0f;
         if (t < 0.0f)
             t = 0.0f;
         if (t > 1.0f)
@@ -588,7 +614,7 @@ static HpeColor fill_grad_color(const SvgGrad *grad, HpeColor color, float dcx, 
     }
     if (grad && grad->kind == 2) {
         float dx = dcx - rcx, dy = dcy - rcy;
-        t = rr > 1e-6f ? sqrtf(dx * dx + dy * dy) / rr : 0.0f;
+        t = rr > HPE_EPS_SVG ? sqrtf(dx * dx + dy * dy) / rr : 0.0f;
         if (t > 1.0f)
             t = 1.0f;
         hpe_sample_stops(grad->stops, grad->stop_count, t, &c);
@@ -653,7 +679,7 @@ static void fill_polys(SvgCtx *ctx, Polys *p, HpeColor color, const SvgGrad *gra
         for (px = 0; px < x1 - x0; px++) {
             float cvg = cov[px];
             HpeColor c = {0};
-            if (cvg <= 0.002f)
+            if (cvg <= SVG_EPS_COVERAGE)
                 continue;
             if (cvg > 1.0f)
                 cvg = 1.0f;
@@ -786,7 +812,7 @@ static void ctx_apply_style(SvgCtx *ctx, HpeDomNode *n)
     if (ctx->clip_mode) {
         /* clip geometry only cares about the filled silhouette: paint every
          * shape opaque white and drop the stroke entirely */
-        ctx->fill = hpe_rgb(255, 255, 255);
+        ctx->fill = hpe_rgb(HPE_CHANNEL_MAX, HPE_CHANNEL_MAX, HPE_CHANNEL_MAX);
         ctx->has_fill = 1;
         ctx->fill_opacity = 1.0f;
         ctx->has_stroke = 0;
@@ -809,7 +835,7 @@ static void ctx_apply_style(SvgCtx *ctx, HpeDomNode *n)
  */
 static Mat transform_rotate(float ang_deg, const float *v, int vn)
 {
-    float ang = ang_deg * 3.14159265f / 180.0f;
+    float ang = ang_deg * HPE_PI / HPE_HALF_TURN_DEG;
     float ca = cosf(ang), sa = sinf(ang);
     Mat r = mat_identity();
 
@@ -851,9 +877,9 @@ static Mat transform_from_name(const char *name, const float *v, int vn)
     } else if (!strcmp(name, "rotate") && vn >= 1) {
         t = transform_rotate(v[0], v, vn);
     } else if (!strcmp(name, "skewX") && vn >= 1) {
-        t.c = tanf(v[0] * 3.14159265f / 180.0f);
+        t.c = tanf(v[0] * HPE_PI / HPE_HALF_TURN_DEG);
     } else if (!strcmp(name, "skewY") && vn >= 1) {
-        t.b = tanf(v[0] * 3.14159265f / 180.0f);
+        t.b = tanf(v[0] * HPE_PI / HPE_HALF_TURN_DEG);
     } else if (!strcmp(name, "matrix") && vn >= 6) {
         t.a = v[0];
         t.b = v[1];
@@ -1300,8 +1326,8 @@ static void flatten_cubic(Polys *p, SvgCtx *ctx, float x0, float y0, float x1, f
                    sqrtf((x3 - x2) * (x3 - x2) + (y3 - y2) * (y3 - y2));
     int steps = (int)(approx * mat_scale(ctx->ctm) / 4.0f) + 6;
     int s = 0;
-    if (steps > 200)
-        steps = 200;
+    if (steps > SVG_FLATTEN_STEPS_MAX)
+        steps = SVG_FLATTEN_STEPS_MAX;
     for (s = 1; s <= steps; s++) {
         float t = (float)s / (float)steps, mt = 1.0f - t;
         float bx = mt * mt * mt * x0 + 3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t * x3;
@@ -1331,8 +1357,8 @@ static void flatten_quad(Polys *p, SvgCtx *ctx, float x0, float y0, float x1, fl
                    sqrtf((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
     int steps = (int)(approx * mat_scale(ctx->ctm) / 4.0f) + 6;
     int s = 0;
-    if (steps > 200)
-        steps = 200;
+    if (steps > SVG_FLATTEN_STEPS_MAX)
+        steps = SVG_FLATTEN_STEPS_MAX;
     for (s = 1; s <= steps; s++) {
         float t = (float)s / (float)steps, mt = 1.0f - t;
         float bx = mt * mt * x0 + 2 * mt * t * x1 + t * t * x2;
@@ -1365,8 +1391,8 @@ static void arc_center_params(float x0, float y0, float *rx, float *ry, float ph
                               int sweep, float x1, float y1, float trig[2], float *out_cx,
                               float *out_cy, float *out_theta1, float *out_dtheta)
 {
-    float cosp = cosf(phi * 3.14159265f / 180.0f);
-    float sinp = sinf(phi * 3.14159265f / 180.0f);
+    float cosp = cosf(phi * HPE_PI / HPE_HALF_TURN_DEG);
+    float sinp = sinf(phi * HPE_PI / HPE_HALF_TURN_DEG);
     float dx2 = (x0 - x1) * 0.5f, dy2 = (y0 - y1) * 0.5f;
     float x1p = cosp * dx2 + sinp * dy2;
     float y1p = -sinp * dx2 + cosp * dy2;
@@ -1439,8 +1465,8 @@ static void flatten_arc(Polys *p, SvgCtx *ctx, float x0, float y0, float rx, flo
                       &dtheta);
 
     steps = (int)(fabsf(dtheta) * fmaxf(rx, ry) * mat_scale(ctx->ctm) / 3.0f) + 4;
-    if (steps > 200)
-        steps = 200;
+    if (steps > SVG_FLATTEN_STEPS_MAX)
+        steps = SVG_FLATTEN_STEPS_MAX;
     for (i = 1; i <= steps; i++) {
         float ex = 0, ey = 0, px = 0, py = 0;
         t = theta1 + dtheta * (float)i / (float)steps;
@@ -1870,8 +1896,8 @@ typedef struct {
 static void text_fill_defaults(TextDraw *dt)
 {
     memset(dt, 0, sizeof(*dt));
-    dt->size = 12.0f;
-    dt->weight = 400;
+    dt->size = SVG_DEFAULT_FONT_PX;
+    dt->weight = SVG_DEFAULT_FONT_WEIGHT;
     dt->color = hpe_rgb(0, 0, 0);
 }
 
@@ -2032,7 +2058,7 @@ static const HpeTextMask *mask_hstretch(const HpeTextMask *src, float ratio)
  */
 static const HpeTextMask *mask_rotate(const HpeTextMask *src, float deg)
 {
-    float rad = deg * 3.14159265f / 180.0f;
+    float rad = deg * HPE_PI / HPE_HALF_TURN_DEG;
     float cs = cosf(rad), sn = sinf(rad);
     float vx[4] = {0.0f, (float)src->width, 0.0f, (float)src->width};
     float vy[4] = {-(float)src->baseline, -(float)src->baseline,
@@ -2310,12 +2336,12 @@ static void draw_text(SvgCtx *ctx, HpeDomNode *n)
 
 static void ellipse_path(Polys *p, SvgCtx *ctx, float cx, float cy, float rx, float ry)
 {
-    int k = 0, n = 64;
+    int k = 0, n = SVG_ELLIPSE_SEGS;
     SubPath *sp = NULL;
     dev_move(p, ctx, cx + rx, cy);
     sp = &p->subs[p->count - 1];
     for (k = 1; k <= n; k++) {
-        float ang = (float)k / n * 6.2831853f;
+        float ang = (float)k / n * HPE_TWO_PI;
         float ux = cx + cosf(ang) * rx;
         float uy = cy + sinf(ang) * ry;
         float dx = 0, dy = 0;
@@ -2354,10 +2380,10 @@ static void round_rect_path(Polys *p, SvgCtx *ctx, float x, float y, float w, fl
         struct {
             float cx, cy, a0, a1;
         } corners[4] = {
-            {x + w - r, y + r, -1.5707963f, 0.0f},
-            {x + w - r, y + h - r, 0.0f, 1.5707963f},
-            {x + r, y + h - r, 1.5707963f, 3.14159265f},
-            {x + r, y + r, 3.14159265f, 4.71238898f},
+            {x + w - r, y + r, -HPE_HALF_PI, 0.0f},
+            {x + w - r, y + h - r, 0.0f, HPE_HALF_PI},
+            {x + r, y + h - r, HPE_HALF_PI, HPE_PI},
+            {x + r, y + r, HPE_PI, HPE_THREE_HALF_PI},
         };
         mat_apply(ctx->ctm, x + w - r, y, &dx, &dy);
         sub_push(sp, dx, dy);
@@ -2434,8 +2460,8 @@ static void points_bbox(const char *pts, float *x0, float *y0, float *x1, float 
 {
     const char *q = pts;
     int have = 0;
-    *x0 = *y0 = 1e9f;
-    *x1 = *y1 = -1e9f;
+    *x0 = *y0 = HPE_COORD_SENTINEL;
+    *x1 = *y1 = -HPE_COORD_SENTINEL;
     if (!pts)
         return;
     while (*q) {
@@ -2488,8 +2514,8 @@ static void path_bbox(const char *d, float *x0, float *y0, float *x1, float *y1)
     Polys p = {0};
     SvgCtx tmp = {0};
     int i = 0, k = 0;
-    *x0 = *y0 = 1e9f;
-    *x1 = *y1 = -1e9f;
+    *x0 = *y0 = HPE_COORD_SENTINEL;
+    *x1 = *y1 = -HPE_COORD_SENTINEL;
     if (!d)
         return;
     memset(&p, 0, sizeof(p));
@@ -2555,7 +2581,7 @@ static void paint_shape_fill(SvgCtx *ctx, HpeDomNode *n, Polys *p, HpeColor fill
         grad_scale_alpha(&grad, fop);
     else
         fill.a = (uint8_t)(fill.a * fop);
-    fill_polys(ctx, p, fill, have_grad ? &grad : NULL, ctx->ctm, 0, 0, 1e9f, 1e9f);
+    fill_polys(ctx, p, fill, have_grad ? &grad : NULL, ctx->ctm, 0, 0, HPE_COORD_SENTINEL, HPE_COORD_SENTINEL);
 }
 
 /**
@@ -2796,13 +2822,13 @@ static void svg_render_factor(SvgCtx *ctx, const SvgGroup *g, HpeDomNode *def,
     draw_children(&c2, def, c2.ctm);
     for (i = 0; i < n; i++) {
         uint32_t s = cov.pixels[i];
-        float al = (float)(s >> 24) / 255.0f;
+        float al = (float)(s >> 24) / HPE_CHANNEL_MAXF;
         float f = 0;
         if (luminance) {
-            float lum = 0.299f * (float)((s >> 16) & 0xFF) +
-                        0.587f * (float)((s >> 8) & 0xFF) +
-                        0.114f * (float)(s & 0xFF);
-            f = lum / 255.0f * al;
+            float lum = SVG_LUM_R * (float)((s >> 16) & 0xFF) +
+                        SVG_LUM_G * (float)((s >> 8) & 0xFF) +
+                        SVG_LUM_B * (float)(s & 0xFF);
+            f = lum / HPE_CHANNEL_MAXF * al;
         } else {
             f = al;
         }
@@ -2958,8 +2984,8 @@ static void svg_filter_blur(HpePixmap *pm, float sx, float sy)
     size_t n = (size_t)w * (size_t)h;
     float *ch = (float *)hpe_calloc(n * 4, sizeof(float));
     float *tmp = (float *)hpe_calloc(n, sizeof(float));
-    int rx = sx > 0.0f ? (int)(sx * 1.732f + 0.5f) : 0;
-    int ry = sy > 0.0f ? (int)(sy * 1.732f + 0.5f) : 0;
+    int rx = sx > 0.0f ? (int)(sx * SVG_HEX_RADIUS_RATIO + 0.5f) : 0;
+    int ry = sy > 0.0f ? (int)(sy * SVG_HEX_RADIUS_RATIO + 0.5f) : 0;
     if (!ch || !tmp) {
         hpe_free(ch);
         hpe_free(tmp);
@@ -2982,8 +3008,8 @@ static void svg_filter_blur(HpePixmap *pm, float sx, float sy)
     for (i = 0; i < w * h; i++) {
         float a = ch[3 * n + i];
         uint32_t ao = (uint32_t)(a + 0.5f);
-        if (ao > 255u)
-            ao = 255u;
+        if (ao > HPE_CHANNEL_MAX)
+            ao = HPE_CHANNEL_MAX;
         if (ao == 0u) {
             pm->pixels[i] = 0;
             continue;
@@ -2992,8 +3018,8 @@ static void svg_filter_blur(HpePixmap *pm, float sx, float sy)
             uint32_t r = (uint32_t)(ch[i] / a + 0.5f);
             uint32_t g = (uint32_t)(ch[n + i] / a + 0.5f);
             uint32_t b = (uint32_t)(ch[2 * n + i] / a + 0.5f);
-            pm->pixels[i] = ao << 24 | (r > 255u ? 255u : r) << 16 |
-                            (g > 255u ? 255u : g) << 8 | (b > 255u ? 255u : b);
+            pm->pixels[i] = ao << 24 | (r > HPE_CHANNEL_MAX ? HPE_CHANNEL_MAX : r) << 16 |
+                            (g > HPE_CHANNEL_MAX ? HPE_CHANNEL_MAX : g) << 8 | (b > HPE_CHANNEL_MAX ? HPE_CHANNEL_MAX : b);
         }
     }
     hpe_free(ch);
@@ -3023,11 +3049,11 @@ static void svg_group_composite(SvgCtx *ctx, const SvgGroup *g, const uint8_t *f
         for (x = 0; x < g->w; x++) {
             int tx = g->x0 + x + odx;
             uint32_t s = g->pm.pixels[y * g->w + x];
-            float sa = (float)(s >> 24) / 255.0f;
-            float f = fact ? (float)fact[y * g->w + x] / 255.0f : 1.0f;
+            float sa = (float)(s >> 24) / HPE_CHANNEL_MAXF;
+            float f = fact ? (float)fact[y * g->w + x] / HPE_CHANNEL_MAXF : 1.0f;
             float m = sa * f;
             uint32_t d = 0, r = 0, gg = 0, b = 0;
-            if (m <= 0.002f)
+            if (m <= SVG_EPS_COVERAGE)
                 continue;
             if (tx < dst->clip_x0 || tx >= dst->clip_x1 || tx < 0 || tx >= dst->width)
                 continue;
@@ -3038,8 +3064,8 @@ static void svg_group_composite(SvgCtx *ctx, const SvgGroup *g, const uint8_t *f
                             (float)((d >> 8) & 0xFF) * (1.0f - m) + 0.5f);
             b = (uint32_t)((float)(s & 0xFF) * m + (float)(d & 0xFF) * (1.0f - m) + 0.5f);
             dst->pixels[ty * dst->width + tx] =
-                    0xFF000000u | (r > 255u ? 255u : r) << 16 |
-                    (gg > 255u ? 255u : gg) << 8 | (b > 255u ? 255u : b);
+                    0xFF000000u | (r > HPE_CHANNEL_MAX ? HPE_CHANNEL_MAX : r) << 16 |
+                    (gg > HPE_CHANNEL_MAX ? HPE_CHANNEL_MAX : gg) << 8 | (b > HPE_CHANNEL_MAX ? HPE_CHANNEL_MAX : b);
         }
     }
 }
@@ -3100,22 +3126,22 @@ static float svg_marker_angle(float ix, float iy, float ox, float oy)
 {
     float il = sqrtf(ix * ix + iy * iy), ol = sqrtf(ox * ox + oy * oy);
     float bx = 0, by = 0, l = 0;
-    if (il > 1e-6f && ol > 1e-6f) {
+    if (il > HPE_EPS_SVG && ol > HPE_EPS_SVG) {
         bx = ix / il + ox / ol;
         by = iy / il + oy / ol;
-    } else if (il > 1e-6f) {
+    } else if (il > HPE_EPS_SVG) {
         bx = ix;
         by = iy;
-    } else if (ol > 1e-6f) {
+    } else if (ol > HPE_EPS_SVG) {
         bx = ox;
         by = oy;
     } else {
         return 0.0f;
     }
     l = sqrtf(bx * bx + by * by);
-    if (l < 1e-6f)
-        return atan2f(iy, ix) * 57.2957795f;
-    return atan2f(by, bx) * 57.2957795f;
+    if (l < HPE_EPS_SVG)
+        return atan2f(iy, ix) * HPE_RAD_TO_DEG;
+    return atan2f(by, bx) * HPE_RAD_TO_DEG;
 }
 
 /**
@@ -3772,7 +3798,7 @@ static HpeDomNode *hit_line(HpeDomNode *n, float ux, float uy)
         t = 1.0f;
     px = x1 + t * vx;
     py = y1 + t * vy;
-    return ((ux - px) * (ux - px) + (uy - py) * (uy - py) <= 9.0f) ? n : NULL;
+    return ((ux - px) * (ux - px) + (uy - py) * (uy - py) <= SVG_HIT_TOLERANCE_SQ) ? n : NULL;
 }
 
 /**
@@ -3843,7 +3869,7 @@ static HpeDomNode *hit_path(SvgCtx *ctx, HpeDomNode *n, float ux, float uy)
 static HpeDomNode *hit_text(HpeDomNode *n, float ux, float uy)
 {
     float x = attr_f(n, "x", 0.0f), y = attr_f(n, "y", 0.0f);
-    float fs = attr_f(n, "font-size", 12.0f);
+    float fs = attr_f(n, "font-size", SVG_DEFAULT_FONT_PX);
     if (ux >= x - 2.0f && uy >= y - fs && uy <= y + fs * 0.4f)
         return n;
     return NULL;

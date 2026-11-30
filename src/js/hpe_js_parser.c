@@ -55,7 +55,7 @@ typedef struct {
 static void lex_add(Lexer *lx, int type, double num, const char *text, size_t textlen, int line)
 {
     if ((size_t)lx->ntok + 1 > lx->cap) {
-        size_t ncap = lx->cap ? lx->cap * 2 : 512;
+        size_t ncap = lx->cap ? lx->cap * 2 : HPE_JS_LEXBUF_INIT;
         Tok *nt = (Tok *)hpe_js_alloc(lx->js, ncap * sizeof(Tok));
         if (lx->toks && lx->ntok)
             memcpy(nt, lx->toks, (size_t)lx->ntok * sizeof(Tok));
@@ -194,7 +194,7 @@ static void lex_unicode_escape(Lexer *lx, char *buf, size_t *n, size_t cap)
 
     if (lx->pos < lx->len && lx->src[lx->pos] == '{') {
         lx->pos++;
-        cp = lex_read_hex(lx, 64);
+        cp = lex_read_hex(lx, HPE_JS_HEX_READ_MAX);
         if (lx->pos < lx->len)
             lx->pos++; /* } */
     } else {
@@ -1758,7 +1758,7 @@ static void p_check_dup_params(P *p, JsNode *params)
         JsNode *tgt = NULL;
         if (!el)
             continue;
-        if (n >= 64)
+        if (n >= HPE_JS_HOTBUF_INIT)
             return;
         if (el->kind == JS_N_PAT_REST || el->kind == JS_N_PAT_DEFAULT)
             tgt = el->kids[0];
@@ -3503,7 +3503,7 @@ static JsNode *p_expr(P *p)
     /* nesting guard: one nesting level costs roughly 10-20 C frames through
      * p_expr -> p_assignment -> ... -> p_unary, so cap it far above any
      * reasonable source before the C stack is at risk */
-    if (++p->depth > 400)
+    if (++p->depth > HPE_REGEX_DEPTH_MAX)
         js_error(p->js, p_line(p), "expression nesting too deep");
     first = p_assignment(p);
     p->depth--;

@@ -100,7 +100,7 @@ static HpeAdvEntry *adv_slot(HpeFont *font, uint32_t cp, int create)
         }
     }
     mask = font->adv_size - 1;
-    idx = (cp * 2654435761u) & mask;
+    idx = (cp * HPE_FONT_HASH_MUL) & mask;
     for (i = 0; i < font->adv_size; i++) {
         HpeAdvEntry *e = &font->adv[(idx + i) & mask];
         if (e->codepoint == cp)
@@ -135,10 +135,10 @@ HpeFont *hpe_font_get(float pixel_size, int weight, HpeFontFamily family)
 
     if (px < 6)
         px = 6;
-    if (px > 200)
-        px = 200;
-    if (weight != 700)
-        weight = 400;
+    if (px > HPE_FONT_PX_MAX)
+        px = HPE_FONT_PX_MAX;
+    if (weight != HPE_FONT_WEIGHT_BOLD)
+        weight = HPE_FONT_WEIGHT_NORMAL;
     if (family != HPE_FONT_SERIF && family != HPE_FONT_MONO)
         family = HPE_FONT_SANS;
 
@@ -186,7 +186,7 @@ float hpe_font_size(HpeFont *font)
  */
 int hpe_font_weight(HpeFont *font)
 {
-    return font ? font->weight : 400;
+    return font ? font->weight : HPE_FONT_WEIGHT_NORMAL;
 }
 
 /**
@@ -245,7 +245,7 @@ static HpeCovEntry *cov_slot(HpeFont *font, uint32_t cp, int create)
             font->cov[i].codepoint = 0xFFFFFFFFu;
     }
     mask = HPE_COV_CACHE_SIZE - 1;
-    idx = (cp * 2654435761u) & mask;
+    idx = (cp * HPE_FONT_HASH_MUL) & mask;
     for (i = 0; i < HPE_COV_CACHE_SIZE; i++) {
         HpeCovEntry *e = &font->cov[(idx + i) & mask];
         if (e->codepoint == cp)
@@ -397,11 +397,11 @@ float hpe_font_measure(HpeFont *font, const char *text, int len)
  */
 static uint64_t mask_hash(const char *text, int len)
 {
-    uint64_t h = 1469598103934665603ULL;
+    uint64_t h = HPE_FNV_OFFSET_BASIS;
     int i = 0;
     for (i = 0; i < len; i++) {
         h ^= (unsigned char)text[i];
-        h *= 1099511628211ULL;
+        h *= HPE_FNV_PRIME;
     }
     if (h == 0)
         h = 1; /* 0 marks empty slots */
@@ -423,7 +423,7 @@ static uint64_t mask_hash(const char *text, int len)
 static void mask_slot(HpeFont *font, uint64_t key, HpeMaskEntry **out_empty, HpeMaskEntry **out_hit)
 {
     size_t mask = HPE_MASK_CACHE_SIZE - 1;
-    size_t idx = (size_t)((key ^ (key >> 32)) * 2654435761u) & mask;
+    size_t idx = (size_t)((key ^ (key >> 32)) * HPE_FONT_HASH_MUL) & mask;
     size_t i = 0;
     *out_empty = NULL;
     *out_hit = NULL;
@@ -647,8 +647,8 @@ static int mask_compose(HpeFont *font, const char *text, int len, float dx, HpeT
         max_asc = HPE_MAX(max_asc, hpe_plat_font_ascent(f->plat));
         max_desc = HPE_MAX(max_desc, hpe_plat_font_descent(f->plat));
     }
-    w = (int)(acc + 0.999f) + 2;
-    h = (int)(max_asc + max_desc + 0.999f) + 2;
+    w = (int)(acc + HPE_FONT_MASK_CEIL_BASE) + 2;
+    h = (int)(max_asc + max_desc + HPE_FONT_MASK_CEIL_BASE) + 2;
     dest_baseline = 1 + (int)(max_asc + 0.5f);
     if (w < 1)
         w = 1;

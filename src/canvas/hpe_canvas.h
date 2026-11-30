@@ -18,6 +18,10 @@ extern "C" {
 
 #define HPE_CANVAS_PATH_MAX 256   /* maximum path points / 路径点上限 */
 #define HPE_CANVAS_STACK_MAX 32   /* save/restore depth / 状态栈深度 */
+#define HPE_CANVAS_DIM_MAX 4096   /* width/height attribute clamp / 画布尺寸属性上限 */
+#define HPE_CANVAS_ARC_STEPS_MAX 128 /* arc() polyline segment cap / 圆弧折线段数上限 */
+#define HPE_CANVAS_DEFAULT_W 300  /* default intrinsic width / 默认固有宽度 */
+#define HPE_CANVAS_DEFAULT_H 150  /* default intrinsic height / 默认固有高度 */
 
 /** a path point plus a flag marking the start of a subpath */
 typedef struct HpeCanvasPoint {
