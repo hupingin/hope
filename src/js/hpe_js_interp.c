@@ -101,6 +101,8 @@ static Flow flow_none(void)
 
 static JsValue eval_expr(HpeJs *js, JsEnv *env, JsNode *n);
 static Flow exec_stmt(HpeJs *js, JsEnv *env, JsNode *n);
+static void hoist_decls_into(HpeJs *js, JsEnv *env, JsNode *n, int with_funcs);
+static JsEnv *var_scope_of(JsEnv *env);
 static JsValue call_value(HpeJs *js, JsEnv *env, JsValue callee, JsValue thisv, JsValue *args,
                           int argc, int line);
 static JsValue native_eval(HpeJs *js, JsValue thisv, JsValue *args, int argc, void *ud);
@@ -1178,6 +1180,7 @@ static JsValue run_function_body(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue t
     JsEnv *fenv = js_env_new(js, closure);
     Flow flow = {0};
 
+    fenv->is_var_scope = 1; /* `var` and function declarations land here */
     if (fn->fn_flags & FN_STRICT)
         fenv->strict = 1;
     /* recursion guard: exceeded depth raises instead of exhausting the C stack;
@@ -1199,6 +1202,12 @@ static JsValue run_function_body(HpeJs *js, JsObj *fn, JsEnv *closure, JsValue t
     bind_params(js, fenv, code->kids[0], args, argc);
     if (fn->name && *fn->name && !js_env_lookup(fenv, fn->name))
         js_env_define(js, fenv, fn->name, js_objval(fn));
+
+    /* `var` is hoisted to the function body before any statement runs, so
+     * `declare_var_upward` finds the slot here instead of creating it in a
+     * block scope or leaking it to the enclosing function. */
+    if (body)
+        hoist_decls_into(js, fenv, body, 1);
 
     flow = exec_stmt(js, fenv, body);
     js->call_depth--;
@@ -1295,6 +1304,7 @@ static void apply_class_fields(HpeJs *js, JsObj *ctor, JsValue instance)
     if (!members)
         return;
     fenv = js_env_new(js, ctor->closure);
+    fenv->is_var_scope = 1;
     fenv->has_this = 1;
     fenv->thisv = instance;
     if (ctor->home) {
@@ -2591,6 +2601,7 @@ static void class_install_member(HpeJs *js, JsEnv *env, JsNode *m, JsObj *proto,
     case K_STATIC_BLOCK: {
         /* `static { ... }` runs with `this` bound to the constructor */
         JsEnv *senv = js_env_new(js, env);
+        senv->is_var_scope = 1;
         senv->has_this = 1;
         senv->thisv = js_objval(ctor);
         exec_stmt(js, senv, m);
@@ -3908,6 +3919,39 @@ static void hoist_decls(HpeJs *js, JsEnv *env, JsNode *n)
 }
 
 /**
+ * @brief 写入一个 `var` 绑定：优先复用已提升的槽位 / Write a `var` binding, reusing the hoisted slot when one exists
+ *
+ * @details 沿环境链找到**第一个**同名槽位就写入，找不到才在当前环境新建。这正是 `var` 的
+ *          提升语义：`hoist_decls` 已在外层建好槽位时，声明语句必须写那一份，而不是在块环境里
+ *          再建一个局部变量把外层遮住。
+ *          The first same-named slot along the environment chain is written, and a fresh
+ *          binding is created in the current environment only when none exists. That is
+ *          exactly `var` hoisting: when `hoist_decls` already created the slot in an outer
+ *          environment, the declaration must write that one instead of shadowing it with a
+ *          block-local copy.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] env 词法环境 / Lexical environment
+ * @param[in]     name 变量名 / Variable name
+ * @param[in]     v 初始值 / Initial value
+ *
+ * @note 与 `let`/`const` 的 `js_env_declare` 相对：后者只在当前环境建绑定以形成遮蔽 / The counterpart of `js_env_declare` for `let`/`const`, which binds in the current environment only so it shadows
+ */
+static void declare_var_upward(HpeJs *js, JsEnv *env, const char *name, JsValue v)
+{
+    /* Prefer a slot already hoisted in this very environment; only then follow the
+     * chain, which handles the block case where hoisting put the slot in the
+     * enclosing function scope. */
+    JsEnv *scope = var_scope_of(env);
+    JsValue *slot = js_env_has_local(scope, name) ? js_env_lookup(scope, name) : NULL;
+    if (slot) {
+        *slot = v;
+        return;
+    }
+    js_env_define(js, scope, name, v);
+}
+
+/**
  * @brief 执行变量声明语句 / Execute a variable declaration statement
  *
  * @details 逐项处理声明：有初始化表达式则求值，标识符声明调用 `js_env_declare`，解构模式交 `bind_pattern`。
@@ -3917,7 +3961,7 @@ static void hoist_decls(HpeJs *js, JsEnv *env, JsNode *n)
  * @param[in,out] env 词法环境 / Lexical environment
  * @param[in,out] n 节点 / Node
  *
- * @note 源码中 `var` 与非 `var` 分支当前都调用 `js_env_declare`（行为一致）/ In the source both the `var` and non-`var` branches currently call `js_env_declare` (behaviour is identical)
+ * @note `var` 走 `declare_var_upward`（复用提升槽位，函数作用域），`let`/`const` 走 `js_env_declare`（当前环境建绑定，块作用域遮蔽）/ `var` uses `declare_var_upward` (reuse the hoisted, function-scoped slot) while `let`/`const` use `js_env_declare` (bind in the current environment, shadowing with block scope)
  */
 static void exec_var_decl(HpeJs *js, JsEnv *env, JsNode *n)
 {
@@ -3931,7 +3975,7 @@ static void exec_var_decl(HpeJs *js, JsEnv *env, JsNode *n)
             v = eval_expr(js, env, one->kids[1]);
         if (one->kids[0]->kind == JS_N_IDENT) {
             if (n->str && !strcmp(n->str, "var"))
-                js_env_declare(js, env, one->kids[0]->str, v);
+                declare_var_upward(js, env, one->kids[0]->str, v);
             else
                 js_env_declare(js, env, one->kids[0]->str, v);
         } else {
@@ -5039,10 +5083,101 @@ static const struct {
 };
 
 /**
- * @brief 语句执行总入口 / General entry for statement execution
+ * @brief 找 `var` 所属的函数/程序作用域 / Find the function/program scope that owns `var`
  *
- * @details 块语句新建块级环境并先提升声明；`var`/函数/类各自处理；循环统一转 `exec_loop`；`break`/`continue` 构造控制流；其余按 `k_stmt_table` 按种类分派。
- *          Block statements create a block scope and hoist declarations first; `var`/function/class are handled individually; loops all go through `exec_loop`; `break`/`continue` build flows; the rest are dispatched by kind through `k_stmt_table`.
+ * @param[in,out] env 起始环境 / Starting environment
+ *
+ * @return 最近的函数环境（`has_this`）或全局环境 / The nearest function environment (`has_this`), or the global environment
+ *
+ * @note 普通块会新建一个 `is_var_scope` 为 0 的环境，因此沿父链上溯即会跳过所有块并停在
+ *       最近的函数/程序/模块环境；箭头函数的环境同样是 `is_var_scope`，`var` 依然只在它
+ *       这一层绑定，不会被写到更外层。
+ *       An ordinary block creates an environment with `is_var_scope` 0, so walking up skips
+ *       every block and stops at the nearest function/program/module environment. An arrow
+ *       function's environment is a var scope as well, so `var` still binds at that level
+ *       instead of leaking further out.
+ */
+static JsEnv *var_scope_of(JsEnv *env)
+{
+    JsEnv *e = NULL;
+    JsEnv *last = NULL;
+    for (e = env; e; e = e->parent) {
+        if (e->is_var_scope)
+            return e;
+        last = e;
+    }
+    return last;
+}
+
+/**
+ * @brief 提升 `var`（可含函数声明）到指定环境 / Hoist `var` bindings (optionally function declarations) into a given environment
+ *
+ * @details 函数声明在 `with_funcs` 为真时按求值结果定义（走 `js_env_declare`，属当前层绑定）；
+ *          `var` 标识符一律预置为 `undefined`，且只建在 `env` 这一层。块语句需要把 `var`
+ *          提升到外层函数环境、把函数声明留在块环境，所以用 `with_funcs` 区分这两趟。
+ *          Function declarations are defined to their evaluated result when `with_funcs` is
+ *          set (via `js_env_declare`, a binding of the current level); `var` identifiers are
+ *          always pre-defined as `undefined` in `env` alone. A block has to send `var` to the
+ *          outer function environment while keeping function declarations in the block, so the
+ *          two passes are distinguished by `with_funcs`.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] env 目标环境 / Target environment
+ * @param[in,out] n 节点 / Node
+ * @param[in]     with_funcs 为 1 时同时提升函数声明 / 1 to hoist function declarations as well
+ *
+ * @note 槽位只在**本层**缺失时才建（`js_env_has_local`）；外层已有同名绑定不影响本层建槽位，
+ *       否则内层 `var` 会被漏掉而写到外层去 / A slot is created only when missing in **this**
+ *       environment (`js_env_has_local`); a same-named outer binding must not prevent the local
+ *       slot, or the inner `var` would be written outward instead
+ */
+static void hoist_decls_into(HpeJs *js, JsEnv *env, JsNode *n, int with_funcs)
+{
+    int i = 0;
+    if (!n || !env)
+        return;
+    switch (n->kind) {
+    case JS_N_FUNC:
+        if (with_funcs && n->str && *n->str && !js_env_has_local(env, n->str))
+            js_env_define(js, env, n->str, js_objval(js_func_new(js, n, env)));
+        return;
+    case JS_N_VAR:
+        if (n->str && !strcmp(n->str, "var")) {
+            for (i = 0; i < n->kid_count; i++) {
+                JsNode *one = n->kids[i];
+                JsNode *id = NULL;
+                if (!one)
+                    continue;
+                if (one->kind == JS_N_IDENT)
+                    id = one;
+                else if (one->kid_count > 0 && one->kids[0])
+                    id = one->kids[0];
+                if (id && id->kind == JS_N_IDENT && id->str && !js_env_has_local(env, id->str))
+                    js_env_define(js, env, id->str, js_undef());
+            }
+        }
+        return;
+    case JS_N_LABEL:
+    case JS_N_IF:
+    case JS_N_WHILE:
+    case JS_N_DO:
+    case JS_N_FOR:
+    case JS_N_FORIN:
+    case JS_N_FOROF:
+    case JS_N_TRY:
+    case JS_N_SWITCH:
+    case JS_N_EXPORT:
+    case JS_N_WITH:
+        for (i = 0; i < n->kid_count; i++)
+            hoist_decls_into(js, env, n->kids[i], with_funcs);
+        return;
+    default:
+        return;
+    }
+}
+
+/**
+ * @brief 执行语句 / Execute a statement
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
  * @param[in,out] env 词法环境 / Lexical environment
@@ -5062,7 +5197,14 @@ static Flow exec_stmt(HpeJs *js, JsEnv *env, JsNode *n)
     switch (n->kind) {
     case JS_N_BLOCK: {
         JsEnv *benv = js_env_new(js, env);
-        hoist_decls(js, benv, n);
+        /* `var` is function-scoped: it must land in the enclosing non-block
+         * environment, while function declarations and `let`/`const` belong to
+         * this block. `hoist_decls(benv)` would create a block-local `var`, so
+         * a later read in the same block would find it while a read outside the
+         * block would not — until now that was masked because js_env_define
+         * walked up and wrote the outer slot. */
+        hoist_decls_into(js, var_scope_of(env), n, 0); /* vars leave the block */
+        hoist_decls_into(js, benv, n, 1);              /* funcs stay in the block */
         return exec_block(js, benv, n);
     }
     case JS_N_VAR:
@@ -5214,6 +5356,7 @@ static JsModule *module_run(HpeJs *js, JsModule *m)
     if (prog->op == 1)
         prog->op = 1;
     m->env = js_env_new(js, js->global_env);
+    m->env->is_var_scope = 1; /* module top level is a var scope too */
     m->env->strict = 1; /* modules are always strict */
     m->ns = js_module_ns_new(js, m);
     m->ns->proto = NULL;
@@ -14767,6 +14910,7 @@ HpeJs *hpe_js_create(void)
     }
     js->global_obj = js_object_new(js);
     js->global_env = js_env_new(js, NULL);
+    js->global_env->is_var_scope = 1;
     js->global_env->has_this = 1;
     js->global_env->thisv = js_objval(js->global_obj);
     install_global_object(js);
@@ -14953,6 +15097,14 @@ static int eval_source_has_strict(const char *src)
  * @return 最后一条语句的返回值；语句被 `return`/`break` 等中断时为该控制流的返回值 / The value of the last statement, or that of the control flow when a `return`/`break` interrupts it
  *
  * @note `env->strict` 且源码未含严格指令时，先给源码包上 `"use strict";` 前缀再解析；随后提升声明并逐条执行语句 / When `env->strict` is set and the source lacks the directive, the source is prefixed with `"use strict";` before parsing; declarations are hoisted and the statements run one by one
+ *
+ * @note 提升必须落到调用方的**变量环境**（函数/全局作用域，`var_scope_of`）：直接 eval 的 `var`
+ *       属于调用方的函数作用域而非当前块。若提升到当前块环境而赋值走函数环境，两者就会分裂，
+ *       `eval("var x = 7")` 之后读到的是块里那个还是 `undefined` 的槽位。
+ *       Hoisting must land in the caller's **variable environment** (the function/global scope,
+ *       see `var_scope_of`): a direct eval's `var` belongs to the caller's function scope, not
+ *       the current block. Hoisting into the block while assigning into the function scope
+ *       splits the two, leaving the block slot `undefined` after `eval("var x = 7")`.
  */
 static JsValue js_eval_in_env(HpeJs *js, const char *source, JsEnv *env)
 {
@@ -14969,7 +15121,7 @@ static JsValue js_eval_in_env(HpeJs *js, const char *source, JsEnv *env)
     }
     if (env->strict || prog->strict)
         env->strict = 1;
-    hoist_decls(js, env, prog);
+    hoist_decls_into(js, var_scope_of(env), prog, 1);
     for (i = 0; i < prog->kid_count; i++) {
         Flow f = exec_stmt(js, env, prog->kids[i]);
         result = f.ret;

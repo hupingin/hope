@@ -60,7 +60,9 @@
     新增 `src/hope_details.{c,h}` 与 `src/paint/hpe_paint_details.{c,h}`；`details-dialog.html` 18 断言。
 25. ✅ `<canvas>` 2D context（v0.27）：`src/canvas/hpe_canvas.{c,h}` 离屏 32bpp 表面注册表 +
     `src/js/hpe_js_canvas.{c,h}` JS 桥；getContext('2d') + 矩形/路径/变换/样式/getImageData·putImageData；
-    `examples/canvas.html` 16 断言 + 像素级绘制验证。
+    `examples/canvas.html` 16 断言 + 像素级绘制验证；
+    `examples/fireworks.html` 粒子烟花实战页（v0.33）在其上覆盖拖尾淡出、逐粒子
+    `globalAlpha` + `save/restore`、`arc`/`fill` 圆盘与火箭→爆裂→消散生命周期，26 断言 + 基线。
 26. ✅ 滚动 API 与导航类事件（v0.28）：JS 侧新增 scroll hook / getter（另预留 write hook），
     `window.scrollTo` / `scrollBy`、`scrollX` / `scrollY` / `pageXOffset` / `pageYOffset` 访问器、
     `element.scrollTop` / `scrollLeft` 读写与 `scrollIntoView()`；引擎侧 `hope_scroll_hook`
@@ -1195,6 +1197,9 @@ cmake --build build
 > **表单控件与表单事件**（v0.23）、**CSS 自定义属性**（v0.24）、**Selection / Range API**（v0.25）、
 > **`<details>` / `<summary>` 与 `<dialog>`**（v0.26）、**`<canvas>` 2D context**（v0.27）、
 > **滚动 API 与导航类事件**、**DOM 遍历与 `document.write`**、**Observer 与 Fullscreen**（v0.28）。
+> v0.33 修掉一个作用域缺陷：内层 `var` 曾沿父链覆盖外层同名绑定（`for (var i=0;;) { f(); }`
+> 里 `f` 的 `var i` 会清零循环计数器而死循环）。现在绑定只落在当前环境，`var` 经
+> `var_scope_of` 归属函数/程序/模块作用域，`JsEnv.is_var_scope` 区分函数与块级作用域。
 > 以下为**当前**仍存在的缺口：
 
 0. **HTML 解析**：仍不是完整 HTML5 状态机——未实现 `<frameset>`、`<form>` 的隐式闭合细节、

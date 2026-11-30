@@ -756,6 +756,10 @@ struct JsEnv {
     int has_new_target; /* this env owns a `new.target` binding (non-arrow body) */
     JsValue new_target;
     int strict;
+    int is_var_scope; /* function/program/module scope: where `var` and hoisted
+                       * function declarations are created. Plain blocks, loop
+                       * heads, catch, switch and `with` leave this 0 so that a
+                       * block never captures a `var` binding. */
 };
 
 /**
@@ -789,6 +793,18 @@ JsValue *js_env_lookup(JsEnv *env, const char *name);
  * @note 仅在当前环境建新槽位 / A new slot is added to this environment only
  */
 void js_env_define(HpeJs *js, JsEnv *env, const char *name, JsValue v);
+
+/**
+ * @brief 只在当前环境查绑定 / Look up a binding in the current environment only
+ *
+ * @param[in,out] env 目标环境 / Target environment
+ * @param[in]     name 变量名 / Variable name
+ *
+ * @return 本环境已绑定该名字返回 1，否则 0 / 1 when this environment binds the name, otherwise 0
+ *
+ * @note `var` 提升用它判断槽位是否已在**本层**建好 / Used by `var` hoisting to test whether the slot exists in **this** environment
+ */
+int js_env_has_local(const JsEnv *env, const char *name);
 
 /**
  * @brief 在当前作用域做全新绑定（let/const/class）/ Create a fresh binding in the current scope (let/const/class)

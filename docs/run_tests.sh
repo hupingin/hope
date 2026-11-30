@@ -33,7 +33,7 @@ fail=0
 # `--dump` is headless and chrome-less, so identical geometry gives identical bytes.
 # A non-zero exit is a hard failure: the engine must tear down cleanly even on
 # pages that register timers (a bad free() there once corrupted the heap at exit).
-for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients; do
+for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients fireworks; do
   html="examples/$f.html"
   [ -f "$html" ] || continue
   bmp="$OUT/$f.bmp"
@@ -230,6 +230,22 @@ if printf '%s\n' "$canvout" | grep -q 'PASS 16/16'; then
 else
   echo "  canvas       FAIL"
   printf '%s\n' "$canvout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a6b. canvas fireworks (v0.33) ----------------
+# Particle-system demo on the 2D context (trail fade via translucent fillRect,
+# per-particle globalAlpha + save/restore, arc/fill discs, and a
+# rocket -> burst -> fade lifecycle). Doubles as a `var` shadowing regression
+# guard: an inner `var i` used to hijack an outer same-named counter and turn
+# the simulation loop into an endless loop.
+fwout="$(HOPE_TEST_TEXT=out "$BIN" examples/fireworks.html --width 400 --height 600 \
+          --dump "$OUT/fireworks.bmp" 2>&1)"
+if printf '%s\n' "$fwout" | grep -q 'PASS 26/26'; then
+  echo "  fireworks    PASS 26/26"
+else
+  echo "  fireworks    FAIL"
+  printf '%s\n' "$fwout" | grep 'FAIL' | head -5
   fail=1
 fi
 

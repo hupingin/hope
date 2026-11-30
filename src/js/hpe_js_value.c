@@ -1859,14 +1859,22 @@ JsValue *js_env_lookup(JsEnv *env, const char *name)
  * @param[in]     name 变量名 / Variable name
  * @param[in]     v 初始值 / Initial value
  *
- * @note 仅在当前环境建新槽位，不写入外层环境 / A new slot is added to this environment only; outer environments are not touched
+ * @note 只在**当前环境**内查槽位，绝不沿父链写入——否则内层 `var i` 会劫持外层同名变量
+ *       （如 `for (var i=0;;) { f(); }` 中 `f` 内的 `var i` 会把循环计数器清零而死循环）。
+ *       沿链读取/赋值由 `js_env_lookup` 与 `env_find_binding` 负责，本函数只建当前层绑定。
+ *       Only **this** environment is scanned, never the parent chain — otherwise an inner
+ *       `var i` hijacks an outer same-named binding (e.g. `var i` inside `f` resets the `i`
+ *       counter of an enclosing `for (var i=0;;) { f(); }`, turning it into an endless loop).
+ *       Chain reads and writes are the job of `js_env_lookup` / `env_find_binding`.
  */
 void js_env_define(HpeJs *js, JsEnv *env, const char *name, JsValue v)
 {
-    JsValue *slot = js_env_lookup(env, name);
-    if (slot) {
-        *slot = v;
-        return;
+    int i = 0;
+    for (i = 0; i < env->var_count; i++) {
+        if (env->vars[i].name[0] == name[0] && strcmp(env->vars[i].name, name) == 0) {
+            env->vars[i].val = v;
+            return;
+        }
     }
     if ((size_t)env->var_count + 1 > env->var_cap) {
         size_t ncap = env->var_cap ? env->var_cap * 2 : 8;
@@ -1882,6 +1890,32 @@ void js_env_define(HpeJs *js, JsEnv *env, const char *name, JsValue v)
 }
 
 /**
+ * @brief 只在当前环境查绑定 / Look up a binding in the current environment only
+ *
+ * @param[in,out] env 目标环境 / Target environment
+ * @param[in]     name 变量名 / Variable name
+ *
+ * @return 本环境已绑定该名字返回 1，否则 0 / 1 when this environment binds the name, otherwise 0
+ *
+ * @note `var` 提升必须用本函数而不是 `js_env_lookup`：提升只为**本层**建立槽位，外层已有的
+ *       同名绑定不能被当作「已提升」而跳过，否则内层 `var` 会写到外层去。
+ *       Hoisting `var` must use this instead of `js_env_lookup`: hoisting creates a slot in
+ *       **this** environment only, and a same-named outer binding must not be mistaken for
+ *       "already hoisted", or the inner `var` ends up written to the outer scope.
+ */
+int js_env_has_local(const JsEnv *env, const char *name)
+{
+    int i = 0;
+    if (!env || !name)
+        return 0;
+    for (i = 0; i < env->var_count; i++) {
+        if (env->vars[i].name[0] == name[0] && strcmp(env->vars[i].name, name) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+/**
  * @brief 在当前作用域做全新绑定（let/const/class）/ Create a fresh binding in the current scope (let/const/class)
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
@@ -1889,17 +1923,10 @@ void js_env_define(HpeJs *js, JsEnv *env, const char *name, JsValue v)
  * @param[in]     name 变量名 / Variable name
  * @param[in]     v 初始值 / Initial value
  *
- * @note 同名绑定已存在时直接改写其值，从而遮蔽外层 / When a same-named binding exists it is overwritten, shadowing the outer one
+ * @note 同名绑定已存在时直接改写其值；只在**当前环境**内查，从而遮蔽（而非改写）外层同名绑定 / When a same-named binding exists it is overwritten; the scan stops at this environment, so the outer binding is shadowed rather than overwritten
  */
 void js_env_declare(HpeJs *js, JsEnv *env, const char *name, JsValue v)
 {
-    int i = 0;
-    for (i = 0; i < env->var_count; i++) {
-        if (!strcmp(env->vars[i].name, name)) {
-            env->vars[i].val = v;
-            return;
-        }
-    }
     js_env_define(js, env, name, v);
 }
 

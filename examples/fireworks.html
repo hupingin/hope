@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>canvas fireworks</title>
+<style>
+/* Canvas 2D stress demo: a particle-system firework show driven purely by
+ * fillRect (trail fade), arc + fill (particles) and save/restore +
+ * globalAlpha (per-particle fade). The visible #demo canvas animates in
+ * window mode; the hidden #t canvas carries the pixel-level assertions, so
+ * the rendered frame stays a deterministic frozen pose for the baseline. */
+body { font: 13px sans-serif; margin: 16px; }
+h3 { margin: 0 0 8px 0; }
+#demo { width: 300px; height: 220px; background: #05050c; }
+#hint { font-size: 12px; color: #666; margin: 6px 0 10px 0; }
+#out { font: 12px monospace; white-space: pre; }
+.ok { color: #0a7a0a; font-weight: bold; }
+.fail { color: #d93025; font-weight: bold; }
+</style>
+</head>
+<body>
+<h3>Canvas 2D &mdash; 烟花 / Fireworks</h3>
+<canvas id="demo" width="300" height="220"></canvas>
+<div id="hint">拖尾淡出 fillRect · 粒子 arc/fill · 每粒子 globalAlpha + save/restore</div>
+<canvas id="t" width="120" height="80" style="display:none"></canvas>
+<div id="out"></div>
+
+<script>
+/* ---- assertion plumbing ---- */
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+  return ok;
+}
+function px(ctx, x, y) {
+  var d = ctx.getImageData(x, y, 1, 1).data;
+  return d[0] + "," + d[1] + "," + d[2] + "," + d[3];
+}
+
+/* ================= part A: canvas API used by the show ================= */
+var tx = document.getElementById("t").getContext("2d");
+
+/* rgba() parses, but the string getter reports only the rgb part */
+tx.fillStyle = "rgba(255,0,0,0.5)";
+ck("rgba() fillStyle parses", tx.fillStyle, "#ff0000");
+tx.fillRect(0, 0, 10, 10);
+ck("translucent fill on empty canvas", px(tx, 5, 5), "255,0,0,127");
+
+/* source-over blending of a translucent particle onto an opaque star */
+tx.fillStyle = "#0000ff";
+tx.fillRect(15, 0, 10, 10);
+ck("opaque base painted", px(tx, 20, 5), "0,0,255,255");
+tx.fillStyle = "rgba(255,0,0,0.5)";
+tx.fillRect(15, 0, 10, 10);
+ck("source-over blend result", px(tx, 20, 5), "127,0,128,255");
+
+/* globalAlpha modulates an opaque fill down to the same value */
+tx.fillStyle = "#0000ff";
+tx.fillRect(30, 0, 10, 10);
+tx.globalAlpha = 0.5;
+tx.fillStyle = "#ff0000";
+tx.fillRect(30, 0, 10, 10);
+tx.globalAlpha = 1;
+ck("globalAlpha blend result", px(tx, 35, 5), "127,0,128,255");
+
+/* a fully transparent fill must not touch the destination */
+tx.fillStyle = "rgba(0,255,0,0)";
+tx.fillRect(45, 0, 10, 10);
+ck("alpha 0 fill is a no-op", px(tx, 50, 5), "0,0,0,0");
+
+/* trail fade: a 22% dark fill dims but keeps a bright pixel visible */
+tx.fillStyle = "#ffffff";
+tx.fillRect(70, 0, 10, 10);
+tx.fillStyle = "rgba(0,0,0,0.22)";
+tx.fillRect(70, 0, 10, 10);
+ck("trail fade dims, not erases", px(tx, 75, 5), "199,199,199,255");
+
+/* arc + fill rasterises a filled disc */
+tx.fillStyle = "#69f0ae";
+tx.beginPath();
+tx.arc(8, 28, 5, 0, 6.283185307179586, false);
+tx.fill();
+ck("arc fills the disc centre", px(tx, 8, 28), "105,240,174,255");
+ck("arc leaves the corner empty", px(tx, 8, 20), "0,0,0,0");
+
+/* translate moves the disc; restore puts the matrix back */
+tx.save();
+tx.translate(40, 0);
+tx.beginPath();
+tx.arc(8, 28, 5, 0, 6.283185307179586, false);
+tx.fill();
+tx.restore();
+ck("translate offsets the disc", px(tx, 48, 28), "105,240,174,255");
+tx.fillRect(0, 40, 5, 5);
+ck("restore undoes the translate", px(tx, 2, 42), "105,240,174,255");
+
+/* pixel read / write surface */
+var img = tx.getImageData(0, 0, 4, 3);
+ck("getImageData dims", img.width + "x" + img.height, "4x3");
+ck("getImageData byte length", img.data.length, 48);
+img.data[0] = 128; img.data[1] = 64; img.data[2] = 32; img.data[3] = 255;
+tx.putImageData(img, 90, 60);
+ck("putImageData round-trip", px(tx, 90, 60), "128,64,32,255");
+
+/* clearRect erases a region back to transparent */
+tx.clearRect(15, 0, 10, 10);
+ck("clearRect erases to transparent", px(tx, 20, 5), "0,0,0,0");
+
+var mr = Math.random();
+ck("Math.random stays in [0,1)", mr >= 0 && mr < 1, true);
+
+/* ================= part B: the particle system ================= */
+var W = 300, H = 220;
+var TAU = 6.283185307179586;
+var GRAV = 0.06;
+var PLIFE = 50;
+var APEX = 28;
+var palette = ["#ff5252", "#ffd54f", "#69f0ae", "#40c4ff", "#b388ff", "#ff80ab"];
+
+var cx = document.getElementById("demo").getContext("2d");
+var parts = [], rockets = [], bursts = 0, tick = 0, si = 0, script = [];
+
+function spawn(x, y, vy) {
+  rockets.push({ x: x, y: y, vy: vy, t: 0 });
+}
+
+/* a burst is n particles on evenly spaced angles: the velocity sum cancels,
+ * which is exactly what the symmetry assertion below checks */
+function explode(x, y, n, speed) {
+  var i = 0;
+  for (i = 0; i < n; i++) {
+    var ang = i * TAU / n;
+    parts.push({ x: x, y: y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+                 life: PLIFE, hue: i % 6 });
+  }
+  bursts++;
+}
+
+function dot(x, y, rr, col, alpha) {
+  cx.save();
+  cx.globalAlpha = alpha;
+  cx.fillStyle = col;
+  cx.beginPath();
+  cx.arc(x, y, rr, 0, TAU, false);
+  cx.fill();
+  cx.restore();
+}
+
+/* one animation step: fade the canvas, fly the rockets, explode at apex,
+ * then integrate every live particle under gravity and drag */
+function step() {
+  var i = 0, alive = [], keep = [];
+  while (si < script.length && script[si].at <= tick) {
+    spawn(script[si].x, script[si].y, script[si].vy);
+    si++;
+  }
+  tick++;
+  cx.fillStyle = "rgba(5,5,12,0.22)";
+  cx.fillRect(0, 0, W, H);
+  for (i = 0; i < rockets.length; i++) {
+    var rk = rockets[i];
+    rk.y = rk.y + rk.vy;
+    rk.vy = rk.vy + GRAV;
+    rk.t = rk.t + 1;
+    dot(rk.x, rk.y, 2, "#fff59d", 1);
+    if (rk.t >= APEX) explode(rk.x, rk.y, 64, 2.0);
+    else alive.push(rk);
+  }
+  rockets = alive;
+  for (i = 0; i < parts.length; i++) {
+    var p = parts[i];
+    p.x = p.x + p.vx;
+    p.y = p.y + p.vy;
+    p.vy = p.vy + GRAV;
+    p.vx = p.vx * 0.99;
+    p.vy = p.vy * 0.99;
+    p.life = p.life - 1;
+    if (p.life > 0) {
+      dot(p.x, p.y, 2, palette[p.hue], Math.max(0.15, p.life / PLIFE));
+      keep.push(p);
+    }
+  }
+  parts = keep;
+}
+
+function simReset() {
+  parts = [];
+  rockets = [];
+  bursts = 0;
+  tick = 0;
+  si = 0;
+}
+
+/* ---- B1. explode() in isolation ---- */
+simReset();
+explode(100, 50, 64, 2.0);
+ck("explode spawns n particles", parts.length, 64);
+ck("explode counts the burst", bursts, 1);
+var sumVx = 0, sumVy = 0, i = 0;
+for (i = 0; i < parts.length; i++) {
+  sumVx = sumVx + parts[i].vx;
+  sumVy = sumVy + parts[i].vy;
+}
+ck("burst vx sum cancels", Math.abs(sumVx) < 1e-9, true);
+ck("burst vy sum cancels", Math.abs(sumVy) < 1e-9, true);
+ck("particles start at the burst origin", parts[0].x === 100 && parts[0].y === 50, true);
+
+/* ---- B2. full rocket -> burst -> fade lifecycle ---- */
+simReset();
+script = [{ at: 0, x: 70, y: H - 8, vy: -3.4 }];
+for (i = 0; i < APEX - 1; i++) step();
+ck("no burst before the apex", bursts, 0);
+step();
+ck("burst fires at the apex", bursts, 1);
+ck("apex makes 64 particles", parts.length, 64);
+for (i = 0; i < PLIFE - 1; i++) step();
+ck("every particle expires", parts.length, 0);
+ck("rocket consumed by the burst", rockets.length, 0);
+
+/* ---- freeze a presentable pose for the pixel baseline ---- */
+simReset();
+script = [
+  { at: 0,  x: 70,  y: H - 8, vy: -3.4 },
+  { at: 12, x: 150, y: H - 8, vy: -3.9 },
+  { at: 26, x: 232, y: H - 8, vy: -3.2 }
+];
+cx.fillStyle = "#05050c";
+cx.fillRect(0, 0, W, H);
+for (i = 0; i < 74; i++) step();
+
+/* ---- live show: runs on the engine's tick in window mode only.
+ * Headless --dump does not pump timers, so the output above stays frozen. */
+function live() {
+  step();
+  if (rockets.length === 0 && parts.length === 0) {
+    tick = 0;
+    si = 0;
+  }
+}
+setInterval(live, 16);
+
+/* ---- report ---- */
+lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+var cls = passCount === total ? "ok" : "fail";
+var el = document.getElementById("out");
+for (var li = 0; li < lines.length; li++) {
+  var row = document.createElement("div");
+  row.className = "row " + (li === 0 ? cls : "");
+  row.textContent = lines[li];
+  el.appendChild(row);
+}
+document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+</script>
+</body>
+</html>
