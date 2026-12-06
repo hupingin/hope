@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>custom elements v0.35</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: monospace; font-size: 11px; }
+  #out { margin: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+  <my-widget id="w" label="one"></my-widget>
+  <div id="out"></div>
+<script>
+var log = [];
+function MyWidget() {
+  log.push("ctor");
+  var r = this.attachShadow({mode: "open"});
+  r.innerHTML = '<div id="inside">INSIDE</div>';
+}
+MyWidget.prototype.connectedCallback = function () { log.push("connected"); };
+MyWidget.prototype.disconnectedCallback = function () { log.push("disconnected"); };
+MyWidget.prototype.attributeChangedCallback = function (n, o, v) {
+  log.push("attr:" + n + ":" + o + ":" + v);
+};
+MyWidget.observedAttributes = ["label"];
+customElements.define("my-widget", MyWidget);
+
+var w = document.getElementById("w");
+w.setAttribute("label", "two");
+var fresh = document.createElement("my-widget");
+document.body.appendChild(fresh);
+document.body.removeChild(fresh);
+
+var lines = [], total = 7, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+ck("constructor ran on existing element", log.indexOf("ctor") >= 0, true);
+ck("connected callback ran", log.indexOf("connected") >= 0, true);
+ck("attribute change callback", log.indexOf("attr:label:one:two") >= 0, true);
+ck("createElement upgrades", log.length >= 4, true);
+ck("disconnected callback", log.indexOf("disconnected") >= 0, true);
+ck("constructor used this.attachShadow", w.shadowRoot !== null, true);
+ck("shadow content is isolated", document.getElementById("inside") === null, true);
+document.getElementById("out").textContent =
+  (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks\n" +
+  lines.join("\n");
+document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+</script>
+</body>
+</html>

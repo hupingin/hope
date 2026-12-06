@@ -1,0 +1,51 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>audio / video v0.35</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: monospace; font-size: 11px; }
+  audio { display: block; }
+  #out { margin: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+  <audio id="a" src="assets/tone.wav"></audio>
+  <video id="v" src="assets/tone.wav" width="100" height="60"></video>
+  <div id="out"></div>
+<script>
+var lines = [], total = 10, passCount = 0;
+var a = document.getElementById("a"), v = document.getElementById("v");
+var initialPaused = a.paused;
+function ck(name, got, want) {
+  var ok = got === want;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+/* exercise the JS control surface before the headless click on the play button */
+v.play();
+var playedAfterPlay = v.paused;
+v.pause();
+setTimeout(function () {
+  ck("wav duration from RIFF header", a.duration, 1);
+  ck("starts paused", initialPaused, true);
+  ck("currentSrc", a.currentSrc, "assets/tone.wav");
+  ck("default volume", a.volume, 1);
+  ck("video duration", v.duration, 1);
+  ck("video height attribute", v.getBoundingClientRect().height, 60);
+  ck("play() unpauses", playedAfterPlay, false);
+  ck("pause() pauses", v.paused, true);
+  ck("play-button click unpauses audio", a.paused, false);
+  var ok = Math.abs(a.currentTime - 0.25) < 0.01;
+  lines.push((ok ? "  ok  " : "  FAIL") + " timeline advanced by one tick" +
+             (ok ? "" : " (got " + a.currentTime + ", want 0.25)"));
+  if (ok) passCount++;
+  document.getElementById("out").textContent =
+    (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks\n" +
+    lines.join("\n");
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}, 0);
+</script>
+</body>
+</html>

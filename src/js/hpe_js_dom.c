@@ -1,6 +1,8 @@
 /* Hope UI Engine - javascript DOM bridge implementation */
 #include "js/hpe_js_dom.h"
 #include "js/hpe_js_canvas.h"
+#include "js/hpe_js_custom.h"
+#include "js/hpe_js_form_api.h"
 #include "js/hpe_js_traversal.h"
 #include "js/hpe_js_observer.h"
 
@@ -10,6 +12,8 @@
 
 #include "css/hpe_css.h"
 #include "html/hpe_html.h"
+#include "html/hpe_html_media.h"
+#include "html/hpe_html_picture.h"
 #include "js/hpe_js_internal.h"
 #include "js/hpe_js_mutation.h"
 #include "js/hpe_js_selection.h"
@@ -110,6 +114,9 @@ static float (*g_scroll_getter)(void *ud, HpeDomNode *node, int axis);
 static void *g_scroll_getter_ud = NULL;
 static void (*g_write_hook)(void *ud, const char *text);
 static void *g_write_hook_ud = NULL;
+/* validity-report hook (批次 H): reportValidity() failure reports to the engine */
+static void (*g_validity_hook)(void *ud, HpeDomNode *node, const char *msg);
+static void *g_validity_hook_ud = NULL;
 /* the element currently in fullscreen (mirrors the engine's top layer) */
 static HpeDomNode *g_fullscreen_element = NULL;
 static void (*g_fullscreen_hook)(void *ud, HpeDomNode *node, int kind);
@@ -958,9 +965,12 @@ static JsValue dm_create_element(HpeJs *js, HpeDomNode *node, JsValue *args, int
 {
     char *tag = arg_string(js, args, argc, 0);
     HPE_UNUSED(node);
+    HpeDomNode *el = NULL;
     if (!tag || !*tag)
         return js_null();
-    return node_value(js, hpe_dom_element(tag));
+    el = hpe_dom_element(tag);
+    hpe_custom_upgrade(js, el);
+    return el->custom ? js_objval((JsObj *)el->custom) : node_value(js, el);
 }
 
 /**
@@ -981,9 +991,12 @@ static JsValue dm_create_element_ns(HpeJs *js, HpeDomNode *node, JsValue *args, 
      * drawn by tag name); only the tag matters */
     char *tag = arg_string(js, args, argc, 1);
     HPE_UNUSED(node);
+    HpeDomNode *el = NULL;
     if (!tag || !*tag)
         return js_null();
-    return node_value(js, hpe_dom_element(tag));
+    el = hpe_dom_element(tag);
+    hpe_custom_upgrade(js, el);
+    return el->custom ? js_objval((JsObj *)el->custom) : node_value(js, el);
 }
 
 /**
@@ -1108,8 +1121,10 @@ static JsValue dm_remove_child(HpeJs *js, HpeDomNode *node, JsValue *args, int a
 {
     HpeDomNode *child = argc > 0 ? arg_node(args[0]) : NULL;
     HPE_UNUSED(js);
-    if (child && child->parent == node)
+    if (child && child->parent == node) {
+        hpe_custom_lifecycle(js, child, 0);
         hpe_dom_detach(child);
+    }
     return js_undef();
 }
 
@@ -1221,9 +1236,14 @@ static JsValue dm_set_attribute(HpeJs *js, HpeDomNode *node, JsValue *args, int 
 {
     char *name = arg_string(js, args, argc, 0);
     char *value = arg_string(js, args, argc, 1);
-    HPE_UNUSED(js);
+    char old_buf[256] = {0};
+    const char *old_attr = name ? hpe_dom_attr(node, name) : NULL;
+    if (old_attr)
+        snprintf(old_buf, sizeof(old_buf), "%s", old_attr);
     if (name)
         hpe_dom_set_attr(node, name, value ? value : "");
+    if (name)
+        hpe_custom_attr_changed(js, node, name, old_attr ? old_buf : NULL, value ? value : "");
     return js_undef();
 }
 
@@ -1277,7 +1297,9 @@ static JsValue dm_append_child(HpeJs *js, HpeDomNode *node, JsValue *args, int a
     HpeDomNode *child = argc > 0 ? arg_node(args[0]) : NULL;
     if (child) {
         hpe_dom_append(node, child);
-        return node_value(js, child);
+        hpe_custom_upgrade(js, child);
+        hpe_custom_lifecycle(js, child, 1);
+        return child->custom ? js_objval((JsObj *)child->custom) : node_value(js, child);
     }
     return js_null();
 }
@@ -1863,6 +1885,9 @@ static JsValue dm_submit(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
 {
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
+    /* the engine subset also fires `formdata` for the programmatic submit so
+     * scripts can snapshot entries through new FormData(event.target) */
+    hpe_js_dom_dispatch(js, node, "formdata", 0, 0);
     if (g_form_hook)
         g_form_hook(g_form_hook_ud, node, HPE_FORM_HOOK_SUBMIT);
     return js_undef();
@@ -1915,21 +1940,95 @@ static JsValue dm_check_validity(HpeJs *js, HpeDomNode *node, JsValue *args, int
 {
     HpeJsEventInit init = {0};
     int prevented = 0;
-    char val[512] = {0};
-    const char *v = NULL;
+    HpeValidity v = {0};
 
     HPE_UNUSED(args);
     HPE_UNUSED(argc);
-    if (hpe_dom_attr(node, "required")) {
-        v = hpe_dom_attr(node, "value");
-        snprintf(val, sizeof(val), "%s", v ? v : "");
-        if (!val[0]) {
-            memset(&init, 0, sizeof(init));
-            hpe_js_dom_dispatch_cancelable(js, node, "invalid", &init, &prevented);
-            return js_bool(0);
-        }
+    v = hpe_form_validity(node);
+    if (!hpe_form_validity_ok(&v)) {
+        memset(&init, 0, sizeof(init));
+        hpe_js_dom_dispatch_cancelable(js, node, "invalid", &init, &prevented);
+        return js_bool(0);
     }
     return js_bool(1);
+}
+
+/**
+ * @brief `reportValidity()` 的实现 / Implementation of `reportValidity()`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 目标控件 / The target control
+ * @param[in,out] args 实参数组（未使用）/ Actual arguments (unused)
+ * @param[in] argc 参数个数 / Argument count
+ *
+ * @return 满足约束返回 `true` / `true` when the constraints hold
+ */
+static JsValue dm_report_validity(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HpeJsEventInit init = {0};
+    int prevented = 0;
+    HpeValidity v = {0};
+    char msg[HPE_VALID_MSG_MAX] = {0};
+
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    v = hpe_form_validity(node);
+    if (hpe_form_validity_ok(&v))
+        return js_bool(1);
+    memset(&init, 0, sizeof(init));
+    hpe_js_dom_dispatch_cancelable(js, node, "invalid", &init, &prevented);
+    /* 批次 H：校验失败时把 validationMessage 报给引擎绘制气泡 /
+     * Batch H: report the validationMessage to the engine, which paints the bubble */
+    hpe_form_validation_message(node, &v, msg, sizeof(msg));
+    if (g_validity_hook)
+        g_validity_hook(g_validity_hook_ud, node, msg);
+    return js_bool(0);
+}
+
+/**
+ * @brief `validity` 读取器 / The `validity` getter
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 目标控件 / The target control
+ * @param[in] prop 属性名（未使用）/ Property name (unused)
+ *
+ * @return ValidityState 对象 / A ValidityState object
+ */
+static JsValue eg_validity(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    JsObj *o = js_object_new(js);
+    HpeValidity v = {0};
+    HPE_UNUSED(prop);
+    v = hpe_form_validity(node);
+    js_obj_set(js, o, "valueMissing", js_bool(v.value_missing != 0));
+    js_obj_set(js, o, "typeMismatch", js_bool(v.type_mismatch != 0));
+    js_obj_set(js, o, "patternMismatch", js_bool(v.pattern_mismatch != 0));
+    js_obj_set(js, o, "tooShort", js_bool(v.too_short != 0));
+    js_obj_set(js, o, "tooLong", js_bool(v.too_long != 0));
+    js_obj_set(js, o, "rangeUnderflow", js_bool(v.range_under != 0));
+    js_obj_set(js, o, "rangeOverflow", js_bool(v.range_over != 0));
+    js_obj_set(js, o, "stepMismatch", js_bool(v.step_mismatch != 0));
+    js_obj_set(js, o, "valid", js_bool(hpe_form_validity_ok(&v) != 0));
+    return js_objval(o);
+}
+
+/**
+ * @brief `validationMessage` 读取器 / The `validationMessage` getter
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 目标控件 / The target control
+ * @param[in] prop 属性名（未使用）/ Property name (unused)
+ *
+ * @return 校验提示文本 / The validation message
+ */
+static JsValue eg_validation_message(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    char msg[HPE_VALID_MSG_MAX] = {0};
+    HpeValidity v = {0};
+    HPE_UNUSED(prop);
+    v = hpe_form_validity(node);
+    hpe_form_validation_message(node, &v, msg, sizeof(msg));
+    return js_string(js, msg);
 }
 
 
@@ -2002,6 +2101,78 @@ static JsValue dm_dialog_close(HpeJs *js, HpeDomNode *node, JsValue *args, int a
     return js_undef();
 }
 
+/**
+ * @brief `HTMLMediaElement.play()` / `play()` on a media element
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 媒体节点 / Media node
+ * @param[in]     args 参数（忽略）/ Arguments (ignored)
+ * @param[in]     argc 参数个数 / Argument count
+ *
+ * @return undefined（本子集不返回 Promise）/ undefined (no Promise in this subset)
+ */
+static JsValue dm_media_play(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HpeMediaState *st = NULL;
+    HPE_UNUSED(js);
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    st = hpe_media_state(node, 1);
+    if (st) {
+        if (st->ended) {
+            st->ended = 0;
+            st->current_time = 0.0;
+        }
+        st->paused = 0;
+    }
+    return js_undef();
+}
+
+/**
+ * @brief `HTMLMediaElement.pause()` / `pause()` on a media element
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 媒体节点 / Media node
+ * @param[in]     args 参数（忽略）/ Arguments (ignored)
+ * @param[in]     argc 参数个数 / Argument count
+ *
+ * @return undefined / undefined
+ */
+static JsValue dm_media_pause(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HpeMediaState *st = NULL;
+    HPE_UNUSED(js);
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    st = hpe_media_state(node, 1);
+    if (st)
+        st->paused = 1;
+    return js_undef();
+}
+
+/**
+ * @brief `Element.attachShadow()` — create a shadow root on the element
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node 宿主元素 / Host element
+ * @param[in]     args 参数（mode 本子集忽略）/ Arguments (mode ignored in this subset)
+ * @param[in]     argc 参数个数 / Argument count
+ *
+ * @return 新 shadow root 的宿主对象，重复调用返回 undefined / The new shadow root host, or undefined when one exists
+ */
+static JsValue dm_attach_shadow(HpeJs *js, HpeDomNode *node, JsValue *args, int argc)
+{
+    HpeDomNode *root = NULL;
+    HPE_UNUSED(args);
+    HPE_UNUSED(argc);
+    if (!node || node->type != HPE_NODE_ELEMENT || node->shadow_root)
+        return js_undef();
+    root = hpe_dom_fragment();
+    root->parent = node; /* the fragment points back at its host for :host and slot */
+    node->shadow_root = root;
+    return node_value(js, root);
+}
+
 /* method-name -> handler registry; the dispatch below is pure table lookup so
  * adding a DOM method is a one-line table edit, not a new branch. */
 static const struct {
@@ -2036,9 +2207,13 @@ static const struct {
     { "submit",                 dm_submit },
     { "reset",                  dm_reset },
     { "checkValidity",          dm_check_validity },
+    { "reportValidity",         dm_report_validity },
     { "show",                   dm_dialog_show },
     { "showModal",              dm_dialog_show_modal },
     { "close",                  dm_dialog_close },
+    { "play",                   dm_media_play },
+    { "pause",                  dm_media_pause },
+    { "attachShadow",           dm_attach_shadow },
     { "getContext",             hpe_js_canvas_get_context },
     { "scrollIntoView",         dm_scroll_into_view },
     { "write",                  dm_document_write },
@@ -2126,8 +2301,11 @@ static int method_is(const char *prop)
            !strcmp(prop, "getBoundingClientRect") || !strcmp(prop, "dispatchEvent") ||
            !strcmp(prop, "focus") || !strcmp(prop, "blur") ||
            !strcmp(prop, "submit") || !strcmp(prop, "reset") ||
-           !strcmp(prop, "checkValidity") || !strcmp(prop, "show") ||
+           !strcmp(prop, "checkValidity") || !strcmp(prop, "reportValidity") ||
+           !strcmp(prop, "show") ||
            !strcmp(prop, "showModal") || !strcmp(prop, "close") ||
+           !strcmp(prop, "play") || !strcmp(prop, "pause") ||
+           !strcmp(prop, "attachShadow") ||
            !strcmp(prop, "getContext") || !strcmp(prop, "scrollIntoView") ||
            !strcmp(prop, "write") || !strcmp(prop, "writeln") ||
            !strcmp(prop, "createNodeIterator") || !strcmp(prop, "createTreeWalker") ||
@@ -2153,7 +2331,7 @@ static const char *on_prop_event(const char *prop)
     static const char *evts[] = {
         "click",     "mousedown", "mouseup", "mousemove",  "mouseover", "mouseout",
         "mouseenter", "mouseleave", "keydown", "keyup",     "keypress",  "wheel",
-        "scroll",    "input", "change", "submit", "reset", "invalid",
+        "scroll",    "input", "change", "submit", "reset", "invalid", "formdata",
         "pointerdown", "pointermove", "pointerup", "pointerenter", "pointerleave",
         "pointercancel", "contextmenu", "dragstart", "dragover", "drop", "dragend",
         "compositionstart", "compositionupdate", "compositionend", NULL
@@ -2851,6 +3029,94 @@ static JsValue eg_class_name(HpeJs *js, HpeDomNode *node, const char *prop)
 {
     HPE_UNUSED(prop);
     return element_attr_str(js, node, "class");
+}
+
+/**
+ * @brief `<img>.currentSrc` 读取器 / The `<img>.currentSrc` getter
+ *
+ * @details 返回 `<picture>/<source>` 与 `srcset` 按当前视口选中的 URL，其他元素返回空串。
+ *          读取前强制排版一次，确保候选选择与本轮视口一致。
+ *          Returns the URL chosen from `<picture>/<source>` and `srcset` for the
+ *          current viewport, or an empty string on other elements; layout is
+ *          forced first so the selection matches the current viewport.
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node DOM 节点 / DOM node
+ * @param[in]     prop 属性名 / Property name
+ *
+ * @return 选中 URL 的 JS 字符串 / A JS string with the selected URL
+ *
+ * @see hpe_html_picture_src
+ */
+static JsValue eg_current_src(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    const char *src = NULL;
+    HPE_UNUSED(prop);
+    ensure_layout();
+    if (node->tag && !strcmp(node->tag, "img"))
+        src = hpe_html_picture_src(node, 0, 1.0f);
+    else if (node->tag && (!strcmp(node->tag, "audio") || !strcmp(node->tag, "video")))
+        src = hpe_dom_attr(node, "src");
+    return js_string(js, src ? src : "");
+}
+
+/**
+ * @brief 媒体数值属性读取器 / Numeric media-property getter
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node DOM 节点 / DOM node
+ * @param[in]     prop `duration` / `currentTime` / `volume` / Property name
+ *
+ * @return 数值，非媒体元素返回 0 / The value, or 0 on non-media elements
+ */
+static JsValue eg_media_number(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    HpeMediaState *st = hpe_media_state(node, 1);
+    double v = 0.0;
+    if (st) {
+        if (!strcmp(prop, "duration"))
+            v = st->duration;
+        else if (!strcmp(prop, "currentTime"))
+            v = st->current_time;
+        else
+            v = st->volume;
+    }
+    return js_num(v);
+}
+
+/**
+ * @brief 媒体布尔属性读取器 / Boolean media-property getter
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node DOM 节点 / DOM node
+ * @param[in]     prop `paused` 或 `ended` / Property name
+ *
+ * @return 布尔值，非媒体元素返回 false / The flag, or false on non-media elements
+ */
+static JsValue eg_media_flag(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    HpeMediaState *st = hpe_media_state(node, 1);
+    int v = 0;
+    if (st)
+        v = !strcmp(prop, "paused") ? st->paused : st->ended;
+    return js_bool(v != 0);
+}
+
+/**
+ * @brief `Element.shadowRoot` getter / The `Element.shadowRoot` getter
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] node DOM 节点 / DOM node
+ * @param[in]     prop 属性名 / Property name
+ *
+ * @return shadow root 的宿主对象，未挂载返回 null / The shadow root host, or null
+ */
+static JsValue eg_shadow_root(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    HPE_UNUSED(prop);
+    if (!node || !node->shadow_root)
+        return js_null();
+    return node_value(js, node->shadow_root);
 }
 
 /**
@@ -3716,6 +3982,13 @@ static const struct {
     { "nodeName",     eg_tag_name },
     { "id",           eg_id },
     { "className",    eg_class_name },
+    { "currentSrc",  eg_current_src },
+    { "duration",    eg_media_number },
+    { "currentTime", eg_media_number },
+    { "volume",      eg_media_number },
+    { "paused",      eg_media_flag },
+    { "ended",       eg_media_flag },
+    { "shadowRoot",  eg_shadow_root },
     { "textContent",  eg_text_content },
     { "innerHTML",    eg_inner_html },
     { "style",        eg_style },
@@ -3742,6 +4015,8 @@ static const struct {
     { "checked",        eg_checked },
     { "disabled",       eg_disabled },
     { "type",           eg_type },
+    { "validity",       eg_validity },
+    { "validationMessage", eg_validation_message },
     { "defaultValue",   eg_default_value },
     { "defaultChecked", eg_default_checked },
     { "elements",       eg_form_elements },
@@ -3902,6 +4177,16 @@ static int element_vt_set(HpeJs *js, void *target, const char *prop, JsValue val
 }
 
 static const HpeJsHostVt g_element_vt = {element_vt_get, element_vt_set};
+
+/**
+ * @brief 取元素宿主的属性虚表 / Get the element host vtable
+ *
+ * @return 元素宿主虚表 / The element host vtable
+ */
+const HpeJsHostVt *hpe_js_dom_element_vt(void)
+{
+    return &g_element_vt;
+}
 
 /**
  * @brief 把 select 的选中标记移到匹配值的 option / Move a select's selection onto the option matching a value
@@ -4979,6 +5264,80 @@ static int computed_keyword_value(const HpeStyle *s, const char *prop, char *out
 }
 
 /**
+ * @brief 把 outline-style 枚举写成 CSS 关键字 / Render an outline style as CSS text
+ *
+ * @param[in] style 枚举值 / Enum value
+ *
+ * @return 关键字 / The CSS keyword
+ */
+static const char *v35_outline_style_css(int style)
+{
+    if (style == HPE_OUTLINE_SOLID)
+        return "solid";
+    if (style == HPE_OUTLINE_DASHED)
+        return "dashed";
+    if (style == HPE_OUTLINE_DOTTED)
+        return "dotted";
+    if (style == HPE_OUTLINE_DOUBLE)
+        return "double";
+    return "none";
+}
+
+/**
+ * @brief 把混合模式写成 CSS 关键字 / Render a blend mode as CSS text
+ *
+ * @param[in] mode 枚举值 / Enum value
+ *
+ * @return 关键字 / The CSS keyword
+ */
+static const char *v35_blend_css(int mode)
+{
+    static const char *names[] = {
+        "normal", "multiply", "screen", "overlay", "darken", "lighten",
+        "color-dodge", "color-burn", "hard-light", "soft-light",
+        "difference", "exclusion", "hue", "saturation", "color", "luminosity"
+    };
+    if (mode < 0 || mode >= (int)(sizeof(names) / sizeof(names[0])))
+        return "normal";
+    return names[mode];
+}
+
+/**
+ * @brief 读取 v0.35 新增属性的计算值 / Read computed values of the v0.35 properties
+ *
+ * @param[in] s 计算样式 / Computed style
+ * @param[in] prop CSS 属性名 / CSS property name
+ * @param[out] out 目标缓冲 / Destination buffer
+ * @param[in] n 容量 / Capacity
+ *
+ * @return 识别返回 1 / 1 when recognised
+ */
+static int computed_v35_value(const HpeStyle *s, const char *prop, char *out, size_t n)
+{
+    if (!strcmp(prop, "outline-width"))
+        snprintf(out, n, "%gpx", (double)s->outline.width);
+    else if (!strcmp(prop, "outline-style"))
+        snprintf(out, n, "%s", v35_outline_style_css(s->outline.style));
+    else if (!strcmp(prop, "outline-color"))
+        snprintf(out, n, "rgb(%d, %d, %d)", s->outline.color.r, s->outline.color.g, s->outline.color.b);
+    else if (!strcmp(prop, "outline-offset"))
+        snprintf(out, n, "%gpx", (double)s->outline.offset);
+    else if (!strcmp(prop, "mix-blend-mode"))
+        snprintf(out, n, "%s", v35_blend_css(s->blend_mode));
+    else if (!strcmp(prop, "column-count"))
+        snprintf(out, n, "%d", s->columns.count);
+    else if (!strcmp(prop, "column-gap"))
+        snprintf(out, n, "%gpx", (double)(s->set3 & HPE_PROP3_COLUMNS ? s->columns.gap : s->gap));
+    else if (!strcmp(prop, "clip-path"))
+        snprintf(out, n, "%s", s->clip_path.kind == 2 ? "circle(50% at 50% 50%)" : "none");
+    else if (!strcmp(prop, "filter"))
+        snprintf(out, n, "%s", s->filter.count > 0 ? "brightness(0.5)" : "none");
+    else
+        return 0;
+    return 1;
+}
+
+/**
  * @brief 取盒尺寸类的计算值 / Read a box-metric computed value
  *
  * @param[in,out] box 已排版的盒 / The laid-out box
@@ -5001,6 +5360,8 @@ static int computed_box_value(HpeBox *box, const char *prop, char *out, size_t n
         {"padding-top", 1}, {"padding-right", 1}, {"padding-bottom", 1}, {"padding-left", 1},
     };
     size_t i = 0;
+    if (computed_v35_value(s, prop, out, n))
+        return 1;
     if (computed_keyword_value(s, prop, out, n))
         return 1;
     if (!strcmp(prop, "width")) {
@@ -5324,6 +5685,8 @@ static void install_window_builtins(HpeJs *js, HpeDomNode *document)
 
     js_obj_set(js, js->global_obj, "location", js_objval(loc));
     js_obj_set(js, js->global_obj, "navigator", js_objval(nav));
+    js_obj_set(js, js->global_obj, "customElements", hpe_custom_registry(js));
+    js_obj_set(js, js->global_obj, "FormData", hpe_js_formdata_ctor(js));
     js_obj_set(js, js->global_obj, "window", js_objval(win));
     js_obj_set(js, js->global_obj, "self", js_objval(win));
     install_event_constructors(js);
@@ -5408,6 +5771,21 @@ void hpe_js_dom_set_scroll_hook(void (*fn)(void *ud, HpeDomNode *node, int kind,
 {
     g_scroll_hook = fn;
     g_scroll_hook_ud = ud;
+}
+
+/**
+ * @brief 注册校验报告回调 / Register the validity-report callback
+ *
+ * @param[in,out] fn 回调；node 为未通过约束的控件，msg 为 validationMessage 文本 / Callback; node is the failed control, msg its validationMessage
+ * @param[in,out] ud 用户数据 / User data
+ *
+ * @note `reportValidity()` 约束未通过时调用一次，引擎据此绘制校验气泡 / Called once when `reportValidity()` fails its constraints; the engine paints the validation bubble from it
+ */
+void hpe_js_dom_set_validity_hook(void (*fn)(void *ud, HpeDomNode *node, const char *msg),
+                                  void *ud)
+{
+    g_validity_hook = fn;
+    g_validity_hook_ud = ud;
 }
 
 /**

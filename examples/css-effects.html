@@ -1,0 +1,91 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CSS effects v0.35: outline / clip-path / filter / blend / border-image</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: sans-serif; font-size: 11px; }
+
+  /* outline sits outside the border and must not change layout */
+  .ol { width: 100px; height: 40px; margin: 24px 30px; background: #ffffff;
+        border: 1px solid #000000; outline: 4px solid #ff0000; outline-offset: 2px; }
+
+  /* clip-path circle cuts the green box into a disc */
+  .cp { width: 80px; height: 80px; margin: 10px 30px; background: #00ff00;
+        clip-path: circle(50% at 50% 50%); }
+
+  /* filter brightness must darken a white box */
+  .fl { width: 80px; height: 40px; margin: 10px 30px; background: #ffffff;
+        filter: brightness(0.5); }
+
+  /* filter invert turns white into black */
+  .inv { width: 80px; height: 40px; margin: 10px 30px; background: #ffffff;
+         filter: invert(1); }
+
+  /* blend multiply over a blue parent: red * blue = black */
+  .blendbox { width: 100px; height: 50px; margin: 10px 30px; background: #0000ff; }
+  .blendchild { width: 100px; height: 50px; background: #ff0000;
+                mix-blend-mode: multiply; }
+
+  /* multi-column: two columns of text */
+  .cols { width: 200px; height: 60px; margin: 10px 30px;
+          column-count: 2; column-gap: 20px; }
+
+  .cap { margin: 0 30px 4px 30px; color: #55667e; }
+</style>
+</head>
+<body>
+  <div class="ol" id="ol"></div>
+  <div class="cap">outline: red ring outside the border</div>
+
+  <div class="cp" id="cp"></div>
+  <div class="cap">clip-path: green disc</div>
+
+  <div class="fl" id="fl"></div>
+  <div class="cap">filter: brightness(0.5)</div>
+
+  <div class="inv" id="inv"></div>
+  <div class="cap">filter: invert(1)</div>
+
+  <div class="blendbox" id="blendbox"><div class="blendchild"></div></div>
+  <div class="cap">mix-blend-mode: multiply</div>
+
+  <div class="cols" id="cols">aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</div>
+  <div class="cap">column-count: 2</div>
+
+  <div id="out" style="margin:10px 30px;font-family:monospace;font-size:11px"></div>
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+function near(name, got, want) { ck(name, Math.abs(got - want) <= 1, true); }
+function cs(id, prop) { return window.getComputedStyle(document.getElementById(id)).getPropertyValue(prop); }
+function finish() {
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  document.getElementById("out").textContent = lines.join("\n");
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+
+/* computed style surfaces */
+ck("outline width parsed", cs("ol", "outline-width"), "4px");
+ck("outline style parsed", cs("ol", "outline-style"), "solid");
+ck("outline color parsed", cs("ol", "outline-color"), "rgb(255, 0, 0)");
+ck("outline offset parsed", cs("ol", "outline-offset"), "2px");
+ck("clip-path parsed", cs("cp", "clip-path").indexOf("circle") >= 0, true);
+ck("filter parsed", cs("fl", "filter").indexOf("brightness") >= 0, true);
+ck("blend mode parsed", cs("blendbox", "mix-blend-mode"), "normal");
+ck("column count parsed", cs("cols", "column-count"), "2");
+ck("column gap parsed", cs("cols", "column-gap"), "20px");
+
+/* outline must not take layout space: 24px margin still applies */
+near("outline does not grow box", document.getElementById("ol").getBoundingClientRect().height, 42);
+
+finish();
+</script>
+</body>
+</html>

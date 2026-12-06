@@ -171,6 +171,10 @@ typedef struct HpeBox {
      * scrollport edge the box sticks to moves with the current scroll offset. */
     float sticky_inset_top;
     float sticky_inset_bottom;
+    /* multi-column geometry (v0.35): 0 when the box is not a multi-column container */
+    int columns_count;
+    float column_width;
+    float column_gap;
 } HpeBox;
 
 /**

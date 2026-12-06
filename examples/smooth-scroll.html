@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>smooth scroll</title>
+<style>
+html { scroll-behavior: smooth; }
+body { margin: 0; font-size: 13px; }
+.marker { height: 50px; background: rgb(0,128,0); }
+.esc { overflow: scroll; height: 100px; width: 200px; margin: 10px 8px;
+       scroll-behavior: smooth; position: relative; }
+.esc .inner { height: 400px; position: relative; }
+.esc .em { height: 40px; background: rgb(192,0,0); }
+.tail { height: 1200px; }
+</style>
+</head>
+<body>
+<div class="marker" id="m1"></div>
+<div style="height:350px"></div>
+<div class="esc" id="esc">
+  <div class="inner">
+    <div style="height:100px"></div>
+    <div class="em" id="em"></div>
+    <div style="height:200px"></div>
+  </div>
+</div>
+<div class="tail"></div>
+<div id="out"></div>
+<script>
+/* both scrolls start animated (scroll-behavior: smooth on html and the
+ * container); the runner advances the animation clock with ticks */
+window.scrollTo(0, 400);
+document.getElementById("esc").scrollTop = 100;
+var ok = window.scrollY === 0; /* still at the start position before any tick */
+document.getElementById("out").textContent =
+    (ok ? "ok" : "FAIL") + " starts at 0 PASS " + (ok ? 1 : 0) + "/1";
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 #include "css/hpe_css.h"
 #include "css/hpe_anim.h"
+#include "css/hpe_css_fontface.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -23,6 +24,9 @@ static void css_parse_into(HpeStylesheet *sheet, const char *css, size_t length,
 /* post-cascade animation override hook (set by the engine, see hope_anim.c) */
 static HpeCssAnimHook g_anim_hook = {0};
 static void *g_anim_hook_ud = NULL;
+/* 1 once a `::first-line` / `::first-letter` / `::selection` selector was seen;
+ * lets the cascade skip three pseudo-rule scans per element otherwise */
+static int g_has_text_pseudo = 0;
 
 /**
  * @brief 判断字符是否为 ASCII 十进制数字 / Test whether a character is an ASCII decimal digit
@@ -1716,6 +1720,10 @@ static void apply_gap(HpeStyle *d, const char *value)
     HpeLength len = hpe_len_parse(value);
     d->gap = (len.unit == HPE_LEN_PX || len.unit == HPE_LEN_PCT) ? len.value : 0.0f;
     d->set |= HPE_PROP_GAP;
+    /* `column-gap` is an alias of `gap` in the multi-column context; keep the
+     * column parameter in sync so both consumers read the same value */
+    d->columns.gap = d->gap;
+    d->set3 |= HPE_PROP3_COLUMNS;
 }
 
 /**
@@ -1936,12 +1944,42 @@ static void apply_white_space(HpeStyle *d, const char *value)
  *
  * @see classify_font_family normalize_family_name
  */
+/**
+ * @brief 记录首个字体族名供 @font-face 匹配 / Record the first family name for @font-face matching
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in] value font-family 声明值 / The font-family declaration value
+ */
+static void record_font_face(HpeStyle *d, const char *value)
+{
+    char first[HPE_FACE_NAME_MAX] = {0};
+    const char *comma = strchr(value, ',');
+    size_t n = comma ? (size_t)(comma - value) : strlen(value);
+    if (n >= sizeof(first))
+        n = sizeof(first) - 1;
+    memcpy(first, value, n);
+    normalize_family_name(first);
+    snprintf(d->font_face, sizeof(d->font_face), "%s", hpe_trim(first));
+    d->set3 |= HPE_PROP3_FONT_FACE;
+}
+
+/**
+ * @brief 解析 font-family 声明 / Parse the font-family declaration
+ *
+ * @details 按逗号分段，逐段去引号、转小写并按关键字归类，取第一个非默认族即停止；整串都识别不出时落到 `HPE_FONT_SANS`。同时记录首个族名供 @font-face 匹配。
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @see classify_font_family normalize_family_name record_font_face
+ */
 static void apply_font_family(HpeStyle *d, const char *value)
 {
     char buf[256] = {0};
     HpeFontFamily fam = HPE_FONT_DEFAULT;
     char *p = NULL;
 
+    record_font_face(d, value);
     /* take the first recognized family in the comma list */
     snprintf(buf, sizeof(buf), "%s", value);
     p = buf;
@@ -3019,6 +3057,17 @@ static void apply_content(HpeStyle *d, const char *value)
                 break;
         } else if (!strncmp(p, "counter(", 8)) {
             const char *close = strchr(p + 8, ')');
+            if (close) {
+                size_t cn = (size_t)(close - (p + 8));
+                if (cn >= sizeof(d->content_counter))
+                    cn = sizeof(d->content_counter) - 1;
+                memcpy(d->content_counter, p + 8, cn);
+                d->content_counter[cn] = '\0';
+                if (n + 6 < HPE_CONTENT_MAX) {
+                    memcpy(d->content + n, "@@N@@", 5);
+                    n += 5;
+                }
+            }
             p = close ? close + 1 : p + 8;
         } else if (!strncmp(p, "open-quote", 10)) {
             d->content[n++] = '"';
@@ -3939,6 +3988,7 @@ static void apply_property(HpeStyle *d, const char *prop, const char *value)
             return;
         }
     }
+    hpe_css_apply_v35(d, lprop, value);
 }
 
 /**
@@ -4105,7 +4155,7 @@ static void parse_decl_apply(HpeStyle *decl, const char *prop, const char *value
                              size_t vsize)
 {
     int important = 0;
-    uint64_t before = decl->set, before2 = decl->set2;
+    uint64_t before = decl->set, before2 = decl->set2, before3 = decl->set3;
     const char *clean = NULL;
 
     if (!*prop || !*value)
@@ -4132,6 +4182,7 @@ static void parse_decl_apply(HpeStyle *decl, const char *prop, const char *value
     if (important) {
         decl->imp |= decl->set & ~before;
         decl->imp2 |= decl->set2 & ~before2;
+        decl->imp3 |= decl->set3 & ~before3;
     }
 }
 
@@ -4671,6 +4722,8 @@ static int pseudo_state_bit(HpeCompound *out, const char *ident)
         out->pseudo |= HPE_PS_LINK;
     else if (hpe_str_ieq(ident, "target"))
         out->pseudo |= HPE_PS_TARGET;
+    else if (hpe_str_ieq(ident, "host"))
+        out->pseudo |= HPE_PS_HOST;
     else
         return 0;
     return 1;
@@ -4766,6 +4819,15 @@ static int parse_pseudo(HpeCompound *out, const char **pp, const char *end, char
         return 0;
     if (hpe_str_ieq(ident, "before") || hpe_str_ieq(ident, "after")) {
         out->pseudo_element = hpe_str_ieq(ident, "before") ? HPE_PE_BEFORE : HPE_PE_AFTER;
+    } else if (hpe_str_ieq(ident, "first-line")) {
+        out->pseudo_element = HPE_PE_FIRST_LINE;
+        g_has_text_pseudo = 1;
+    } else if (hpe_str_ieq(ident, "first-letter")) {
+        out->pseudo_element = HPE_PE_FIRST_LETTER;
+        g_has_text_pseudo = 1;
+    } else if (hpe_str_ieq(ident, "selection")) {
+        out->pseudo_element = HPE_PE_SELECTION;
+        g_has_text_pseudo = 1;
     } else if (hpe_str_ieq(ident, "root")) {
         if (!out->tag)
             out->tag = hpe_strdup("html");
@@ -5461,6 +5523,13 @@ static int compound_state_matches(const HpeCompound *c, const HpeDomNode *node)
     }
     if ((c->pseudo & HPE_PS_TARGET) && !node->targeted)
         return 0;
+    /* `:host` matches the shadow host itself, and (for this subset) the
+     * root-level elements of its shadow tree; the fragment's `parent` is the host */
+    if (c->pseudo & HPE_PS_HOST) {
+        const HpeDomNode *p = node->parent;
+        if (!node->shadow_root && (!p || p->type != HPE_NODE_FRAGMENT || !p->parent))
+            return 0;
+    }
     if ((c->pseudo & HPE_PS_CHECKED)) {
         const char *chk = hpe_dom_attr(node, "checked");
         const char *sel = hpe_dom_attr(node, "selected");
@@ -6659,7 +6728,7 @@ static void parse_at_rule(HpeStylesheet *sheet, const char **pp, const char *q,
                           const char *end, HpeMediaQuery *mq_stack, int mq_depth)
 {
     const char *p = *pp;
-    int is_media = 0, is_supports = 0, is_keyframes = 0, is_property = 0;
+    int is_media = 0, is_supports = 0, is_keyframes = 0, is_property = 0, is_font_face = 0;
 
     if (*q == ';') {
         *pp = q + 1;
@@ -6669,6 +6738,7 @@ static void parse_at_rule(HpeStylesheet *sheet, const char **pp, const char *q,
     is_supports = (size_t)(q - p) >= 9 && hpe_str_ieq_n(p, "@supports", 9);
     is_keyframes = (size_t)(q - p) >= 10 && hpe_str_ieq_n(p, "@keyframes", 10);
     is_property = (size_t)(q - p) >= 9 && hpe_str_ieq_n(p, "@property", 9);
+    is_font_face = (size_t)(q - p) >= 10 && hpe_str_ieq_n(p, "@font-face", 10);
     {
         const char *block = q + 1;
         const char *scan = find_block_end(block, end);
@@ -6681,6 +6751,11 @@ static void parse_at_rule(HpeStylesheet *sheet, const char **pp, const char *q,
         }
         if (is_property) {
             parse_property_rule(sheet, p + 9, (size_t)(q - (p + 9)), block, scan);
+            *pp = scan < end ? scan + 1 : end;
+            return;
+        }
+        if (is_font_face) {
+            hpe_font_face_parse(block, scan);
             *pp = scan < end ? scan + 1 : end;
             return;
         }
@@ -6779,7 +6854,7 @@ static void parse_style_rule(HpeStylesheet *sheet, const char **pp, const char *
         HpeStyle decl = {0};
 
         hpe_css_parse_declarations(decl_start, decl_len, &decl);
-        if (decl.set != 0 || decl.set2 != 0 || decl.custom_count > 0 || decl.var_count > 0) {
+        if (decl.set != 0 || decl.set2 != 0 || decl.set3 != 0 || decl.custom_count > 0 || decl.var_count > 0) {
             /* store one single-property declaration per entry for ordered application */
             rule.decls = (HpeStyle *)hpe_alloc(sizeof(HpeStyle));
             rule.decls[0] = decl;
@@ -6984,6 +7059,72 @@ static const ScalarCopy k_scalars_word1[] = {
 };
 
 /* longhands carried in the second property word (HPE_PROP2_*) */
+/**
+ * @brief 按掩码表逐项把源样式的标量成员拷到目标 / Copy the scalar members selected by a mask table from source to destination
+ *
+ * @details 遍历拷贝表，凡其位在 `mask` 中的项即用表中记录的偏移与大小整体拷贝成员字节，因此新增属性只需在表中加一行。
+ *          The table is walked and every entry whose bit is set in `mask` has its member bytes copied wholesale using the recorded offset and size, so adding a property means adding one row.
+ *
+ * @param[in,out] dst 接收拷贝的目标样式 / Target style that receives the copies
+ * @param[in]     src 源样式 / Source style
+ * @param[in]     mask 生效的属性位掩码 / Property bit mask in effect
+ * @param[in]     tbl 长属性拷贝表 / Scalar longhand copy table
+ * @param[in]     count 表中的条目数 / Number of entries in the table
+ *
+ * @see apply_first_word_scalars apply_second_word_scalars
+ */
+static void apply_scalar_table(HpeStyle *dst, const HpeStyle *src, uint64_t mask,
+                               const ScalarCopy *tbl, size_t count)
+{
+    size_t i = 0;
+
+    for (i = 0; i < count; i++) {
+        if (mask & tbl[i].bit)
+            memcpy((char *)dst + tbl[i].offset, (const char *)src + tbl[i].offset,
+                   tbl[i].size);
+    }
+}
+
+/* longhands carried in the third property word (HPE_PROP3_*) */
+static const ScalarCopy k_scalars_word3[] = {
+    SCALAR_COPY(HPE_PROP3_OUTLINE, outline),
+    SCALAR_COPY(HPE_PROP3_CLIP_PATH, clip_path),
+    SCALAR_COPY(HPE_PROP3_BORDER_IMAGE, border_image),
+    SCALAR_COPY(HPE_PROP3_FILTER, filter),
+    SCALAR_COPY(HPE_PROP3_BACKDROP_FILTER, backdrop_filter),
+    SCALAR_COPY(HPE_PROP3_MIX_BLEND_MODE, blend_mode),
+    SCALAR_COPY(HPE_PROP3_COLUMNS, columns),
+    SCALAR_COPY(HPE_PROP3_COLUMN_SPAN, columns),
+    SCALAR_COPY(HPE_PROP3_UNICODE_BIDI, unicode_bidi),
+    SCALAR_COPY(HPE_PROP3_TEXT_ORIENTATION, text_orientation),
+    SCALAR_COPY(HPE_PROP3_TEXT_COMBINE, text_combine),
+    SCALAR_COPY(HPE_PROP3_SCROLL_SNAP, scroll_snap_type),
+    SCALAR_COPY(HPE_PROP3_SCROLL_SNAP, scroll_snap_align),
+    SCALAR_COPY(HPE_PROP3_SCROLL_BEHAVIOR, scroll_behavior),
+    SCALAR_COPY(HPE_PROP3_OVERSCROLL, overscroll_behavior),
+    SCALAR_COPY(HPE_PROP3_COUNTER_RESET, counter_reset),
+    SCALAR_COPY(HPE_PROP3_COUNTER_INCREMENT, counter_increment),
+    SCALAR_COPY(HPE_PROP3_MARKER, marker),
+    SCALAR_COPY(HPE_PROP3_FIRST_LINE, first_line),
+    SCALAR_COPY(HPE_PROP3_FIRST_LETTER, first_letter),
+    SCALAR_COPY(HPE_PROP3_SELECTION, selection_color),
+    SCALAR_COPY(HPE_PROP3_SELECTION, selection_text),
+    SCALAR_COPY(HPE_PROP3_FONT_FACE, font_face),
+};
+
+/**
+ * @brief 按第三属性字掩码拷贝长属性 / Copy third-word longhands by mask
+ *
+ * @param[in,out] dst 目标样式 / Target style
+ * @param[in]     src 源样式 / Source style
+ * @param[in]     s3 第三属性字掩码 / Third property word mask
+ */
+static void apply_third_word_scalars(HpeStyle *dst, const HpeStyle *src, uint64_t s3)
+{
+    apply_scalar_table(dst, src, s3, k_scalars_word3,
+                       sizeof(k_scalars_word3) / sizeof(k_scalars_word3[0]));
+}
+
 static const ScalarCopy k_scalars_word2[] = {
     SCALAR_COPY(HPE_PROP2_MIN_HEIGHT, min_height),
     SCALAR_COPY(HPE_PROP2_MAX_WIDTH, max_width),
@@ -7015,6 +7156,7 @@ static const ScalarCopy k_scalars_word2[] = {
      * `attr()` argument that is only resolved once the node is known) */
     SCALAR_COPY(HPE_PROP2_CONTENT, content),
     SCALAR_COPY(HPE_PROP2_CONTENT, attr_content),
+    SCALAR_COPY(HPE_PROP2_CONTENT, content_counter),
     SCALAR_COPY(HPE_PROP2_CONTENT, has_content),
     /* flex item longhands */
     SCALAR_COPY(HPE_PROP2_FLEX_WRAP, flex_wrap),
@@ -7065,31 +7207,6 @@ static const ScalarCopy k_scalars_word2[] = {
     SCALAR_COPY(HPE_PROP2_WILL_CHANGE, will_change),
 };
 
-/**
- * @brief 按掩码表逐项把源样式的标量成员拷到目标 / Copy the scalar members selected by a mask table from source to destination
- *
- * @details 遍历拷贝表，凡其位在 `mask` 中的项即用表中记录的偏移与大小整体拷贝成员字节，因此新增属性只需在表中加一行。
- *          The table is walked and every entry whose bit is set in `mask` has its member bytes copied wholesale using the recorded offset and size, so adding a property means adding one row.
- *
- * @param[in,out] dst 接收拷贝的目标样式 / Target style that receives the copies
- * @param[in]     src 源样式 / Source style
- * @param[in]     mask 生效的属性位掩码 / Property bit mask in effect
- * @param[in]     tbl 长属性拷贝表 / Scalar longhand copy table
- * @param[in]     count 表中的条目数 / Number of entries in the table
- *
- * @see apply_first_word_scalars apply_second_word_scalars
- */
-static void apply_scalar_table(HpeStyle *dst, const HpeStyle *src, uint64_t mask,
-                               const ScalarCopy *tbl, size_t count)
-{
-    size_t i = 0;
-
-    for (i = 0; i < count; i++) {
-        if (mask & tbl[i].bit)
-            memcpy((char *)dst + tbl[i].offset, (const char *)src + tbl[i].offset,
-                   tbl[i].size);
-    }
-}
 
 /**
  * @brief 拷贝第一属性字中的标量长属性 / Copy the scalar longhands carried in the first property word
@@ -7168,20 +7285,23 @@ static void apply_border_color_resolved(HpeStyle *dst, const HpeStyle *src, uint
  * @see apply_decl apply_decl_important
  */
 static void apply_decl_masked(HpeStyle *dst, const HpeStyle *src, uint64_t mask,
-                              uint64_t mask2)
+                              uint64_t mask2, uint64_t mask3)
 {
     uint64_t s = src->set & mask;
     uint64_t s2 = src->set2 & mask2;
+    uint64_t s3 = src->set3 & mask3;
     int any_side = 0;
 
     /* the computed style keeps the "declared" bits so consumers (e.g. paint's
      * list-style-type) can tell an explicit value from an inherited one. */
     dst->set |= s;
     dst->set2 |= s2;
+    dst->set3 |= s3;
 
     apply_box_edges(dst, src, s);
     apply_first_word_scalars(dst, src, s);
     apply_second_word_scalars(dst, src, s2);
+    apply_third_word_scalars(dst, src, s3);
 
     any_side = (s2 & (HPE_PROP2_BORDER_TOP_COLOR | HPE_PROP2_BORDER_RIGHT_COLOR |
                       HPE_PROP2_BORDER_BOTTOM_COLOR | HPE_PROP2_BORDER_LEFT_COLOR)) != 0;
@@ -7206,7 +7326,7 @@ static void apply_decl_masked(HpeStyle *dst, const HpeStyle *src, uint64_t mask,
  */
 static void apply_decl(HpeStyle *dst, const HpeStyle *src)
 {
-    apply_decl_masked(dst, src, ~(uint64_t)0, ~(uint64_t)0);
+    apply_decl_masked(dst, src, ~(uint64_t)0, ~(uint64_t)0, ~(uint64_t)0);
     merge_custom(dst, src, 0);
 }
 
@@ -7223,7 +7343,7 @@ static void apply_decl(HpeStyle *dst, const HpeStyle *src)
  */
 static void apply_decl_important(HpeStyle *dst, const HpeStyle *src)
 {
-    apply_decl_masked(dst, src, src->imp, src->imp2);
+    apply_decl_masked(dst, src, src->imp, src->imp2, src->imp3);
     merge_custom(dst, src, 1);
 }
 
@@ -7345,7 +7465,7 @@ static void resolve_var_decls(HpeStyle *style)
         var_resolve(style, queued[i].value, resolved, sizeof(resolved), 0);
         snprintf(decltext, sizeof(decltext), "%s: %s", queued[i].prop, resolved);
         hpe_css_parse_declarations(decltext, strlen(decltext), &tmp);
-        if (tmp.set || tmp.set2)
+        if (tmp.set || tmp.set2 || tmp.set3)
             apply_decl(style, &tmp);
     }
 }
@@ -7463,9 +7583,17 @@ static int rule_best_specificity(const HpeRule *rule, const HpeDomNode *node)
     int best = -1;
     int j = 0;
     for (j = 0; j < rule->selector_count; j++) {
-        if (selector_matches(&rule->selectors[j], node) &&
-            rule->selectors[j].specificity > best)
-            best = rule->selectors[j].specificity;
+        const HpeSelector *sel = &rule->selectors[j];
+        int pe = HPE_PE_NONE;
+        if (sel->count > 0)
+            pe = sel->parts[sel->count - 1].pseudo_element;
+        /* `::first-line` / `::first-letter` / `::selection` rules never style
+         * their host element's own box; their declarations reach the layout
+         * and painter through the dedicated pseudo extractors instead */
+        if (pe == HPE_PE_FIRST_LINE || pe == HPE_PE_FIRST_LETTER || pe == HPE_PE_SELECTION)
+            continue;
+        if (selector_matches(sel, node) && sel->specificity > best)
+            best = sel->specificity;
     }
     return best;
 }
@@ -7631,7 +7759,7 @@ static void collect_imps(const HpeMatch *matches, int n, const HpeDomNode *node,
 
     for (i = 0; i < n; i++) {
         const HpeStyle *d = matches[i].decl;
-        int has_imp = (d->imp || d->imp2) != 0;
+        int has_imp = (d->imp || d->imp2 || d->imp3) != 0;
 
         for (j = 0; !has_imp && j < d->custom_count; j++)
             has_imp = d->custom[j].important;
@@ -7648,7 +7776,7 @@ static void collect_imps(const HpeMatch *matches, int n, const HpeDomNode *node,
         HpeStyle decl;
         int has_imp = 0;
         if (parse_inline_style(node, &decl)) {
-            has_imp = (decl.imp || decl.imp2) != 0;
+            has_imp = (decl.imp || decl.imp2 || decl.imp3) != 0;
             for (i = 0; !has_imp && i < decl.custom_count; i++)
                 has_imp = decl.custom[i].important;
         }
@@ -7822,6 +7950,107 @@ void hpe_css_compute_pseudo(HpeStylesheet *sheet, const HpeDomNode *node, const 
 }
 
 /**
+ * @brief 求某个文本类伪元素命中的规则并层叠成一个临时样式 / Cascade the rules matched by one text pseudo-element into a scratch style
+ *
+ * @param[in]     sheet 样式表 / Stylesheet
+ * @param[in]     node 宿主元素 / Host element
+ * @param[in]     which 目标伪元素 / Target pseudo-element
+ * @param[out]    out 接收层叠结果（调用方先置默认值）/ Receives the cascade (caller pre-initialises)
+ *
+ * @return 有命中返回 1，否则 0 / 1 when any rule matched, otherwise 0
+ *
+ * @note 临时样式不带宿主上下文，`em` 等相对单位按引擎默认 16px 解析 /
+ *       The scratch style has no host context, so relative units such as `em`
+ *       resolve against the engine's default 16px
+ */
+static int pseudo_text_cascade(const HpeStylesheet *sheet, const HpeDomNode *node, int which,
+                               HpeStyle *out)
+{
+    HpeMatch *matches = NULL;
+    size_t count = 0, cap = 0;
+    if (sheet && node)
+        collect_pseudo_matches(sheet, node, which, &matches, &count, &cap);
+    if (count == 0)
+        return 0;
+    sort_matches(matches, (int)count);
+    apply_normal_declarations(out, matches, (int)count, NULL);
+    resolve_var_decls(out);
+    if (matches)
+        hpe_free(matches);
+    return 1;
+}
+
+/**
+ * @brief 把 `::first-line` / `::first-letter` 规则收进文本子集结构 / Fold `::first-line` / `::first-letter` rules into the text-subset struct
+ *
+ * @param[in]     sheet 样式表 / Stylesheet
+ * @param[in]     node 宿主元素 / Host element
+ * @param[in]     which `HPE_PE_FIRST_LINE` 或 `HPE_PE_FIRST_LETTER` / `HPE_PE_FIRST_LINE` or `HPE_PE_FIRST_LETTER`
+ * @param[out]    pt 接收文本子集 / Receives the text subset
+ *
+ * @note 只搬 `color` / `font-size` / `font-weight` / `text-decoration` 四个字段，其余声明按规范忽略；
+ *       `set` 位只标记真正声明过的字段（用临时样式的属性位判断），未声明的字段不会覆盖继承值 /
+ *       Only `color` / `font-size` / `font-weight` / `text-decoration` are carried over; every other
+ *       declaration is ignored per spec. `set` marks only genuinely declared fields (read from the
+ *       scratch style's property bits) so undeclared ones never overwrite inherited values
+ */
+static void pseudo_text_extract(const HpeStylesheet *sheet, const HpeDomNode *node, int which,
+                                HpePseudoText *pt)
+{
+    HpeStyle tmp = hpe_style_default();
+    if (!pseudo_text_cascade(sheet, node, which, &tmp))
+        return;
+    if (tmp.set & HPE_PROP_COLOR) {
+        pt->color = tmp.color;
+        pt->set |= HPE_PSET_COLOR;
+    }
+    if (tmp.set & HPE_PROP_FONT_SIZE) {
+        pt->font_size = tmp.font_size;
+        pt->set |= HPE_PSET_FONT_SIZE;
+    }
+    if (tmp.set & HPE_PROP_FONT_WEIGHT) {
+        pt->font_weight = tmp.font_weight;
+        pt->set |= HPE_PSET_FONT_WEIGHT;
+    }
+    if (tmp.set2 & HPE_PROP2_TEXT_DECORATION) {
+        pt->text_decoration = tmp.text_decoration;
+        pt->set |= HPE_PSET_DECORATION;
+    }
+}
+
+/**
+ * @brief 把 `::selection` 规则的 color / background-color 收进样式 / Fold a `::selection` rule's color / background-color into the style
+ *
+ * @param[in]     sheet 样式表 / Stylesheet
+ * @param[in]     node 宿主元素 / Host element
+ * @param[in,out] st 宿主元素的计算样式 / The host element's computed style
+ *
+ * @note `color` 落到 `selection_text`，`background-color` 落到 `selection_color`；两者均出现时才置位
+ *       `HPE_PROP3_SELECTION`，绘制端据此决定是否启用自定义选区配色 /
+ *       `color` lands on `selection_text` and `background-color` on `selection_color`;
+ *       `HPE_PROP3_SELECTION` is raised only when at least one landed, and the painter
+ *       uses that bit to decide whether the custom palette applies
+ */
+static void pseudo_selection_extract(const HpeStylesheet *sheet, const HpeDomNode *node,
+                                     HpeStyle *st)
+{
+    HpeStyle tmp = hpe_style_default();
+    int any = 0;
+    if (!pseudo_text_cascade(sheet, node, HPE_PE_SELECTION, &tmp))
+        return;
+    if (tmp.set & HPE_PROP_COLOR) {
+        st->selection_text = tmp.color;
+        any = 1;
+    }
+    if (tmp.set & HPE_PROP_BACKGROUND) {
+        st->selection_color = tmp.background;
+        any = 1;
+    }
+    if (any)
+        st->set3 |= HPE_PROP3_SELECTION;
+}
+
+/**
  * @brief 读取计算样式中的自定义属性值 / Read a custom property from a computed style
  *
  * @param[in]     style 计算样式 / Computed style
@@ -7892,6 +8121,18 @@ void hpe_css_compute(HpeStylesheet *sheet, const HpeDomNode *node, const HpeStyl
     sort_imps(imps, (int)imp_count);
     apply_important_pass(&style, imps, (int)imp_count, node);
     resolve_var_decls(&style);
+
+    /* text pseudo-elements are folded after the main cascade so their rules
+     * never leak onto the host element's own declarations */
+    if (sheet && node && g_has_text_pseudo) {
+        pseudo_text_extract(sheet, node, HPE_PE_FIRST_LINE, &style.first_line);
+        if (style.first_line.set)
+            style.set3 |= HPE_PROP3_FIRST_LINE;
+        pseudo_text_extract(sheet, node, HPE_PE_FIRST_LETTER, &style.first_letter);
+        if (style.first_letter.set)
+            style.set3 |= HPE_PROP3_FIRST_LETTER;
+        pseudo_selection_extract(sheet, node, &style);
+    }
 
     if (matches)
         hpe_free(matches);

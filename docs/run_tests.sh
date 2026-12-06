@@ -33,7 +33,7 @@ fail=0
 # `--dump` is headless and chrome-less, so identical geometry gives identical bytes.
 # A non-zero exit is a hard failure: the engine must tear down cleanly even on
 # pages that register timers (a bad free() there once corrupted the heap at exit).
-for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients fireworks; do
+for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas canvas2 css-effects scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients fireworks picture-srcset image-map media shadow-dom custom-elements contenteditable font-face form-api pseudo-text border-image smooth-scroll; do
   html="examples/$f.html"
   [ -f "$html" ] || continue
   bmp="$OUT/$f.bmp"
@@ -233,6 +233,65 @@ else
   fail=1
 fi
 
+# ---------------- 3a6c. CSS effects v0.35 ----------------
+fxout="$(HOPE_TEST_TEXT=out "$BIN" examples/css-effects.html --width 500 --height 500 \
+         --dump "$OUT/css-effects.bmp" 2>&1)"
+if printf '%s\n' "$fxout" | grep -q 'PASS 10/10'; then
+  echo "  css-effects PASS 10/10"
+else
+  echo "  css-effects FAIL"
+  fail=1
+fi
+
+# ---------------- 3a6a. canvas 2D extensions (v0.34) ----------------
+# Paths (rect/curves/ellipse/arcTo/transform), fill rules, line cap/join/dash,
+# linear/radial/conic gradients, patterns, text, drawImage and toDataURL.
+c2out="$(HOPE_TEST_TEXT=out "$BIN" examples/canvas2.html --width 500 --height 500 \
+         --dump "$OUT/canvas2.bmp" 2>&1)"
+if printf '%s\n' "$c2out" | grep -q 'PASS 57/57'; then
+  echo "  canvas2      PASS 57/57"
+else
+  echo "  canvas2      FAIL"
+  printf '%s\n' "$c2out" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a6d. picture / srcset candidate selection (v0.35) ----------------
+picout="$(HOPE_TEST_TEXT=out "$BIN" examples/picture-srcset.html --width 400 --height 600 \
+         --dump "$OUT/picture-srcset.bmp" 2>&1)"
+if printf '%s\n' "$picout" | grep -q 'PASS 8/8'; then
+  echo "  picture      PASS 8/8"
+else
+  echo "  picture      FAIL"
+  printf '%s\n' "$picout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a6e. client-side image map (v0.35) ----------------
+imapout="$(HOPE_TEST_TEXT=out HOPE_TEST_CLICK_AT='10,10;36,36;26,28;5,40;56,40;10,60' \
+           "$BIN" examples/image-map.html --width 400 --height 600 \
+           --dump "$OUT/image-map.bmp" 2>&1)"
+if printf '%s\n' "$imapout" | grep -q 'PASS 6/6'; then
+  echo "  image-map    PASS 6/6"
+else
+  echo "  image-map    FAIL"
+  printf '%s\n' "$imapout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
+# ---------------- 3a6f. audio / video placeholder controls (v0.35) ----------------
+mdout="$(HOPE_TEST_TEXT=out HOPE_TEST_CLICK_AT='8,10' HOPE_TEST_TICKS=1 \
+         HOPE_TEST_ANIM_STEP=0.25 HOPE_TEST_WAIT=0.1 \
+         "$BIN" examples/media.html --width 400 --height 600 \
+         --dump "$OUT/media.bmp" 2>&1)"
+if printf '%s\n' "$mdout" | grep -q 'PASS 10/10'; then
+  echo "  media        PASS 10/10"
+else
+  echo "  media        FAIL"
+  printf '%s\n' "$mdout" | grep 'FAIL' | head -5
+  fail=1
+fi
+
 # ---------------- 3a6b. canvas fireworks (v0.33) ----------------
 # Particle-system demo on the 2D context (trail fade via translucent fillRect,
 # per-particle globalAlpha + save/restore, arc/fill discs, and a
@@ -247,6 +306,153 @@ else
   echo "  fireworks    FAIL"
   printf '%s\n' "$fwout" | grep 'FAIL' | head -5
   fail=1
+fi
+
+# ---------------- 3a6c. picture / image-map / media (v0.35) ----------------
+for spec in "picture-srcset:8:8" "image-map:6:6" "media:10:10"; do
+  name="${spec%%:*}"; rest="${spec#*:}"; want="${rest#*:}"
+  extra=""
+  case "$name" in
+    image-map) extra="HOPE_TEST_CLICK_AT=10,10;36,36;26,28;5,40;56,40;10,60" ;;
+    media) extra="HOPE_TEST_CLICK_AT=8,10 HOPE_TEST_TICKS=1 HOPE_TEST_ANIM_STEP=0.25" ;;
+  esac
+  pout="$(env $extra HOPE_TEST_TEXT=out "$BIN" "examples/$name.html" --width 400 --height 600 \
+          --dump "$OUT/$name.bmp" 2>&1)"
+  if printf '%s\n' "$pout" | grep -q "PASS $want/$want"; then
+    printf '  %-12s PASS %s/%s\n' "$name" "$want" "$want"
+  else
+    echo "  $name       FAIL"
+    printf '%s\n' "$pout" | grep 'FAIL' | head -5
+    fail=1
+  fi
+done
+
+# ---------------- 3a6d. Shadow DOM / custom elements / contenteditable (v0.35) ----------------
+for spec in "shadow-dom:7:7" "custom-elements:7:7" "contenteditable:4:4"; do
+  name="${spec%%:*}"; rest="${spec#*:}"; want="${rest#*:}"
+  extra=""
+  [ "$name" = contenteditable ] && extra='HOPE_TEST_EDIT=e:XY\bZ HOPE_TEST_WAIT=0.1'
+  eout="$(env $extra HOPE_TEST_TEXT=out "$BIN" "examples/$name.html" --width 400 --height 600 \
+          --dump "$OUT/$name.bmp" 2>&1)"
+  if printf '%s\n' "$eout" | grep -q "PASS $want/$want"; then
+    printf '  %-14s PASS %s/%s\n' "$name" "$want" "$want"
+  else
+    echo "  $name       FAIL"
+    printf '%s\n' "$eout" | grep 'FAIL' | head -5
+    fail=1
+  fi
+done
+
+# ---------------- 3a6e. @font-face + form API (v0.36) ----------------
+ffout="$(HOPE_TEST_TEXT=out "$BIN" examples/font-face.html --width 400 --height 600 \
+        --dump "$OUT/font-face.bmp" 2>&1)"
+if printf '%s\n' "$ffout" | grep -q 'PASS 6/6'; then
+  echo "  font-face      PASS 6/6"
+else
+  echo "  font-face      FAIL"; fail=1
+fi
+faout="$(HOPE_TEST_TEXT=out "$BIN" examples/form-api.html --width 500 --height 600 \
+        --dump "$OUT/form-api.bmp" 2>&1)"
+if printf '%s\n' "$faout" | grep -q 'PASS 13/13'; then
+  echo "  form-api       PASS 13/13"
+else
+  echo "  form-api       FAIL"; fail=1
+fi
+
+# ---------------- 3a6f. ::first-line / ::first-letter / ::selection (批次 H) ----------------
+ptout="$(HOPE_TEST_TEXT=out "$BIN" examples/pseudo-text.html --width 400 --height 600 \
+        --dump "$OUT/pseudo-text.bmp" 2>&1)"
+if printf '%s\n' "$ptout" | grep -q 'PASS 4/4'; then
+  echo "  pseudo-text    PASS 4/4"
+else
+  echo "  pseudo-text    FAIL"; fail=1
+fi
+selout="$(HOPE_TEST_SEL_DRAG='10,565;230,565' "$BIN" examples/pseudo-text.html \
+        --width 400 --height 600 --dump "$OUT/pseudo-text-sel.bmp" 2>&1)"
+selcnt="$(python3 - "$OUT/pseudo-text-sel.bmp" <<'PYEOF'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+off = struct.unpack("<I", d[10:14])[0]
+w = struct.unpack("<i", d[18:22])[0]
+h = struct.unpack("<i", d[22:26])[0]
+ny = nb = 0
+for yy in range(h):
+    row = off + (h - 1 - yy) * w * 4
+    for x in range(0, w, 2):
+        o = row + x * 4
+        b, g, r, a = d[o:o+4]
+        if abs(r-255) <= 20 and abs(g-204) <= 20 and abs(b) <= 25: ny += 1
+        if r <= 20 and g <= 20 and abs(b-255) <= 20: nb += 1
+print(ny, nb)
+PYEOF
+)"
+if [ "$selcnt" = "$(echo "$selcnt" | awk '$1>200 && $2>50 {print "ok"}')" ]; then
+  echo "  pseudo-sel     ::selection palette OK ($selcnt)"
+else
+  echo "  pseudo-sel     FAIL ($selcnt)"; fail=1
+fi
+
+# ---------------- 3a6g. border-image repeat/outset (批次 H) ----------------
+biout="$(HOPE_TEST_TEXT=rects "$BIN" examples/border-image.html --width 400 --height 600 \
+        --dump "$OUT/border-image.bmp" 2>&1)"
+birect="$(printf '%s\n' "$biout" | grep -o 'b1:[0-9]*,[0-9]*' | head -1)"
+if [ -n "$birect" ]; then
+  bicnt="$(python3 - "$OUT/border-image.bmp" <<'PYEOF'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+off = struct.unpack("<I", d[10:14])[0]
+w = struct.unpack("<i", d[18:22])[0]
+h = struct.unpack("<i", d[22:26])[0]
+nr = ng = 0
+for yy in range(h):
+    row = off + (h - 1 - yy) * w * 4
+    for x in range(w):
+        o = row + x * 4
+        b, g, r, a = d[o:o+4]
+        if r >= 248 and g <= 10 and b <= 10: nr += 1
+        if g >= 248 and r <= 10 and b <= 10: ng += 1
+print(nr, ng)
+PYEOF
+)"
+  echo "  border-image   corners ($bicnt, want >200 each)"
+  case "$bicnt" in *" "*) [ "$(echo "$bicnt" | awk '$1>200 && $2>200 {print "ok"}')" = "ok" ] || fail=1 ;; *) fail=1 ;; esac
+else
+  echo "  border-image   FAIL (no rects)"; fail=1
+fi
+
+# ---------------- 3a6h. scroll-behavior: smooth (批次 H) ----------------
+# Both scrolls on the page start animated; ANIM_STEP/TICKS advance the clock
+# deterministically: 3 ticks land mid-flight (~298 of a 400px target, the exact
+# ease-in-out value), 10 ticks land on the exact target.
+sscheck() {  # $1 = ticks ; echoes "<scroll> <redtop>"
+  HOPE_TEST_ANIM_STEP=0.1 HOPE_TEST_TICKS="$1" HOPE_TEST_TEXT=out "$BIN" \
+    examples/smooth-scroll.html --width 400 --height 600 \
+    --dump "$OUT/smooth-scroll.bmp" 2>&1 \
+  | { ssout="$(cat)"; echo "$ssout" | grep -o 'scroll [0-9]*' | head -1 | cut -d' ' -f2
+      python3 - "$OUT/smooth-scroll.bmp" <<'PYEOF'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+off = struct.unpack("<I", d[10:14])[0]
+w = struct.unpack("<i", d[18:22])[0]
+h = struct.unpack("<i", d[22:26])[0]
+for yy in range(h):
+    row = off + (h - 1 - yy) * w * 4
+    for x in range(0, w, 2):
+        o = row + x * 4
+        b, g, r, a = d[o:o+4]
+        if abs(r - 192) <= 25 and g <= 40 and b <= 40:
+            print(yy); raise SystemExit
+print(-1)
+PYEOF
+      printf '%s\n' "$ssout" | grep -c 'PASS 1/1'
+    }
+}
+ss3="$(sscheck 3)"; ss10="$(sscheck 10)"
+if [ "$(echo "$ss3" | awk '$1>=290 && $1<=305 && $2>0 && $3==1 {print "ok"}')" = "ok" ] \
+   && [ "$(echo "$ss10" | awk '$1>=399 && $2>0 && $2<'"$(echo "$ss3" | awk '{print $2}')" && $3==1 {print "ok"}')" = "ok" ]; then
+  echo "  smooth-scroll  page+element anim OK ($(echo "$ss3" | awk '{print $1" / red "$2}') -> $(echo "$ss10" | awk '{print $1" / red "$2}'))"
+else
+  echo "  smooth-scroll  FAIL"; fail=1
 fi
 
 # ---------------- 3a7. scroll API + navigation events (v0.28) ----------------

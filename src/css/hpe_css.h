@@ -4,6 +4,7 @@
 
 #include "base/hpe_types.h"
 #include "base/hpe_util.h"
+#include "css/hpe_css_fontface.h"
 #include "dom/hpe_dom.h"
 
 typedef enum HpeDisplay {
@@ -181,6 +182,124 @@ typedef struct HpeBackground {
     char url[HPE_BG_URL_MAX]; /* `kind == HPE_BG_URL`: the raw `url()` argument */
 } HpeBackground;
 
+/* flattening limits shared by the style struct and the cascade */
+#define HPE_CONTENT_MAX 256
+#define HPE_GRID_MAX_TRACKS 12
+
+/* ---------------- v0.35+ effect / layout structures ---------------- */
+
+/* outline styles: none / solid / dashed / dotted / double */
+typedef enum HpeOutlineStyle {
+    HPE_OUTLINE_NONE = 0, HPE_OUTLINE_SOLID, HPE_OUTLINE_DASHED,
+    HPE_OUTLINE_DOTTED, HPE_OUTLINE_DOUBLE
+} HpeOutlineStyle;
+
+/* `outline` draws outside the border edge and never affects layout */
+typedef struct HpeOutline {
+    HpeColor color;
+    float width;
+    float offset;
+    int style; /* HpeOutlineStyle */
+} HpeOutline;
+
+/* maximum number of polygon vertices in clip-path: polygon() */
+#define HPE_CLIP_POLY_MAX 16
+
+/* `clip-path` shapes; coordinates are 0..1 fractions of the border box */
+typedef struct HpeClipPath {
+    int kind; /* 0 none, 1 inset, 2 circle, 3 polygon */
+    float inset[4];  /* top right bottom left, fractions */
+    float inset_radius;
+    float cx, cy;    /* circle centre, fractions */
+    float radius;    /* circle radius, fraction of the shorter side */
+    float poly[HPE_CLIP_POLY_MAX * 2]; /* x,y pairs */
+    int poly_count;
+    int evenodd; /* clip-rule on the polygon */
+} HpeClipPath;
+
+/* CSS filter function chain (`blur()` / `brightness()` / ... ) */
+#define HPE_FILTER_MAX 8
+typedef enum HpeFilterKind {
+    HPE_FILTER_BLUR = 1, HPE_FILTER_BRIGHTNESS, HPE_FILTER_CONTRAST,
+    HPE_FILTER_SATURATE, HPE_FILTER_GRAYSCALE, HPE_FILTER_INVERT,
+    HPE_FILTER_SEPIA, HPE_FILTER_HUE_ROTATE, HPE_FILTER_OPACITY,
+    HPE_FILTER_DROP_SHADOW
+} HpeFilterKind;
+
+typedef struct HpeFilterFunc {
+    int kind;    /* HpeFilterKind */
+    float value; /* first numeric argument (px / ratio / degrees) */
+    HpeColor color; /* drop-shadow colour */
+    float ox, oy;   /* drop-shadow offsets */
+} HpeFilterFunc;
+
+typedef struct HpeFilter {
+    HpeFilterFunc funcs[HPE_FILTER_MAX];
+    int count;
+} HpeFilter;
+
+/* CSS compositing: mix-blend-mode keywords */
+typedef enum HpeBlendMode {
+    HPE_BLEND_NORMAL = 0, HPE_BLEND_MULTIPLY, HPE_BLEND_SCREEN,
+    HPE_BLEND_OVERLAY, HPE_BLEND_DARKEN, HPE_BLEND_LIGHTEN,
+    HPE_BLEND_COLOR_DODGE, HPE_BLEND_COLOR_BURN, HPE_BLEND_HARD_LIGHT,
+    HPE_BLEND_SOFT_LIGHT, HPE_BLEND_DIFFERENCE, HPE_BLEND_EXCLUSION,
+    HPE_BLEND_HUE, HPE_BLEND_SATURATION, HPE_BLEND_COLOR, HPE_BLEND_LUMINOSITY
+} HpeBlendMode;
+
+/* `border-image` nine-slice parameters; `url` holds the raw url() argument */
+typedef struct HpeBorderImage {
+    char url[HPE_BG_URL_MAX];
+    float slice[4];    /* top right bottom left, px */
+    float width[4];    /* border-image-width, px */
+    float outset[4];   /* border-image-outset, px */
+    int slice_pct[4];  /* 1 when the matching slice is a percentage */
+    int repeat;        /* 0 stretch, 1 repeat, 2 round, 3 space */
+    int valid;         /* 1 when a usable source was parsed */
+} HpeBorderImage;
+
+/* multi-column layout parameters */
+typedef struct HpeColumns {
+    int count;         /* column-count, 0 = auto */
+    float width;       /* column-width, 0 = auto */
+    float gap;         /* column-gap */
+    float rule_width;
+    HpeColor rule_color;
+    int rule_style;    /* HpeOutlineStyle-compatible */
+    int span;          /* column-span: 0 none, 1 all */
+} HpeColumns;
+
+/* counter declarations: name/value pairs for counter-reset / counter-increment */
+#define HPE_COUNTER_MAX 8
+typedef struct HpeCounterDecl {
+    char name[HPE_COUNTER_MAX][32];
+    int value[HPE_COUNTER_MAX];
+    int count;
+} HpeCounterDecl;
+
+/* `::marker` / list-marker customisation */
+typedef struct HpeMarkerStyle {
+    char content[HPE_CONTENT_MAX];
+    int has_content;
+    HpeColor color;
+    float size;        /* 0 = inherit from the list item */
+} HpeMarkerStyle;
+
+/* `::first-line` / `::first-letter` inherit only a small text subset */
+typedef struct HpePseudoText {
+    HpeColor color;
+    float font_size;
+    int font_weight;
+    int text_decoration;
+    int set; /* bitmask of the fields above */
+} HpePseudoText;
+
+/* which HpePseudoText fields a `::first-line` / `::first-letter` block declared */
+#define HPE_PSET_COLOR       (1 << 0)
+#define HPE_PSET_FONT_SIZE   (1 << 1)
+#define HPE_PSET_FONT_WEIGHT (1 << 2)
+#define HPE_PSET_DECORATION  (1 << 3)
+
 /* a box-shadow / text-shadow (one layer) */
 typedef struct HpeShadow {
     float ox, oy, blur, spread;
@@ -211,9 +330,6 @@ typedef enum HpeCursor {
     HPE_CURSOR_NS_RESIZE
 } HpeCursor;
 
-/* flattening limits shared by the style struct and the cascade */
-#define HPE_CONTENT_MAX 256
-#define HPE_GRID_MAX_TRACKS 12
 
 /* CSS 关键字字号（`medium` 为 16px 基准）/ Keyword font sizes anchored at the 16px `medium`. */
 #define HPE_CSS_FONT_SMALL_PX 13.0f
@@ -411,6 +527,30 @@ typedef enum HpeCombinator {
 #define HPE_PROP2_CONTAIN             (1ull << 51)
 #define HPE_PROP2_ISOLATION           (1ull << 52)
 #define HPE_PROP2_WILL_CHANGE         (1ull << 53)
+/* third property word: effects, multi-column, bidi and pseudo-element features
+ * introduced after v0.34. `HPE_PROP3_*` bits are applied from `HpeStyle.set3`. */
+#define HPE_PROP3_OUTLINE          (1ull << 0)
+#define HPE_PROP3_CLIP_PATH        (1ull << 1)
+#define HPE_PROP3_BORDER_IMAGE     (1ull << 2)
+#define HPE_PROP3_FILTER           (1ull << 3)
+#define HPE_PROP3_BACKDROP_FILTER  (1ull << 4)
+#define HPE_PROP3_MIX_BLEND_MODE   (1ull << 5)
+#define HPE_PROP3_COLUMNS          (1ull << 6)
+#define HPE_PROP3_COLUMN_SPAN      (1ull << 7)
+#define HPE_PROP3_UNICODE_BIDI     (1ull << 8)
+#define HPE_PROP3_TEXT_ORIENTATION (1ull << 9)
+#define HPE_PROP3_TEXT_COMBINE     (1ull << 10)
+#define HPE_PROP3_SCROLL_SNAP      (1ull << 11)
+#define HPE_PROP3_SCROLL_BEHAVIOR  (1ull << 12)
+#define HPE_PROP3_OVERSCROLL       (1ull << 13)
+#define HPE_PROP3_COUNTER_RESET    (1ull << 14)
+#define HPE_PROP3_COUNTER_INCREMENT (1ull << 15)
+#define HPE_PROP3_MARKER           (1ull << 16)
+#define HPE_PROP3_FIRST_LINE       (1ull << 17)
+#define HPE_PROP3_FIRST_LETTER     (1ull << 18)
+#define HPE_PROP3_SELECTION        (1ull << 19)
+#define HPE_PROP3_FONT_FACE        (1ull << 20)
+
 /* per-side border color uses one bit plus the shared HpeStyle.border_colors[4] */
 
 /* `contain` flags — the subset the engine acts on. `strict` is all four and
@@ -584,6 +724,8 @@ typedef struct HpeStyle {
     uint64_t set2; /* second property word, see HPE_PROP2_* */
     uint64_t imp;  /* important bits for `set` */
     uint64_t imp2; /* important bits for `set2` */
+    uint64_t set3; /* third property word, see HPE_PROP3_* */
+    uint64_t imp3; /* important bits for `set3` */
     HpeDisplay display;
     HpeColor color;
     HpeColor background;
@@ -647,6 +789,7 @@ typedef struct HpeStyle {
     /* generated content, resolved to text for ::before / ::after */
     char content[HPE_CONTENT_MAX];
     char attr_content[96]; /* `attr(name)` argument of `content`, resolved at box build */
+    char content_counter[32]; /* `counter(name)` argument of `content` */
     int has_content;
     /* flex item longhands */
     int flex_wrap;         /* 0 = nowrap, 1 = wrap, 2 = wrap-reverse */
@@ -706,6 +849,30 @@ typedef struct HpeStyle {
     int custom_count;
     HpeVarDecl vars[HPE_VAR_DECL_MAX];
     int var_count;
+    /* v0.35+ effect / layout properties; every group shares one presence bit so
+     * a later longhand declaration cannot leave stale siblings behind */
+    HpeOutline outline;
+    HpeClipPath clip_path;
+    HpeBorderImage border_image;
+    HpeFilter filter;
+    HpeFilter backdrop_filter;
+    int blend_mode;  /* HpeBlendMode */
+    HpeColumns columns;
+    int unicode_bidi; /* 0 normal, 1 embed, 2 bidi-override, 3 isolate, 4 plaintext */
+    int text_orientation; /* 0 mixed, 1 upright, 2 sideways */
+    int text_combine;     /* 1 when text-combine-upright: all */
+    int scroll_snap_type; /* 0 none, 1 x, 2 y, 3 block, 4 inline, 5 both */
+    int scroll_snap_align; /* HpeSnapAlign bitmask: 1 start, 2 end, 4 center */
+    int scroll_behavior;  /* 0 auto, 1 smooth */
+    int overscroll_behavior; /* 0 auto, 1 contain, 2 none */
+    HpeCounterDecl counter_reset;
+    HpeCounterDecl counter_increment;
+    HpeMarkerStyle marker;
+    HpePseudoText first_line;
+    HpePseudoText first_letter;
+    HpeColor selection_color;
+    HpeColor selection_text;
+    char font_face[HPE_FACE_NAME_MAX]; /* @font-face 匹配到的 CSS 族名 / Matched @font-face family */
 } HpeStyle;
 
 typedef struct HpeAttrSel {
@@ -713,6 +880,17 @@ typedef struct HpeAttrSel {
     char *op;   /* "", "=", "~=", "|=", "^=", "$=", "*=" */
     char *value;
 } HpeAttrSel;
+
+/**
+ * @brief 第三属性字声明分派 / Dispatch a third-word property declaration
+ *
+ * @param[in,out] d 目标样式 / Target style
+ * @param[in]     prop 小写属性名 / Lowercase property name
+ * @param[in]     value 声明值 / Declaration value
+ *
+ * @return 命中返回 1，否则 0 / 1 when handled, otherwise 0
+ */
+int hpe_css_apply_v35(HpeStyle *d, const char *prop, const char *value);
 
 /* ---------------- media queries ---------------- */
 
@@ -758,7 +936,10 @@ typedef struct HpeMediaQuery {
 typedef enum HpePseudoElement {
     HPE_PE_NONE = 0,
     HPE_PE_BEFORE,
-    HPE_PE_AFTER
+    HPE_PE_AFTER,
+    HPE_PE_FIRST_LINE,   /* `::first-line` — styles the block's first line only */
+    HPE_PE_FIRST_LETTER, /* `::first-letter` — styles the first line's first glyph */
+    HPE_PE_SELECTION     /* `::selection` — styles the highlighted text range */
 } HpePseudoElement;
 
 /* state / structural pseudo-class bits; a compound selector may carry several
@@ -780,6 +961,8 @@ typedef enum HpePseudoElement {
 #define HPE_PS_ENABLED       (1u << 13)
 #define HPE_PS_LINK          (1u << 14)
 #define HPE_PS_TARGET        (1u << 15)
+/* `:host` — 匹配 shadow tree 的根级元素对应宿主 / Matches a shadow tree's host */
+#define HPE_PS_HOST          (1u << 16)
 
 /* one `an+b` formula as used by :nth-child() and friends; matches index i when
  * a != 0 and (i - b) is a non-negative multiple of a (or, for a < 0, when i

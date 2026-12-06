@@ -16,6 +16,8 @@ set(HOPE_CORE_SOURCES
     src/html/hpe_html.c
     src/html/hpe_encoding.c
     src/css/hpe_css.c
+    src/css/hpe_css_v35.c
+    src/css/hpe_css_fontface.c
     src/css/hpe_anim.c
     src/layout/hpe_layout.c
     src/paint/hpe_paint.c
@@ -42,8 +44,23 @@ set(HOPE_CORE_SOURCES
     src/hope_anim.c
     src/hope_form.c
     src/hope_details.c
+    src/hope_editable.c
+    src/paint/hpe_paint_effects.c
+    src/layout/hpe_layout_columns.c
+    src/layout/hpe_layout_bidi.c
+    src/dom/hpe_dom_counter.c
+    src/html/hpe_html_picture.c
+    src/html/hpe_html_image_map.c
+    src/html/hpe_html_media.c
+    src/paint/hpe_paint_media.c
     src/canvas/hpe_canvas.c
+    src/canvas/hpe_canvas_paint.c
+    src/canvas/hpe_canvas_text.c
+    src/canvas/hpe_canvas_image.c
+    src/canvas/hpe_canvas_png.c
     src/js/hpe_js_canvas.c
+    src/js/hpe_js_form_api.c
+    src/js/hpe_js_custom.c
     src/js/hpe_js_traversal.c
     src/js/hpe_js_observer.c
     src/hope_chrome.c
@@ -74,6 +91,8 @@ add_executable(hope_tests
     tests/test_html.c
     src/base/hpe_util.c
     src/css/hpe_css.c
+    src/css/hpe_css_v35.c
+    src/css/hpe_css_fontface.c
     src/css/hpe_anim.c
     src/dom/hpe_dom.c
     src/html/hpe_html.c
@@ -94,6 +113,9 @@ else()
     target_compile_options(hope_tests PRIVATE -Wall -Wextra -Wno-unused-parameter)
     target_compile_definitions(hope_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
+
+# font-face registry has no platform backend in the unit-test build
+target_compile_definitions(hope_tests PRIVATE HPE_TESTS_NO_PLATFORM)
 
 enable_testing()
 add_test(NAME hope_tests COMMAND hope_tests)

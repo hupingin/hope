@@ -148,6 +148,11 @@ src/
                          + 行内文本流与折行
   paint/                 递归绘制：背景、按边边框、圆角、文本行、列表标记
                          hpe_svg（SVG 子集绘制 + 命中测试）
+  canvas/                <canvas> 2D 离屏光栅（独立于盒树）
+                         hpe_canvas（表面注册表 + 路径/扫描线填充/描边几何/变换/状态栈）
+                         hpe_canvas_internal.h（模块内光栅原语） hpe_canvas_paint（渐变/图案采样）
+                         hpe_canvas_text（fillText/strokeText/measureText） hpe_canvas_image（drawImage）
+                         hpe_canvas_png（toDataURL：PNG 编码 + base64）
   js/                    JS 引擎：hpe_js.h（公共 API+宿主 vtable）
                          value（arena/值/对象/原型/转换/异常/环境） parser（词法+递归下降，含正则/模板字符串脱糖）
                          interp（树遍历执行+内置对象，含统一循环执行器 exec_loop） regex（回溯正则子集）
@@ -175,10 +180,14 @@ examples/                hello.html（浅色卡片页） boxes.html（盒模型/
                          float.html（float:left/right 环绕/clear:both）
                          timers.html（querySelector/querySelectorAll/setTimeout/setInterval/rAF）
                          anim.html / form.html / css-vars.html / sel-api.html / details-dialog.html /
-                         canvas.html / scroll-nav.html / dom-traversal.html /
-                         observer-fullscreen.html / pointer-events.html / ime-drag.html / js-runtime.html
-                         （v0.22~v0.30 各批次断言页：动画时钟、表单、自定义属性、Selection/Range、
-                         details/dialog、canvas 2D、滚动与导航事件、DOM 遍历与 document.write、
+                         canvas.html / canvas2.html / scroll-nav.html / dom-traversal.html /
+                         observer-fullscreen.html / pointer-events.html / ime-drag.html / js-runtime.html /
+                         css-effects.html / picture-srcset.html / image-map.html / media.html /
+                         shadow-dom.html / custom-elements.html / contenteditable.html /
+                         font-face.html / form-api.html
+                         （v0.22~v0.36 各批次断言页：动画时钟、表单、自定义属性、Selection/Range、
+                         details/dialog、canvas 2D（canvas2：路径/填充规则/描边几何/渐变/图案/文字/
+                         drawImage/toDataURL/文字压缩 共 57 项）、滚动与导航事件、DOM 遍历与 document.write、
                          Observer 与 Fullscreen、Pointer/Wheel/contextmenu、正文 IME 与拖放、JS 运行时缺口）
 copyResource/            真实参考页面（aim.html：思维导图，用 Chrome 渲染做逐区域对齐基准）— 当前不在工作区
 docs/                    design.md（设计文档）、需求.md（需求清单）、
@@ -372,7 +381,7 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
     遗留（点击 backdrop 关闭、Esc 关闭、自动居中、`::backdrop` 选择器、`returnValue`）见
     `docs/需求.md` §14.1。
 
-- **`<canvas>` 2D context（v0.27）**：`src/canvas/hpe_canvas.c/.h` + `src/js/hpe_js_canvas.c/.h`。
+- **`<canvas>` 2D context（v0.27，v0.34 补全）**：`src/canvas/*` + `src/js/hpe_js_canvas.c/.h`。
   - **表面**：`<canvas>` 按替换盒排版（width/height 属性定固有尺寸，默认 300×150），离屏 32bpp
     像素表面按 DOM 节点懒创建，存于 `hpe_canvas` 注册表；绘制层缩放混合进内容盒；引擎销毁/
     加载新文档时 `hpe_canvas_shutdown()` 全量释放。
@@ -381,8 +390,33 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
     even-odd 扫描线填充）、变换（translate/rotate/scale/setTransform/resetTransform/save/restore）、
     样式（fillStyle/strokeStyle/lineWidth/globalAlpha）、像素读写（getImageData/putImageData，RGBA
     字节序）；绘制后经 invalidate 回调标记引擎重绘，无需 DOM mutation。
-  - **验证**：`examples/canvas.html` 像素基线 + 16/16 断言、像素级确认离屏内容绘制到页面、
-    零泄漏、全量回归通过。遗留（fillText/drawImage/渐变/lineCap/3D 等）见 `docs/需求.md` §14.1。
+  - **v0.34 补全**：多子路径统一扫描线（非零环绕 + `fill("evenodd")`）、精确描边几何
+    （cap/join/miterLimit/dash）、`HpeCanvasPaint` 统一纯色/线性·径向·锥形渐变/图案、
+    `fillText`/`strokeText`/`measureText` + `font`/`textAlign`/`textBaseline`、`drawImage`（3/5/9 参）、
+    `toDataURL`（自实现 PNG + base64）、`rect`/`bezierCurveTo`/`quadraticCurveTo`/`ellipse`/`arcTo`/
+    `transform`/`getTransform`；新增宿主类型 `HPE_HOST_CANVAS_GRADIENT=13` /
+    `HPE_HOST_CANVAS_PATTERN=14`，`save/restore` 快照覆盖全部绘制状态；
+    `fillText`/`strokeText` 第 4 参 `maxWidth` 生效（横向压缩，源列按箱式最大值采样）。
+  - **验证**：`examples/canvas.html` 16/16 + `examples/canvas2.html` 57/57 断言（两者均入像素基线）、
+    像素级确认离屏内容绘制到页面、零泄漏、全量回归通过。仅剩 3D context 等边角缺口，
+    见 `docs/需求.md` §14.1 与 `docs/design.md` §17#10。
+
+- **需求.md 剩余特性批次（v0.35）**：`src/css/hpe_css_v35.c`（第三属性字 applier）、
+  `src/paint/hpe_paint_effects.c`（outline/clip-path/filter/blend/border-image 离屏特效）、
+  `src/layout/hpe_layout_columns.c/.h`（多栏）、`src/layout/hpe_layout_bidi.c/.h`（RTL 子集）、
+  `src/dom/hpe_dom_counter.c/.h`（计数器求值）、`src/html/hpe_html_picture.c/.h`（picture/srcset）、
+  `src/html/hpe_html_image_map.c/.h`（map/area 命中）、`src/html/hpe_html_media.c/.h` +
+  `src/paint/hpe_paint_media.c/.h`（audio/video 占位画框 + WAV 时长）、
+  `src/js/hpe_js_custom.c/.h`（custom elements）、`src/hope_editable.c/.h`（contenteditable）。
+  断言页 `css-effects.html` 10/10、`picture-srcset.html` 8/8、`image-map.html` 6/6、
+  `media.html` 10/10、`shadow-dom.html` 7/7、`custom-elements.html` 7/7、`contenteditable.html` 4/4。
+
+- **@font-face 与表单校验 API（v0.36）**：`src/css/hpe_css_fontface.c/.h`（@font-face 描述符解析、
+  字体注册表、本地文件私有注册与相对路径解析）、`src/js/hpe_js_form_api.c/.h`（ValidityState、
+  validationMessage、FormData）。`HpeFont` 按字体名缓存并记 unicode-range，`hpe_font_resolve()`
+  逐码点决定范围外回退。Win32 后端用 `AddFontResourceExW(FR_PRIVATE)` 私有注册字体文件。
+  断言页 `font-face.html` 6/6、`form-api.html` 13/13；顺带修复 `setAttribute` 旧值悬垂指针导致的
+  `attributeChangedCallback` 偶发失败（连续 30 次运行验证）。
 
 - **滚动 API / 导航事件 / DOM 遍历 / `document.write` / Observer / Fullscreen（v0.28）**：
   `src/js/hpe_js_dom.c/.h`、`src/js/hpe_js_traversal.c/.h`、`src/js/hpe_js_observer.c/.h`

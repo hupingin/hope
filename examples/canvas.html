@@ -68,7 +68,9 @@ ck("path fill outside", px(ctx, 70, 28), "0,0,0,0");
 ctx.strokeStyle = "#ffffff";
 ctx.lineWidth = 1;
 ctx.strokeRect(100, 10, 15, 15);
-ck("strokeRect top edge", px(ctx, 107, 10), "255,255,255,255");
+/* 1px 描边覆盖 y∈[9.5,10.5)，二值光栅取像素中心，落点在第 9 行 / a 1px stroke spans
+   y∈[9.5,10.5); the binary raster samples pixel centres so row 9 is covered. */
+ck("strokeRect top edge", px(ctx, 107, 9), "255,255,255,255");
 
 /* transform: translate then fill */
 ctx.fillStyle = "#ffff00";

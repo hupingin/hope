@@ -1,10 +1,10 @@
 # Hope UI Engine — CSS 支持矩阵
 
-> 引擎版本基线：**v0.27**（`docs/需求.md` 最后更新 2026-11-27）
+> 引擎版本基线：**v0.36**（`docs/需求.md` 最后更新 2026-12-06）
 > 本表按 `docs/需求.md` §4/§5/§6 各条目整理，并抽样回源码核对（`src/css/hpe_css.c`、`src/layout/hpe_layout.c`）。
 > 状态图例：✅ 支持 ｜ 🟡 部分支持（缺口见说明）｜ ❌ 不支持
 
-**统计：64 支持 / 7 部分支持 / 10 不支持，共 81 条**
+**统计：71 支持 / 7 部分支持 / 3 不支持，共 81 条**
 
 ---
 
@@ -34,9 +34,9 @@
 | `!important` | 两趟层叠（normal 先、important 后） | ✅ | — |
 | `@media` | 媒体类型 / `and` / `not` / `only` / 逗号列表 / 区间特性 / 嵌套 | ✅ | — |
 | `@supports` | `(prop: value)` / `not` / `and` / `or` / 嵌套括号 | ✅ | — |
-| `@font-face` | 自定义字体 | ❌ | 需求清单与源码均未覆盖 |
+| `@font-face` | 自定义字体 | ✅ | v0.36 解析 font-family/src/weight/style/unicode-range，本地 TTF 私有注册与按名缓存；验证 examples/font-face.html 6/6 |
 | UA 默认样式：`<details>` / `<summary>` / `<dialog>` | `details{display:block}`、`summary{display:list-item}`、`dialog[open]{display:block}` | 🟡 | v0.26：closed details 只呈现 summary、summary disclosure 三角、dialog 模态 `::backdrop` 遮罩逐像素绘制；`::backdrop` 选择器样式、dialog 自动居中未做 |
-| 替换元素 `<canvas>` | width/height 属性定固有尺寸、作者 CSS 尺寸优先 | 🟡 | v0.27：按替换盒排版 + 离屏 2D 绘制混合进内容盒；fillText/drawImage/渐变未做 |
+| 替换元素 `<canvas>` | width/height 属性定固有尺寸、作者 CSS 尺寸优先 | ✅ | v0.27 按替换盒排版 + 离屏 2D 混合进内容盒；v0.34 补齐路径/填充规则/描边几何/渐变/图案/文字/drawImage/toDataURL，仅剩 3D context 未做 |
 
 ## 3. 盒模型
 
@@ -73,8 +73,8 @@
 | `text-indent` | 长度（仅首行） | ✅ | — |
 | `vertical-align` | 原子行内盒 | ✅ | — |
 | `text-decoration` | 可叠加 | ✅ | — |
-| 字形回退链 / 彩色 emoji | 字体缺字回退 | ❌ | 需求 §6 #191 待完成项 |
-| `writing-mode` / 竖排文本 | — | ❌ | 需求 §5 #154 待完成项 |
+| 字形回退链 / 彩色 emoji | 字体缺字回退 | ✅ | 已实现 Segoe UI Symbol→Emoji→SimSun 回退链 + COLRv0/CPAL 彩色 emoji；v0.36 @font-face 范围外码点亦走回退 |
+| `writing-mode` / 竖排文本 | — | ✅ | v0.35 竖排细化：text-orientation upright + text-combine-upright all |
 
 ## 5. 颜色与背景
 
@@ -124,7 +124,7 @@
 | `transform` | `translate` / `scale` / `rotate`（2D 仿射，离屏合成） | 🟡 | `skew` / `matrix` 等其余函数未支持（需求 §4 #121）；SVG 侧的 skew/matrix 另见绘制子系统 |
 | `transition` | 过渡（简写 + 4 个长属性；插值时钟，v0.22） | 🟢 | 简写顶层逗号列表逐项解析（时间→duration/delay、缓动、属性名）；`hpe_engine_tick` 驱动插值，几何属性触发 LAYOUT 级重排；遗留见需求 §14.2（伪元素、`animation*` 事件等） |
 | `animation` / `@keyframes` | 关键帧动画（Web Animations 子集，v0.22） | 🟢 | `@keyframes`（`from`/`to`/百分比，同名重定义整体替换）；缓动 `linear`/`ease*`/`cubic-bezier()`/`steps(n, start\|end)`；简写顺序无关 token 归位；delay/direction/iteration/fill-mode；`transform` 分解插值；遗留：停靠点级 easing、`animationstart/end` 事件、`play-state: paused`（需求 §14.2） |
-| `filter`（CSS 属性） | 滤镜 | ❌ | CSS 属性未支持；SVG `filter` 子集（feGaussianBlur/feOffset）另见绘制子系统 |
+| `filter`（CSS 属性） | 滤镜 | ✅ | v0.35 函数链 brightness/contrast/saturate/grayscale/invert/sepia/hue-rotate/opacity/blur；SVG filter 子集另见绘制子系统 |
 | `cursor` | 13 值全部映射（`pointer` / `move` / `not-allowed` / `crosshair` / `wait` / `ew-resize` / `grab` / `grabbing` 等） | ✅ | `grab` / `grabbing` 绘制近似为手形 |
 
 ## 9. 其他

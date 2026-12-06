@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>contenteditable v0.35</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: monospace; font-size: 11px; }
+  #e { border: 1px solid #888888; padding: 4px; width: 200px; }
+  #out { margin: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+  <div id="e" contenteditable="true">hello</div>
+  <div id="out"></div>
+<script>
+var inputs = 0, selchanges = 0;
+document.getElementById("e").addEventListener("input", function () { inputs++; });
+document.addEventListener("selectionchange", function () { selchanges++; });
+setTimeout(function () {
+  var lines = [], total = 4, passCount = 0;
+  var e = document.getElementById("e");
+  function ck(name, got, want) {
+    var ok = got === want;
+    lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+               (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+    if (ok) passCount++;
+  }
+  ck("typed text inserted", e.textContent, "helloXZ");
+  ck("input fired per edit", inputs, 4);
+  ck("selectionchange fired", selchanges > 0, true);
+  ck("contenteditable attribute", e.getAttribute("contenteditable"), "true");
+  document.getElementById("out").textContent =
+    (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks\n" +
+    lines.join("\n");
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}, 0);
+</script>
+</body>
+</html>

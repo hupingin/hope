@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Shadow DOM subset v0.35</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: monospace; font-size: 11px; }
+  #out { margin: 8px; white-space: pre; }
+  slot { display: block; }
+  #light { display: block; width: 40px; height: 20px; background: rgb(0, 255, 0); }
+  :host { color: rgb(255, 0, 0); }
+</style>
+</head>
+<body>
+  <div id="host"><span id="light">LIGHT</span></div>
+  <div id="plain">PLAIN</div>
+  <div id="out"></div>
+<script>
+var lines = [], total = 7, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+var host = document.getElementById("host");
+var sr = host.attachShadow({mode: "open"});
+ck("attachShadow returns a root", sr !== null, true);
+ck("shadowRoot getter", host.shadowRoot !== null, true);
+sr.innerHTML = '<slot></slot><div id="sh">SHADOW</div>';
+ck("shadow children hidden from document", document.getElementById("sh") === null, true);
+ck("light children remain in document", document.getElementById("light") !== null, true);
+ck(":host rule applies in shadow tree",
+   window.getComputedStyle(host).color, "rgb(255, 0, 0)");
+var sh = sr.querySelector("#sh");
+ck("querySelector inside shadow root", sh !== null, true);
+var lr = document.getElementById("light").getBoundingClientRect();
+ck("slotted light content laid out", lr.height, 20);
+document.getElementById("out").textContent =
+  (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks\n" +
+  lines.join("\n");
+document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+</script>
+</body>
+</html>

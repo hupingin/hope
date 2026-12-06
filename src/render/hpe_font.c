@@ -49,11 +49,17 @@ typedef struct {
     HpeTextMask mask; /* coverage buffer owned by the cache */
 } HpeMaskEntry;
 
+/* @font-face 的码点范围上限（与 CSS 注册表一致）/ Code-point range cap (matches the CSS registry) */
+#define HPE_FONT_FACE_RANGE_MAX 4
+
 struct HpeFont {
     HpePlatFont *plat;
     float size;
     int weight;
     HpeFontFamily family;
+    char face[64]; /* @font-face 的字体名，空串表示内建族 / Face name; empty means a built-in family */
+    uint32_t ranges[HPE_FONT_FACE_RANGE_MAX][2]; /* unicode-range 闭区间 / Inclusive ranges */
+    int range_count;
     HpeAdvEntry *adv;
     size_t adv_size;
     HpeMaskEntry *masks;
@@ -144,7 +150,7 @@ HpeFont *hpe_font_get(float pixel_size, int weight, HpeFontFamily family)
 
     for (i = 0; i < g_font_count; i++) {
         if ((int)(g_fonts[i]->size + 0.5f) == px && g_fonts[i]->weight == weight &&
-            g_fonts[i]->family == family)
+            g_fonts[i]->family == family && !g_fonts[i]->face[0])
             return g_fonts[i];
     }
 
@@ -157,6 +163,65 @@ HpeFont *hpe_font_get(float pixel_size, int weight, HpeFontFamily family)
     font->size = (float)px;
     font->weight = weight;
     font->family = family;
+    if (!font->plat) {
+        hpe_free(font);
+        return NULL;
+    }
+    g_fonts[g_font_count++] = font;
+    return font;
+}
+
+/**
+ * @brief 取（并缓存）指定字体名的字体对象 / Get a cached font object by explicit face name
+ *
+ * @param[in] pixel_size 字号（像素）/ Font size in pixels
+ * @param[in] weight 字重 / Font weight
+ * @param[in] face 字体名（UTF-8）/ Typeface name in UTF-8
+ * @param[in] ranges unicode-range 闭区间数组，可为 NULL / Inclusive unicode-range pairs, may be NULL
+ * @param[in] range_count 区间数 / Number of ranges
+ *
+ * @return 缓存的字体对象；平台创建失败时返回 `NULL` / The cached font object, or `NULL` on failure
+ *
+ * @note 用于 `@font-face` 注册到本地的字体；范围外的码点由回退链服务 / Used for `@font-face` fonts; code points outside the ranges are served by the fallback chain
+ *
+ * @see hpe_font_get hpe_font_resolve
+ */
+HpeFont *hpe_font_get_named(float pixel_size, int weight, const char *face,
+                            const uint32_t ranges[][2], int range_count)
+{
+    int i = 0;
+    int px = (int)(pixel_size + 0.5f);
+    HpeFont *font = NULL;
+
+    if (!face || !*face)
+        return hpe_font_get(pixel_size, weight, HPE_FONT_SANS);
+    if (px < 6)
+        px = 6;
+    if (px > HPE_FONT_PX_MAX)
+        px = HPE_FONT_PX_MAX;
+    if (weight != HPE_FONT_WEIGHT_BOLD)
+        weight = HPE_FONT_WEIGHT_NORMAL;
+    if (range_count > HPE_FONT_FACE_RANGE_MAX)
+        range_count = HPE_FONT_FACE_RANGE_MAX;
+
+    for (i = 0; i < g_font_count; i++) {
+        if ((int)(g_fonts[i]->size + 0.5f) == px && g_fonts[i]->weight == weight &&
+            !strcmp(g_fonts[i]->face, face))
+            return g_fonts[i];
+    }
+    if (g_font_count >= HPE_FONT_CACHE_MAX)
+        g_font_count = 0;
+
+    font = (HpeFont *)hpe_calloc(1, sizeof(HpeFont));
+    font->plat = hpe_plat_font_create_face((float)px, weight, face);
+    font->size = (float)px;
+    font->weight = weight;
+    font->family = HPE_FONT_SANS;
+    snprintf(font->face, sizeof(font->face), "%s", face);
+    if (ranges && range_count > 0) {
+        memcpy(font->ranges, ranges, sizeof(font->ranges[0]) * (size_t)range_count);
+        font->range_count = range_count;
+    }
     if (!font->plat) {
         hpe_free(font);
         return NULL;
@@ -290,12 +355,39 @@ static int font_covers(HpeFont *font, uint32_t cp)
  *
  * @return 服务该码点的字体；`font` 为 `NULL` 返回 `NULL` / The font serving the code point, or `NULL` when `font` is `NULL`
  */
+/**
+ * @brief 判断码点是否落在 @font-face 声明的 unicode-range 内 / Test whether a code point is inside a face's unicode-range
+ *
+ * @param[in] font 字体对象 / Font object
+ * @param[in] cp 码点 / Code point
+ *
+ * @return 未声明范围或命中返回 1，否则 0 / 1 when no ranges are declared or the code point matches, 0 otherwise
+ */
+static int font_face_range_ok(const HpeFont *font, uint32_t cp)
+{
+    int i = 0;
+    if (font->range_count == 0)
+        return 1;
+    for (i = 0; i < font->range_count; i++)
+        if (cp >= font->ranges[i][0] && cp <= font->ranges[i][1])
+            return 1;
+    return 0;
+}
+
+/**
+ * @brief 解析某码点真正使用的字体（含回退链与 @font-face 范围）/ Resolve the font serving a code point
+ *
+ * @param[in,out] font 主字体对象 / Primary font object
+ * @param[in] codepoint Unicode 码点 / Unicode code point
+ *
+ * @return 服务该码点的字体 / The font serving the code point
+ */
 HpeFont *hpe_font_resolve(HpeFont *font, uint32_t codepoint)
 {
     int i = 0;
     if (!font || !font->plat || font->is_fb)
         return font;
-    if (font_covers(font, codepoint))
+    if (font_face_range_ok(font, codepoint) && font_covers(font, codepoint))
         return font;
     for (i = 0; i < HPE_FONT_FB_MAX; i++) {
         if (!font->fb[i]) {

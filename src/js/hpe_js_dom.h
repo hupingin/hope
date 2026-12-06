@@ -25,7 +25,11 @@ enum {
     /* `canvas.getContext('2d')` result (wraps a canvas surface) */
     HPE_HOST_CANVAS_CTX = 11,
     /* a drag event's `dataTransfer` (shared across one drag operation) */
-    HPE_HOST_DATA_TRANSFER = 12
+    HPE_HOST_DATA_TRANSFER = 12,
+    /* a canvas gradient object (`createLinearGradient` &c) */
+    HPE_HOST_CANVAS_GRADIENT = 13,
+    /* a canvas pattern object (`createPattern`) */
+    HPE_HOST_CANVAS_PATTERN = 14
 };
 
 /**
@@ -215,6 +219,20 @@ void hpe_js_dom_set_scroll_hook(void (*fn)(void *ud, HpeDomNode *node, int kind,
                                 void *ud);
 
 /**
+ * @brief 注册校验报告回调 / Register the validity-report callback
+ *
+ * @param[in]     fn 回调；node 为未通过约束的控件，msg 为 validationMessage 文本 /
+ *                    Callback; node is the failed control, msg its validationMessage
+ * @param[in,out] ud 用户数据 / User data
+ *
+ * @note `reportValidity()` 约束未通过时调用一次；引擎据此绘制校验气泡 /
+ *       Called once when `reportValidity()` fails its constraints; the engine
+ *       paints the validation bubble from it
+ */
+void hpe_js_dom_set_validity_hook(void (*fn)(void *ud, HpeDomNode *node, const char *msg),
+                                  void *ud);
+
+/**
  * @brief 注册滚动偏移读取回调 / Register the scroll-offset getter
  *
  * @param[in]     fn 回调；axis 0 = 横向、1 = 纵向；node NULL 表示文档 / Callback; axis 0 = x, 1 = y; NULL node = document
@@ -323,5 +341,12 @@ void hpe_js_dom_drag_data_add_file(HpeJs *js, const char *path);
  *       The engine consults this table when dispatching pointermove/up and redirects to the capture target
  */
 HpeDomNode *hpe_js_dom_capture_target(HpeJs *js, int pointer_id);
+
+/**
+ * @brief 取元素宿主的属性虚表（供自定义元素实例绑定）/ Get the element host vtable
+ *
+ * @return 元素宿主虚表 / The element host vtable
+ */
+const HpeJsHostVt *hpe_js_dom_element_vt(void);
 
 #endif /* HPE_JS_DOM_H */

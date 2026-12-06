@@ -675,6 +675,10 @@ void hpe_dom_free(HpeDomNode *node)
     /* a <template>'s content is a detached fragment; free it with the element */
     if (node->content)
         hpe_dom_free(node->content);
+    if (node->shadow_root) {
+        node->shadow_root->parent = NULL; /* avoid a cycle on the way out */
+        hpe_dom_free(node->shadow_root);
+    }
     for (child = node->first_child; child; child = next) {
         next = child->next_sibling;
         hpe_dom_free(child);

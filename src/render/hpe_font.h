@@ -40,6 +40,24 @@ typedef struct HpeFont HpeFont;
 HpeFont *hpe_font_get(float pixel_size, int weight, HpeFontFamily family);
 
 /**
+ * @brief 取（并缓存）指定字体名的字体对象 / Get a cached font object by explicit face name
+ *
+ * @param[in] pixel_size 字号（像素）/ Font size in pixels
+ * @param[in] weight 字重 / Font weight
+ * @param[in] face 字体名（UTF-8）/ Typeface name in UTF-8
+ * @param[in] ranges unicode-range 闭区间数组，可为 NULL / Inclusive unicode-range pairs, may be NULL
+ * @param[in] range_count 区间数 / Number of ranges
+ *
+ * @return 缓存的字体对象；平台创建失败时返回 `NULL` / The cached font object, or `NULL` on failure
+ *
+ * @note 用于 `@font-face` 注册到本地的字体；范围外的码点由回退链服务 / Used for `@font-face` fonts; code points outside the ranges are served by the fallback chain
+ *
+ * @see hpe_font_get hpe_font_resolve
+ */
+HpeFont *hpe_font_get_named(float pixel_size, int weight, const char *face,
+                            const uint32_t ranges[][2], int range_count);
+
+/**
  * @brief 取字体已归整的字号 / Get the font's normalised pixel size
  *
  * @param[in,out] font 字体对象，可为 NULL / Font object, may be NULL

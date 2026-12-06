@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>client-side image map v0.35</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: monospace; font-size: 11px; }
+  #out { margin: 8px; white-space: pre; }
+</style>
+</head>
+<body>
+  <img id="mapped" src="assets/logo.png" usemap="#parts">
+  <img id="plain" src="assets/tile.png">
+  <map name="parts">
+    <area id="a-rect" shape="rect" coords="0,0,20,20" href="#rect">
+    <area id="a-circle" shape="circle" coords="36,36,10" href="#circle">
+    <area id="a-poly" shape="poly" coords="24,24,40,24,32,40" href="#poly">
+    <!-- (26,28) lies in the triangle but outside the circle -->
+    <area id="a-default" shape="default" href="#default">
+  </map>
+  <div id="out"></div>
+<script>
+var hits = [], lines = [], total = 6, passCount = 0;
+function mark(n) { hits.push(n); finish(); }
+function finish() {
+  var want = ["rect", "circle", "poly", "default", "plain"];
+  var i = 0;
+  lines = [];
+  passCount = 0;
+  for (i = 0; i < want.length; i++) {
+    var ok = hits[i] === want[i];
+    lines.push((ok ? "  ok  " : "  FAIL") + " click " + i + " -> " +
+               (ok ? "" : "got " + JSON.stringify(hits[i]) + ", want " + want[i]));
+    if (ok) passCount++;
+  }
+  var outside = hits.length === want.length;
+  lines.push((outside ? "  ok  " : "  FAIL") + " outside image fires no area");
+  if (outside) passCount++;
+  document.getElementById("out").textContent =
+    (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks\n" +
+    lines.join("\n");
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+document.getElementById("a-rect").addEventListener("click", function(){ mark("rect"); });
+document.getElementById("a-circle").addEventListener("click", function(){ mark("circle"); });
+document.getElementById("a-poly").addEventListener("click", function(){ mark("poly"); });
+document.getElementById("a-default").addEventListener("click", function(){ mark("default"); });
+document.getElementById("plain").addEventListener("click", function(){ mark("plain"); });
+finish();
+</script>
+</body>
+</html>

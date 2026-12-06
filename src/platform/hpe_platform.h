@@ -443,6 +443,37 @@ int hpe_plat_font_covers(HpePlatFont *font, uint32_t codepoint);
  */
 HpePlatFont *hpe_plat_font_create_face(float pixel_size, int weight, const char *face_utf8);
 
+/**
+ * @brief 把本地字体文件注册为当前进程可用的字体族 / Register a local font file for this process
+ *
+ * @param[in] path_utf8 字体文件路径（UTF-8）/ Font file path in UTF-8
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 私有注册，不影响系统字体；同名文件重复注册会去重 / Private registration that leaves the system font set untouched; duplicate paths are ignored
+ *
+ * @see hpe_plat_font_file_unregister hpe_plat_font_create_face
+ */
+int hpe_plat_font_file_register(const char *path_utf8);
+
+/**
+ * @brief 注销此前注册的本地字体文件 / Unregister a previously registered font file
+ *
+ * @param[in] path_utf8 字体文件路径（UTF-8）/ Font file path in UTF-8
+ *
+ * @note 未注册的路径静默忽略 / Unknown paths are silently ignored
+ *
+ * @see hpe_plat_font_file_register
+ */
+void hpe_plat_font_file_unregister(const char *path_utf8);
+
+/**
+ * @brief 注销全部本地字体文件 / Unregister every locally registered font file
+ *
+ * @see hpe_plat_font_file_register
+ */
+void hpe_plat_font_file_unregister_all(void);
+
 /* ---------- color emoji glyph service (COLRv0 layers via GDI outlines) ---------- */
 typedef struct HpePlatEmojiFont HpePlatEmojiFont;
 

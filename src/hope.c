@@ -8,15 +8,20 @@
 #include "base/hpe_util.h"
 #include "canvas/hpe_canvas.h"
 #include "css/hpe_css.h"
+#include "css/hpe_css_fontface.h"
 #include "dom/hpe_dom.h"
 #include "hope_internal.h"
 #include "hope_form.h"
 #include "hope_details.h"
+#include "hope_editable.h"
 #include "html/hpe_encoding.h"
+#include "html/hpe_html_image_map.h"
+#include "html/hpe_html_media.h"
 #include "paint/hpe_svg.h"
 #include "html/hpe_html.h"
 #include "js/hpe_js.h"
 #include "js/hpe_js_dom.h"
+#include "js/hpe_js_custom.h"
 #include "js/hpe_js_selection.h"
 #include "js/hpe_js_observer.h"
 #include "layout/hpe_layout.h"
@@ -32,12 +37,15 @@ static void hope_dialog_hook(void *ud, HpeDomNode *dialog, int kind);
 static void hope_scroll_hook(void *ud, HpeDomNode *node, int kind, float x, float y);
 static float hope_scroll_getter(void *ud, HpeDomNode *node, int axis);
 static void hope_canvas_invalidate(void);
+static HpeDomNode *find_element_by_id(HpeEngine *engine, const char *id);
 static void hope_write_hook(void *ud, const char *text);
 static void hope_fullscreen_hook(void *ud, HpeDomNode *node, int kind);
 static void hope_sel_get(void *ud, HpeDomNode **anchor, int *anchor_off, HpeDomNode **focus,
                          int *focus_off);
 static void hope_sel_set(void *ud, HpeDomNode *anchor, int anchor_off, HpeDomNode *focus,
                          int focus_off);
+/* 媒体时钟上一次的动画世界时刻 / Last animation-clock value seen by media playback */
+static double g_media_clock = 0.0;
 static void hope_sel_clear(void *ud);
 static void type_into_by_id(HpeEngine *engine, const char *spec);
 static void form_snap_by_id(HpeEngine *engine, const char *id);
@@ -198,6 +206,10 @@ static void collect_styles(HpeEngine *engine, HpeDomNode *node, const char *dir)
 {
     HpeDomNode *child = NULL;
 
+    /* rules inside a shadow root join the same stylesheet in this subset;
+     * `:host` keeps them distinct from ordinary document rules */
+    if (node->shadow_root)
+        collect_styles(engine, node->shadow_root, dir);
     for (child = node->first_child; child; child = child->next_sibling) {
         if (child->type != HPE_NODE_ELEMENT)
             continue;
@@ -286,7 +298,7 @@ static int is_style_host(HpeDomNode *n)
  *
  * @see reflow_for_inline_style reflow_for_attr
  */
-static int reflow_for_props(uint64_t set, uint64_t set2)
+static int reflow_for_props(uint64_t set, uint64_t set2, uint64_t set3)
 {
     /* geometry: box metrics, position, flow, typography (all change line boxes) */
     const uint64_t geom =
@@ -313,9 +325,14 @@ static int reflow_for_props(uint64_t set, uint64_t set2)
                             * has to reflow; `isolation` / `will-change` only
                             * change painting and stay in the paint bucket */
                            HPE_PROP2_CONTAIN;
-    if ((set & geom) || (set2 & geom2))
+    /* 第三字中改变盒几何/行盒的属性触发布局，其余只重绘 */
+    const uint64_t geom3 = HPE_PROP3_OUTLINE | HPE_PROP3_COLUMNS |
+                           HPE_PROP3_COLUMN_SPAN | HPE_PROP3_UNICODE_BIDI |
+                           HPE_PROP3_TEXT_ORIENTATION | HPE_PROP3_TEXT_COMBINE |
+                           HPE_PROP3_FIRST_LINE | HPE_PROP3_FIRST_LETTER;
+    if ((set & geom) || (set2 & geom2) || (set3 & geom3))
         return HPE_REFLOW_LAYOUT;
-    if (set || set2)
+    if (set || set2 || set3)
         return HPE_REFLOW_PAINT;
     return HPE_REFLOW_NONE;
 }
@@ -341,9 +358,9 @@ static int reflow_for_inline_style(const char *old_value, const char *new_value)
         hpe_css_parse_declarations(old_value, strlen(old_value), &a);
     if (new_value)
         hpe_css_parse_declarations(new_value, strlen(new_value), &b);
-    if (a.set == b.set && a.set2 == b.set2)
+    if (a.set == b.set && a.set2 == b.set2 && a.set3 == b.set3)
         return HPE_REFLOW_NONE;
-    return reflow_for_props(a.set ^ b.set, a.set2 ^ b.set2);
+    return reflow_for_props(a.set ^ b.set, a.set2 ^ b.set2, a.set3 ^ b.set3);
 }
 
 /**
@@ -518,6 +535,8 @@ static int refresh_styles(HpeEngine *engine)
 
     /* start from a clean sheet: hpe_css_init appends the user agent rules, then
      * collect_styles walks the (possibly edited) tree for the author ones. */
+    hpe_font_face_clear();
+    hpe_font_face_set_doc_path(engine->path);
     hpe_css_free(&engine->sheet);
     hpe_css_init(&engine->sheet);
     engine->author_rule_base = engine->sheet.rule_count;
@@ -1219,12 +1238,17 @@ static void reset_document(HpeEngine *engine, const char *path)
         hpe_dom_free(engine->doc);
         engine->doc = NULL;
     }
+    hpe_font_face_clear();
     hpe_css_free(&engine->sheet);
     hpe_css_init(&engine->sheet); /* user agent styles */
     /* the old DOM is about to be freed: drop the selection that references it */
     hpe_sel_reset(engine);
     /* the old DOM goes with it: zero the animation clock and its node states */
     hpe_anim_reset(engine);
+    /* media states point into the old DOM: drop them with the document */
+    hpe_media_reset();
+    hpe_custom_reset();
+    g_media_clock = 0.0;
     /* drop the form editing state and the value snapshot it holds */
     if (engine->form_value0) {
         hpe_free(engine->form_value0);
@@ -1322,12 +1346,59 @@ static HpeBox *hope_box_for_node(HpeBox *root, const HpeDomNode *node)
 }
 
 /**
+ * @brief 找最近的 scroll-snap 目标位置 / Find the nearest scroll-snap target offset
+ *
+ * @param[in] engine 引擎 / Engine
+ * @param[in] y 期望滚动位置 / Desired scroll offset
+ *
+ * @return 吸附后的位置 / Snapped offset
+ *
+ * @note 只在根元素声明 `scroll-snap-type: y/block/both` 时生效；子孙带
+ *       `scroll-snap-align` 的盒按 start/end/center 吸附 / Only applies when the
+ *       root declares a vertical snap type; descendants with `scroll-snap-align`
+ *       snap their start, end or centre to the viewport
+ */
+static float hope_snap_scroll(HpeEngine *engine, float y)
+{
+    HpeBox *box = NULL;
+    float best = y, best_d = 0, view_h = 0;
+    int found = 0;
+    if (!engine || !engine->root)
+        return y;
+    if (!(engine->root->style.scroll_snap_type == 2 ||
+          engine->root->style.scroll_snap_type == 3 ||
+          engine->root->style.scroll_snap_type == 5))
+        return y;
+    view_h = (float)hpe_engine_view_height(engine);
+    for (box = engine->root->first_child; box; box = box->next) {
+        float cand = 0;
+        float d = 0;
+        int align = box->style.scroll_snap_align;
+        if (!align)
+            continue;
+        if (align & 1)
+            cand = box->border_box.y;
+        else if (align & 2)
+            cand = box->border_box.y + box->border_box.h - view_h;
+        else
+            cand = box->border_box.y + box->border_box.h * 0.5f - view_h * 0.5f;
+        d = cand > y ? cand - y : y - cand;
+        if (!found || d < best_d) {
+            best = cand;
+            best_d = d;
+            found = 1;
+        }
+    }
+    return found ? best : y;
+}
+
+/**
  * @brief 设置页面滚动偏移并派发 scroll 事件 / Set the page scroll offset and dispatch a scroll event
  */
 static void hope_page_scroll_to(HpeEngine *engine, float y)
 {
     float before = engine->scroll_y;
-    engine->scroll_y = y;
+    engine->scroll_y = hope_snap_scroll(engine, y);
     clamp_scroll(engine);
     engine->scroll_y = floorf(engine->scroll_y + 0.5f);
     if (engine->scroll_y == before)
@@ -1338,10 +1409,124 @@ static void hope_page_scroll_to(HpeEngine *engine, float y)
     hpe_engine_scroll_event(engine, NULL);
 }
 
+/* smooth scrolling (`scroll-behavior: smooth`, 批次 H). The engine's animation
+ * clock drives the animation, so HOPE_TEST_ANIM_STEP keeps headless dumps
+ * deterministic; the duration is a fixed UA choice, Chrome-style. */
+#define HPE_SMOOTH_SCROLL_SECS 0.5
+
+/* the instant element setter, defined with the scroll hooks below */
+static void hope_element_scroll_set(HpeEngine *engine, HpeDomNode *node, float value);
+
 /**
- * @brief 设置元素滚动容器的垂直偏移 / Set an element scroll container's vertical offset
+ * @brief 判断根元素是否声明了 scroll-behavior: smooth / Whether the root element declares scroll-behavior: smooth
  */
-static void hope_element_scroll_to(HpeEngine *engine, HpeDomNode *node, float value)
+static int page_scroll_smooth(HpeEngine *engine)
+{
+    return engine->root && engine->root->style.scroll_behavior == 1;
+}
+
+/**
+ * @brief ease-in-out 三次缓动 / Cubic ease-in-out curve
+ *
+ * @param[in] t 归一化进度 0..1 / Normalised progress 0..1
+ *
+ * @return 缓动后的进度 / The eased progress
+ */
+static float smooth_ease(float t)
+{
+    if (t < 0.5f)
+        return 4.0f * t * t * t;
+    return 1.0f - 4.0f * (1.0f - t) * (1.0f - t) * (1.0f - t);
+}
+
+/**
+ * @brief 启动一次页面平滑滚动 / Start one animated page scroll
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     target 目标偏移（启动时夹取）/ Target offset (snapped on start)
+ */
+static void hope_smooth_start_page(HpeEngine *engine, float target)
+{
+    engine->ss_page_active = 1;
+    engine->ss_page_from = engine->scroll_y;
+    engine->ss_page_target = target;
+    engine->ss_page_start = engine->anim.clock;
+}
+
+/**
+ * @brief 启动一次元素容器平滑滚动 / Start one animated element-container scroll
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     box 滚动容器 / The scroll container
+ * @param[in]     target 目标偏移 / Target offset
+ */
+static void hope_smooth_start_elem(HpeEngine *engine, HpeBox *box, float target)
+{
+    engine->ss_elem = box;
+    engine->ss_elem_from = box->scroll_y;
+    engine->ss_elem_target = target;
+    engine->ss_elem_start = engine->anim.clock;
+}
+
+/**
+ * @brief 推进在途的平滑滚动 / Advance any in-flight smooth scroll
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @return 仍有滚动在途返回 1（页面需要继续重绘），否则 0 / 1 while a scroll is still in flight, otherwise 0
+ *
+ * @note 页面与元素容器两条动画独立推进；进度达到 1 时写入精确目标值收尾；动画期间
+ *       用户滚轮会直接改写偏移并在轮路径上取消动画 /
+ *       The page and the element animation advance independently; progress 1 writes the
+ *       exact target; a user wheel cancels the animation on its path
+ */
+static int hope_smooth_tick(HpeEngine *engine)
+{
+    int active = 0;
+    float t = 0.0f;
+    if (engine->ss_page_active) {
+        t = (float)((engine->anim.clock - engine->ss_page_start) / HPE_SMOOTH_SCROLL_SECS);
+        if (t >= 1.0f) {
+            engine->ss_page_active = 0;
+            hope_page_scroll_to(engine, engine->ss_page_target);
+        } else if (t > 0.0f) {
+            hope_page_scroll_to(engine, engine->ss_page_from +
+                                (engine->ss_page_target - engine->ss_page_from) * smooth_ease(t));
+            active = 1;
+        } else {
+            active = 1;
+        }
+    }
+    if (engine->ss_elem) {
+        t = (float)((engine->anim.clock - engine->ss_elem_start) / HPE_SMOOTH_SCROLL_SECS);
+        if (t >= 1.0f) {
+            HpeDomNode *node = engine->ss_elem->node;
+            engine->ss_elem = NULL;
+            hope_element_scroll_set(engine, node, engine->ss_elem_target);
+        } else if (t > 0.0f) {
+            hope_element_scroll_set(engine, engine->ss_elem->node,
+                                    engine->ss_elem_from +
+                                    (engine->ss_elem_target - engine->ss_elem_from) *
+                                    smooth_ease(t));
+            active = 1;
+        } else {
+            active = 1;
+        }
+    }
+    return active;
+}
+
+/**
+ * @brief 立即设置元素滚动容器的垂直偏移 / Set an element scroll container's vertical offset instantly
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     node 容器节点 / The container's node
+ * @param[in]     value 目标偏移 / Target offset
+ *
+ * @note 平滑滚动动画的逐帧写入也走这里，因此不会递归触发动画 / The smooth-scroll animation
+ *       writes each frame through here too, so it never re-triggers itself
+ */
+static void hope_element_scroll_set(HpeEngine *engine, HpeDomNode *node, float value)
 {
     HpeBox *box = hope_box_for_node(engine->root, node);
     float before = 0;
@@ -1361,21 +1546,51 @@ static void hope_element_scroll_to(HpeEngine *engine, HpeDomNode *node, float va
 }
 
 /**
+ * @brief 设置元素滚动容器的垂直偏移（尊重 scroll-behavior）/ Set an element scroll container's vertical offset, honouring scroll-behavior
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     node 容器节点 / The container's node
+ * @param[in]     value 目标偏移 / Target offset
+ *
+ * @note 容器声明 `scroll-behavior: smooth` 时改为启动一段动画；已有动画在途则重新起跳 /
+ *       With `scroll-behavior: smooth` on the container this starts an animation instead;
+ *       a new request restarts from the current offset
+ */
+static void hope_element_scroll_to(HpeEngine *engine, HpeDomNode *node, float value)
+{
+    HpeBox *box = hope_box_for_node(engine->root, node);
+    if (!box || !box->is_scroll_container)
+        return;
+    if (box->style.scroll_behavior == 1 && value != box->scroll_y) {
+        hope_smooth_start_elem(engine, box, value);
+        return;
+    }
+    hope_element_scroll_set(engine, node, value);
+}
+
+/**
  * @brief 把元素滚入视口 / Scroll an element into view
  */
 static void hope_scroll_into_view(HpeEngine *engine, HpeDomNode *node)
 {
     HpeBox *box = hope_box_for_node(engine->root, node);
     float view_h = 0, top = 0, bottom = 0;
+    float target = -1.0f;
     if (!box)
         return;
     view_h = (float)hpe_engine_view_height(engine);
     top = box->border_box.y;
     bottom = top + box->border_box.h;
     if (top < engine->scroll_y)
-        hope_page_scroll_to(engine, top);
+        target = top;
     else if (bottom > engine->scroll_y + view_h)
-        hope_page_scroll_to(engine, bottom - view_h);
+        target = bottom - view_h;
+    if (target < 0.0f)
+        return;
+    if (page_scroll_smooth(engine))
+        hope_smooth_start_page(engine, target);
+    else
+        hope_page_scroll_to(engine, target);
 }
 
 /**
@@ -1384,27 +1599,33 @@ static void hope_scroll_into_view(HpeEngine *engine, HpeDomNode *node)
 static void hope_scroll_hook(void *ud, HpeDomNode *node, int kind, float x, float y)
 {
     HpeEngine *engine = (HpeEngine *)ud;
+    float target = 0.0f;
     if (!engine)
         return;
     switch (kind) {
     case 0: /* scrollTo */
-        hope_page_scroll_to(engine, y);
+        target = y;
         break;
     case 1: /* scrollBy */
-        hope_page_scroll_to(engine, engine->scroll_y + y);
+        target = engine->scroll_y + y;
         break;
     case 2: /* scrollIntoView */
         hope_scroll_into_view(engine, node);
-        break;
+        return;
     case 3: /* element.scrollTop = y */
         hope_element_scroll_to(engine, node, y);
-        break;
+        return;
     case 4: /* element.scrollLeft = x (no horizontal scroll containers yet) */
         HPE_UNUSED(x);
-        break;
+        return;
     default:
-        break;
+        return;
     }
+    /* scrollTo / scrollBy animate only when the root declares smooth behavior */
+    if (page_scroll_smooth(engine) && target != engine->scroll_y)
+        hope_smooth_start_page(engine, target);
+    else
+        hope_page_scroll_to(engine, target);
 }
 
 /**
@@ -1527,6 +1748,7 @@ static void install_styles(HpeEngine *engine, const char *path)
 {
     char dir[HPE_MAX_PATH] = {0};
 
+    hpe_font_face_set_doc_path(path);
     hpe_path_dir(path ? path : ".", dir, sizeof(dir));
     collect_styles(engine, engine->doc, dir);
     engine->author_rule_base = engine->sheet.rule_count;
@@ -1582,7 +1804,7 @@ static void debug_dump_document(HpeEngine *engine)
  *
  * @param[in,out] engine 引擎实例 / Engine instance
  *
- * @note 读取环境变量：`HOPE_TEST_CLICK`（按 id 点击）、`HOPE_TEST_HOVER`（`x,y` 悬停）、`HOPE_TEST_WAIT`（在给定秒数内跑 tick）、`HOPE_TEST_TICKS`（精确泵 N 个 tick，配 `HOPE_TEST_ANIM_STEP` 得到确定性动画时钟）、`HOPE_TEST_TEXT`（按 id 打印文本）、`HOPE_TEST_ANIM_SNAPSHOT`（按 id 打印动画后的计算值）；在排版后调用一次，供无头 `--dump` 验证交互页与动画 / Reads env vars: `HOPE_TEST_CLICK` (click by id), `HOPE_TEST_HOVER` (`x,y` hover), `HOPE_TEST_WAIT` (tick for the given seconds), `HOPE_TEST_TICKS` (pump exactly N ticks; pair with `HOPE_TEST_ANIM_STEP` for a deterministic animation clock), `HOPE_TEST_TEXT` (print text by id), `HOPE_TEST_ANIM_SNAPSHOT` (print the post-animation computed values by id); runs once after layout so headless `--dump` can verify interactive pages and animations
+ * @note 读取环境变量：`HOPE_TEST_CLICK`（按 id 点击）、`HOPE_TEST_CLICK_AT`（`x,y;x,y` 按坐标点击）、`HOPE_TEST_HOVER`（`x,y` 悬停）、`HOPE_TEST_WAIT`（在给定秒数内跑 tick）、`HOPE_TEST_TICKS`（精确泵 N 个 tick，配 `HOPE_TEST_ANIM_STEP` 得到确定性动画时钟）、`HOPE_TEST_TEXT`（按 id 打印文本）、`HOPE_TEST_ANIM_SNAPSHOT`（按 id 打印动画后的计算值）；在排版后调用一次，供无头 `--dump` 验证交互页与动画 / Reads env vars: `HOPE_TEST_CLICK` (click by id), `HOPE_TEST_HOVER` (`x,y` hover), `HOPE_TEST_WAIT` (tick for the given seconds), `HOPE_TEST_TICKS` (pump exactly N ticks; pair with `HOPE_TEST_ANIM_STEP` for a deterministic animation clock), `HOPE_TEST_TEXT` (print text by id), `HOPE_TEST_ANIM_SNAPSHOT` (print the post-animation computed values by id); runs once after layout so headless `--dump` can verify interactive pages and animations
  *
  * @see click_element_by_id print_text_by_id
  */
@@ -1684,17 +1906,134 @@ static void test_hook_task8(HpeEngine *engine)
 }
 
 /**
+ * @brief 无头测试：按窗口坐标依次点击 / Headless hook: click a list of window coordinates
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     spec `x,y;x,y...` 坐标列表 / Semicolon-separated `x,y` pairs
+ *
+ * @note 走真实命中路径，因此客户端图像映射与 SVG 图形会像真实点击那样解析 /
+ *       Uses the real hit-test path so image maps and SVG shapes resolve as on a real click
+ *
+ * @see run_test_hooks
+ */
+static void test_click_at_hook(HpeEngine *engine, const char *spec)
+{
+    char pts[512] = {0};
+    char *tok = NULL;
+    if (!spec || !*spec)
+        return;
+    snprintf(pts, sizeof(pts), "%s", spec);
+    for (tok = strtok(pts, ";"); tok; tok = strtok(NULL, ";")) {
+        int px = 0, py = 0;
+        if (sscanf(tok, "%d,%d", &px, &py) == 2) {
+            hpe_engine_mouse_event_mods(engine, px, py, 0, 1, 0);
+            hpe_engine_mouse_event_mods(engine, px, py, 0, 0, 0);
+        }
+    }
+}
+
+/**
+ * @brief 无头测试：按 id 列表依次点击 / Headless hook: click a list of ids
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     spec 分号分隔的 id 列表 / Semicolon-separated ids
+ *
+ * @see click_element_by_id
+ */
+static void test_click_ids_hook(HpeEngine *engine, const char *spec)
+{
+    char ids[512] = {0};
+    char *tok = NULL;
+    if (!spec || !*spec)
+        return;
+    snprintf(ids, sizeof(ids), "%s", spec);
+    for (tok = strtok(ids, ";"); tok; tok = strtok(NULL, ";"))
+        click_element_by_id(engine, tok);
+}
+
+/**
+ * @brief 无头测试：聚焦可编辑元素并键入文本 / Headless hook: focus an editable and type
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     spec `id:text` 输入描述 / `id:text` input description
+ *
+ * @note `\b` 表示退格一个码点 / `\b` erases one code point
+ *
+ * @see run_test_hooks
+ */
+static void test_edit_hook(HpeEngine *engine, const char *spec)
+{
+    char buf[512] = {0};
+    char *colon = NULL, *p = NULL;
+    HpeDomNode *target = NULL;
+    if (!spec || !*spec)
+        return;
+    snprintf(buf, sizeof(buf), "%s", spec);
+    colon = strchr(buf, ':');
+    if (!colon)
+        return;
+    *colon = '\0';
+    target = find_element_by_id(engine, buf);
+    if (!target || !hpe_editable_is(target))
+        return;
+    hpe_engine_set_focus(engine, target);
+    for (p = colon + 1; *p; ) {
+        uint32_t cp = 0;
+        int adv = 0;
+        if (!strncmp(p, "\\b", 2)) {
+            hpe_engine_key_event(engine, HPE_KEY_BACKSPACE, 0, 0, 0, 0);
+            p += 2;
+            continue;
+        }
+        adv = hpe_utf8_next(p, &cp);
+        if (adv <= 0)
+            break;
+        hpe_engine_key_event(engine, 0, (int)cp, 0, 0, 0);
+        p += adv;
+    }
+}
+
+/**
+ * @brief 无头测试：按 tick 数或等待秒数推进时间 / Headless hook: advance time by ticks or seconds
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ * @param[in]     ticks 精确 tick 数字符串 / Exact tick count string
+ * @param[in]     wait 等待秒数字符串 / Wait duration in seconds as a string
+ *
+ * @note 与 `HOPE_TEST_ANIM_STEP` 配合得到确定性的动画时间 / Pairs with `HOPE_TEST_ANIM_STEP` for deterministic animation time
+ *
+ * @see hpe_engine_tick
+ */
+static void test_timing_hook(HpeEngine *engine, const char *ticks, const char *wait)
+{
+    if (ticks && *ticks) {
+        int n = atoi(ticks);
+        int i = 0;
+        for (i = 0; i < n; i++)
+            hpe_engine_tick(engine);
+    }
+    if (wait && *wait) {
+        double w = atof(wait);
+        double t0 = hpe_time_seconds();
+        while (hpe_time_seconds() - t0 < w)
+            hpe_engine_tick(engine);
+    }
+}
+
+/**
  * @brief 运行 `HOPE_TEST_*` 合成事件测试钩子 / Run the `HOPE_TEST_*` synthetic-event test hooks
  *
  * @param[in,out] engine 引擎实例 / Engine instance
  *
- * @note 读取环境变量：`HOPE_TEST_CLICK`（按 id 点击）、`HOPE_TEST_HOVER`（`x,y` 悬停）、`HOPE_TEST_WAIT`（在给定秒数内跑 tick）、`HOPE_TEST_TEXT`（按 id 打印文本）；在排版后调用一次，供无头 `--dump` 验证交互页 / Reads env vars: `HOPE_TEST_CLICK` (click by id), `HOPE_TEST_HOVER` (`x,y` hover), `HOPE_TEST_WAIT` (tick for the given seconds), `HOPE_TEST_TEXT` (print text by id); runs once after layout so headless `--dump` can verify interactive pages
+ * @note 读取环境变量：`HOPE_TEST_CLICK`（按 id 点击）、`HOPE_TEST_CLICK_AT`（`x,y;x,y` 按坐标点击）、`HOPE_TEST_EDIT`（可编辑输入）、`HOPE_TEST_HOVER`（`x,y` 悬停）、`HOPE_TEST_TICKS`/`HOPE_TEST_WAIT`（推进时间）、`HOPE_TEST_TEXT`（按 id 打印文本）；排版后调用一次，供无头 `--dump` 验证交互页 / Reads the `HOPE_TEST_*` env vars; runs once after layout so headless `--dump` can verify interactive pages
  *
  * @see click_element_by_id print_text_by_id
  */
 static void run_test_hooks(HpeEngine *engine)
 {
     const char *test_click = getenv("HOPE_TEST_CLICK");
+    const char *test_click_at = getenv("HOPE_TEST_CLICK_AT");
+    const char *test_edit = getenv("HOPE_TEST_EDIT");
     const char *test_hover = getenv("HOPE_TEST_HOVER");
     const char *test_wait = getenv("HOPE_TEST_WAIT");
     const char *test_text = getenv("HOPE_TEST_TEXT");
@@ -1703,14 +2042,9 @@ static void run_test_hooks(HpeEngine *engine)
     const char *test_form_type = getenv("HOPE_TEST_FORM_TYPE");
     const char *test_form_snap = getenv("HOPE_TEST_FORM_SNAP");
 
-    if (test_click && *test_click) {
-        /* one or more ids, semicolon-separated, clicked in order */
-        char ids[512] = {0};
-        char *tok = NULL;
-        snprintf(ids, sizeof(ids), "%s", test_click);
-        for (tok = strtok(ids, ";"); tok; tok = strtok(NULL, ";"))
-            click_element_by_id(engine, tok);
-    }
+    test_click_ids_hook(engine, test_click);
+    test_click_at_hook(engine, test_click_at);
+    test_edit_hook(engine, test_edit);
     if (test_form_type && *test_form_type)
         type_into_by_id(engine, test_form_type);
     /* page listeners are installed by now, so synthesised input reaches them
@@ -1721,20 +2055,7 @@ static void run_test_hooks(HpeEngine *engine)
         if (sscanf(test_hover, "%d,%d", &hx, &hy) == 2)
             hpe_engine_mouse_move(engine, hx, hy);
     }
-    if (test_ticks && *test_ticks) {
-        /* pump exactly N ticks: together with HOPE_TEST_ANIM_STEP this gives a
-         * deterministic animation time for headless dumps and assertions */
-        int n = atoi(test_ticks);
-        int i = 0;
-        for (i = 0; i < n; i++)
-            hpe_engine_tick(engine);
-    }
-    if (test_wait && *test_wait) {
-        double wait = atof(test_wait);
-        double t0 = hpe_time_seconds();
-        while (hpe_time_seconds() - t0 < wait)
-            hpe_engine_tick(engine);
-    }
+    test_timing_hook(engine, test_ticks, test_wait);
     if (test_text && *test_text)
         print_text_by_id(engine, test_text);
     if (test_anim_snap && *test_anim_snap)
@@ -1772,6 +2093,9 @@ static int load_source(HpeEngine *engine, char *src, size_t size, const char *pa
     debug_dump_document(engine);
 
     engine->scroll_y = 0.0f;
+    /* a fresh document cancels any smooth scroll left over from the old one */
+    engine->ss_page_active = 0;
+    engine->ss_elem = NULL;
     /* form fixup: default-value snapshots + button label injection, before the
      * first layout so buttons render their labels */
     hpe_form_install(engine);
@@ -2185,6 +2509,7 @@ void hpe_engine_scroll_by(HpeEngine *engine, float lines)
     float max_scroll = 0;
     if (!engine)
         return;
+    engine->ss_page_active = 0; /* a user scroll cancels the smooth animation */
     max_scroll =
         HPE_MAX(0.0f, engine->content_height - (float)hpe_engine_view_height(engine));
     engine->scroll_y += lines * HPE_SCROLL_LINE_PX;
@@ -2276,6 +2601,8 @@ int hpe_engine_wheel_scroll(HpeEngine *engine, int x, int y, float lines)
     if (!target)
         return 0;
     delta = want_line;
+    if (engine->ss_elem == target)
+        engine->ss_elem = NULL; /* a user wheel cancels the element's smooth scroll */
     {
         float before = target->scroll_y;
         float want = before + delta;
@@ -2654,9 +2981,11 @@ int hpe_engine_key_event(HpeEngine *engine, int vk, int printable, int mods, int
     HpeDomNode *node = NULL;
     HpeJsEventInit init = {0};
     char key[32] = {0}, code[32] = {0};
+    int editable_focus = 0;
     if (!engine || !engine->js || phase < 0 || phase > 2)
         return 0;
     node = engine->focus_node;
+    editable_focus = hpe_editable_is(node);
     if (!node) {
         node = engine->doc; /* fall back to the document element */
         while (node && node->type != HPE_NODE_ELEMENT)
@@ -2677,6 +3006,8 @@ int hpe_engine_key_event(HpeEngine *engine, int vk, int printable, int mods, int
     /* the focused text control consumes printable/editing keys as its default
      * action after `keydown` (firing `input` on every edit) */
     if (phase == 0 && hpe_form_key(engine, vk, printable, mods))
+        return 1;
+    if (phase == 0 && editable_focus && hpe_editable_key(engine, vk, printable, mods))
         return 1;
     return 0;
 }
@@ -3360,6 +3691,28 @@ static HpeBox *hit_test_box(HpeBox *box, float x, float y_vp, float scroll)
 }
 
 /**
+ * @brief 命中 `<img usemap>` 时改判为对应的 `<area>` / Remap an `<img usemap>` hit to its `<area>`
+ *
+ * @param[in] hit 命中的盒 / The hit box
+ * @param[in] x 横坐标（视口坐标）/ X in viewport coordinates
+ * @param[in] y_doc 纵坐标（文档坐标）/ Y in document coordinates
+ *
+ * @return 命中的 `<area>`，否则 NULL / The matching `<area>` or NULL
+ *
+ * @see node_from_hit hpe_html_image_map_area
+ */
+static HpeDomNode *image_map_from_hit(const HpeBox *hit, float x, float y_doc)
+{
+    if (!hit || !hit->node || !hit->node->tag)
+        return NULL;
+    if (strcmp(hit->node->tag, "img") || !hpe_dom_attr(hit->node, "usemap"))
+        return NULL;
+    return hpe_html_image_map_area(hit->node, x - hit->border_box.x,
+                                   y_doc - hit->border_box.y, hit->content_box.w,
+                                   hit->content_box.h, (float)hit->repl_w, (float)hit->repl_h);
+}
+
+/**
  * @brief 由窗口坐标求命中的 DOM 元素 / Resolve the DOM element under a window coordinate
  *
  * @param[in,out] engine 引擎实例 / Engine instance
@@ -3368,7 +3721,7 @@ static HpeBox *hit_test_box(HpeBox *box, float x, float y_vp, float scroll)
  *
  * @return 命中的元素节点，未命中或落在地址栏内返回 `NULL` / The hit element, `NULL` when nothing matched or the point is inside the chrome strip
  *
- * @note 减去地址栏高度后做命中测试；`<svg>` 子树无盒，改由 SVG 模块判定具体图形；非元素节点上溯到元素 / Subtracts the chrome height before hit-testing; an `<svg>` has no boxes for its children so the SVG module decides the shape; non-element nodes walk up to their element
+ * @note 减去地址栏高度后做命中测试；`<svg>` 子树无盒，改由 SVG 模块判定具体图形；客户端图像映射命中 `<area>`；非元素节点上溯到元素 / Subtracts the chrome height before hit-testing; an `<svg>` has no boxes for its children so the SVG module decides the shape; client-side image maps resolve to `<area>`; non-element nodes walk up to their element
  *
  * @see hit_test_box hpe_engine_mouse_move
  */
@@ -3388,6 +3741,12 @@ static HpeDomNode *node_from_hit(HpeEngine *engine, int x, int y)
         HpeDomNode *shape = hpe_svg_hit_test(hit, (float)x, (float)cy + engine->scroll_y);
         if (shape)
             node = shape;
+    }
+    if (node && node->tag && !strcmp(node->tag, "img")) {
+        HpeDomNode *area = image_map_from_hit(hit, (float)x,
+                                              (float)cy + engine->scroll_y);
+        if (area)
+            node = area;
     }
     while (node && node->type != HPE_NODE_ELEMENT)
         node = node->parent;
@@ -3631,6 +3990,7 @@ int hpe_engine_tick(HpeEngine *engine)
     int fired = 0;
     int caret_repaint = 0;
     int anim_active = 0;
+    int smooth_active = 0;
     if (!engine)
         return 0;
     caret_repaint = hpe_engine_caret_advance(engine);
@@ -3643,15 +4003,30 @@ int hpe_engine_tick(HpeEngine *engine)
         hpe_engine_flush(engine, 0);
         hpe_engine_refresh_status(engine);
     }
+    /* smooth scrolling runs off the same animation clock */
+    smooth_active = hope_smooth_tick(engine);
+    if (smooth_active && engine->dirty == HPE_DIRTY_NONE)
+        engine->dirty = HPE_DIRTY_SCROLL;
+    {
+        /* media shares the animation clock, so HOPE_TEST_ANIM_STEP also gives
+         * deterministic playback positions in headless dumps */
+        double now = engine->anim.clock;
+        double dt = now - g_media_clock;
+        if (dt > 0.0) {
+            g_media_clock = now;
+            if (hpe_media_tick(dt) && engine->dirty == HPE_DIRTY_NONE)
+                engine->dirty = HPE_DIRTY_FULL;
+        }
+    }
     if (!engine->js)
-        return caret_repaint || anim_active;
+        return caret_repaint || anim_active || smooth_active;
     hpe_js_run_timers(engine->js, hpe_time_seconds(), &fired);
     hpe_js_observers_pump(engine->js);
     if (fired) {
         hpe_engine_flush(engine, 0); /* only relayout if a timer touched the DOM */
         hpe_engine_refresh_status(engine);
     }
-    return fired || caret_repaint || anim_active;
+    return fired || caret_repaint || anim_active || smooth_active;
 }
 
 /**
@@ -3839,6 +4214,13 @@ static int mouse_dispatch_events(HpeEngine *engine, HpeDomNode *node, int x, int
     if (button == 0) {
         if (hpe_js_dom_dispatch(engine->js, node, "click", x, py))
             fired = 1;
+        if (node->tag && (!strcmp(node->tag, "audio") || !strcmp(node->tag, "video")) &&
+            node->box) {
+            const HpeBox *bb = (const HpeBox *)node->box;
+            HpeRect r = bb->content_box;
+            if (hpe_media_click(node, x - r.x, py + engine->scroll_y - r.y, r.w, r.h))
+                fired = 1;
+        }
         if (hpe_form_click(engine, node, x, py))
             fired = 1;
         if (details_click(engine, node))
@@ -3927,6 +4309,8 @@ int hpe_engine_mouse_event_mods(HpeEngine *engine, int x, int y, int button, int
     node = node_from_hit(engine, x, y);
     if (!node)
         return blurred;
+    if (button == 0 && down && hpe_editable_is(node))
+        hpe_engine_set_focus(engine, node);
     active_changed = button == 0 ? mouse_track_active(engine, node, down) : 0;
     fired = mouse_dispatch_events(engine, node, x, y, button, down, mods);
 

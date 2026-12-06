@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body { margin: 8px; font-size: 13px; }
+.box { width: 130px; height: 40px; margin: 6px 0;
+       background: #f0f0f0; }
+.bi     { border-image: url("assets/bislice.bmp") 20; }
+.bi-rp  { border-image: url("assets/bislice.bmp") 20 repeat; }
+.bi-rd  { border-image: url("assets/bislice.bmp") 20 round; }
+.bi-sp  { border-image: url("assets/bislice.bmp") 20 space; }
+.bi-os  { border-image: url("assets/bislice.bmp") 20; border-image-outset: 6px; }
+</style>
+</head>
+<body>
+<div class="box bi" id="b1"></div>
+<div class="box bi-rp" id="b2"></div>
+<div class="box bi-rd" id="b3"></div>
+<div class="box bi-sp" id="b4"></div>
+<div class="box bi-os" id="b5"></div>
+<div id="rects"></div>
+<div id="out"></div>
+<script>
+var ids = ["b1", "b2", "b3", "b4", "b5"];
+var parts = [], ok = 0;
+for (var i = 0; i < ids.length; i++) {
+    var r = document.getElementById(ids[i]).getBoundingClientRect();
+    parts.push(ids[i] + ":" + Math.round(r.left) + "," + Math.round(r.top) + "+" +
+               Math.round(r.width) + "x" + Math.round(r.height));
+    if (r.width > 100 && r.height > 30)
+        ok++;
+}
+document.getElementById("rects").textContent = parts.join(" ");
+document.getElementById("out").textContent =
+    (ok === 5 ? "ok" : "FAIL") + " boxes laid out PASS " + ok + "/5";
+</script>
+</body>
+</html>

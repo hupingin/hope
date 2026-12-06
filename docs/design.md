@@ -58,11 +58,20 @@
     summary disclosure 三角绘制；点击切换 `open` 并派发可取消 `beforetoggle` / `toggle`（带 `newState`）；
     dialog 的 `open` / `show()` / `showModal()` / `close()` / `close` 事件与模态 `::backdrop` 遮罩。
     新增 `src/hope_details.{c,h}` 与 `src/paint/hpe_paint_details.{c,h}`；`details-dialog.html` 18 断言。
-25. ✅ `<canvas>` 2D context（v0.27）：`src/canvas/hpe_canvas.{c,h}` 离屏 32bpp 表面注册表 +
+25. ✅ `<canvas>` 2D context（v0.27，v0.34 补全）：`src/canvas/hpe_canvas.{c,h}` 离屏 32bpp 表面注册表 +
     `src/js/hpe_js_canvas.{c,h}` JS 桥；getContext('2d') + 矩形/路径/变换/样式/getImageData·putImageData；
     `examples/canvas.html` 16 断言 + 像素级绘制验证；
     `examples/fireworks.html` 粒子烟花实战页（v0.33）在其上覆盖拖尾淡出、逐粒子
     `globalAlpha` + `save/restore`、`arc`/`fill` 圆盘与火箭→爆裂→消散生命周期，26 断言 + 基线。
+    v0.34 补全遗留缺口：多子路径统一扫描线填充（非零环绕 + `fill("evenodd")`）、
+    精确描边几何（cap/join/miterLimit/dash）、`HpeCanvasPaint` 统一纯色/线性·径向·锥形渐变/图案、
+    `fillText`/`strokeText`/`measureText` + `font`/`textAlign`/`textBaseline`、
+    `drawImage`（3/5/9 参）、`toDataURL`（自实现 PNG 编码 + base64）、
+    `rect`/`bezierCurveTo`/`quadraticCurveTo`/`ellipse`/`arcTo`/`transform`/`getTransform`。
+    新增 `hpe_canvas_internal.h`（模块内光栅原语）、`hpe_canvas_paint.c`（渐变/图案注册表与采样）、
+    `hpe_canvas_text.c`（文字）、`hpe_canvas_image.c`（drawImage）、`hpe_canvas_png.c`（PNG 编码）；
+    新增宿主类型 `HPE_HOST_CANVAS_GRADIENT=13` / `HPE_HOST_CANVAS_PATTERN=14`；
+    `examples/canvas2.html` 49 断言覆盖全部新能力。
 26. ✅ 滚动 API 与导航类事件（v0.28）：JS 侧新增 scroll hook / getter（另预留 write hook），
     `window.scrollTo` / `scrollBy`、`scrollX` / `scrollY` / `pageXOffset` / `pageYOffset` 访问器、
     `element.scrollTop` / `scrollLeft` 读写与 `scrollIntoView()`；引擎侧 `hope_scroll_hook`
@@ -709,6 +718,50 @@ flex `baseline` 对齐与部分对齐细节；grid 的 `gap`/`auto` track/`span`
 （`path`/`polygon`/`polyline` 展平为多边形后做 even-odd 点包含测试；`line` 用点到线段距离阈值），
 返回最深元素（`<g>` 透明，事件随后向上冒泡到 `<g>` 的监听器）。`transform` 链在命中遍历中被完整复现。
 
+### 11.2 canvas 2D 光栅（v0.27 新增，v0.34 补全）
+
+`src/canvas/` 是**独立于页面盒树**的一套光栅管线：每块 `<canvas>` 持有一个 32bpp 离屏 `HpePixmap`，
+所有 2D 方法只改这块表面，不改盒树；页面绘制阶段再把表面按内容盒尺寸缩放混合进主图。
+v0.34 起按职责拆成五个文件，共享 `hpe_canvas_internal.h` 里的模块内原语
+（`hpe_canvas_put_pixel` / `hpe_canvas_tf` / `hpe_canvas_inverse` / `hpe_canvas_modulate` /
+`hpe_canvas_fill_poly` / `hpe_canvas_paint_at`）——这些不进公共头，避免把内部细节暴露给 JS 桥。
+
+- **路径与填充（`hpe_canvas.c`）**：路径是**用户空间**的点表 `path[]`，每点带 `move` 标记区分
+  子路径起点；填充时才整体变换到设备空间。填充统一走 `scan_fill()`：逐行在 `y + 0.5` 处求所有
+  边与扫描线的交点（记 `x`、边的方向、所属子路径），按 `x` 排序后累计环绕数——**非零环绕**取
+  `w != 0`，**奇偶规则**取 `w & 1`，两种规则共用同一套交点收集与行程填充，只是区间起点判定不同。
+  因此多个子路径（甚至同向嵌套）能正确挖洞或填实，不再局限单子路径 even-odd。
+- **描边几何（`hpe_canvas.c`）**：半线宽 `h = 0.5 * line_width * sqrt(|det|)`，逐子路径按
+  `stroke_polyline()` 展开成「段 + 端点帽 + 拐角连接」的凸多边形集合，再交给同一个
+  `hpe_canvas_fill_poly()` 填充（描边＝填充的退化情形，不需要单独的描边光栅器）。
+  `butt`/`round`/`square` 帽、`miter`/`bevel`/`round` 连接、`miterLimit` 判定
+  （夹角余弦低于 `HPE_CANVAS_MITER_EPS` 即退化到 bevel）；dash 由 `DashState` 游程状态机实现，
+  跨线段连续并在首段消耗 `dashOffset`，保证 `setLineDash` 与 `lineDashOffset` 的组合语义正确。
+- **绘制来源（`hpe_canvas_paint.c`）**：`HpeCanvasPaint` 把「纯色 / 线性 / 径向 / 锥形 / 图案」
+  统一成一个可采样对象 `hpe_canvas_paint_at(paint, device_x, device_y)`。渐变与图案对象**注册在链表里**
+  （`PaintEntry`），绘制期由 `paint_at` 把设备坐标用**当前变换的逆矩阵**变换回用户空间再求色标：
+  这样渐变随 `translate`/`rotate`/`scale` 一起变换，与规范一致，也不必在赋值时烘焙坐标。
+  径向渐变解二次方程取**较小非负根**；色标按 `offset` 插入排序（上限 `HPE_CANVAS_STOPS_MAX`）。
+- **文字（`hpe_canvas_text.c`）**：不做独立字形光栅，而是复用引擎已有的 GDI 覆盖率掩码
+  （`hpe_font_mask` → `HpeTextMask{coverage,width,height,baseline}`），逐像素按掩码覆盖率把
+  `paint_at` 采样出的颜色混合上去——于是文字也能用渐变与图案填充。`strokeText` 用
+  「膨胀环减原掩码」得到描边覆盖（膨胀半径按半线宽并夹到上限）。`textAlign` 与 6 种
+  `textBaseline` 只改变原点偏移；`measureText` 把掩码宽度按 `sqrt(|det|)` 折回用户空间。
+  **`maxWidth` 横向压缩**：文字宽于 `maxWidth` 时按 `limit / mask_w` 压扁（`limit` 为
+  `maxWidth` 经矩阵水平轴长 `sqrt(a²+b²)` 折算到设备空间的值，即与 `measureText` 同一口径），
+  压缩后 `textAlign` 按新宽度对齐。采样不用点抽查而用 `cov_at()` 对源列区间**取最大覆盖率**，
+  否则压缩到 1/2 时整列笔画会被抽掉；`strokeText` 的环判定同样先按 `cov_at` 做内部判定，
+  再把目标列映射回源列做 `ring_hit`。
+- **图片（`hpe_canvas_image.c`）**：`drawImage` 按目标四边形（源子矩形经当前变换）扫描目标像素，
+  逐像素逆变换求源 `u/v` 做最近邻采样，边界留 `IMAGE_UV_EPS` 防右/下边越界一格。
+  源可以是 `<img>`（走共享图片缓存解码）或另一块 canvas 表面。
+- **序列化（`hpe_canvas_png.c`）**：`toDataURL()` 输出真 PNG——IHDR（8-bit RGBA）/IDAT/IEND，
+  deflate 用 **stored 块**（免压缩器），CRC32 逐位计算、adler32 累加，最后 base64 编码。
+  牺牲体积换取零依赖与实现简单。
+- **状态栈**：`save`/`restore` 快照的是**完整绘制状态**（两种 paint、线宽/线帽/线接/尖角限制/
+  dash 段与偏移、字体三元组、对齐、基线、仿射矩阵），任何一项漏拷都会在嵌套 `save/restore` 里
+  串味——这是 canvas 状态最容易出错的地方。
+
 ---
 
 ## 12. JS 引擎（`src/js/*`）
@@ -1200,6 +1253,18 @@ cmake --build build
 > v0.33 修掉一个作用域缺陷：内层 `var` 曾沿父链覆盖外层同名绑定（`for (var i=0;;) { f(); }`
 > 里 `f` 的 `var i` 会清零循环计数器而死循环）。现在绑定只落在当前环境，`var` 经
 > `var_scope_of` 归属函数/程序/模块作用域，`JsEnv.is_var_scope` 区分函数与块级作用域。
+> v0.34 补齐 **canvas 2D** 的全部遗留缺口（多子路径填充规则、精确描边几何、渐变/图案、
+> 文字、drawImage、toDataURL），细节见上方第 25 条。
+> v0.35 按 `docs/需求.md` 剩余清单补齐：CSS 绘制特效（第三属性字 `HPE_PROP3_*` + `hpe_css_v35.c`
+> 分派，离屏分组应用 outline/clip-path/filter/blend/border-image）、CSS 排版（多栏按栏宽重断行、
+> RTL 词序反转子集、`text-orientation: upright` 与 `text-combine-upright`、scroll-snap 滚动吸附）、
+> CSS counter 与伪元素、`picture`/`srcset`/`map`/`area`/`audio`/`video` 元素、
+> custom elements/Shadow DOM 与 `contenteditable`。
+> v0.36 补齐 `@font-face`（`src/css/hpe_css_fontface.c/.h` 描述符解析与注册表、Win32
+> `AddFontResourceExW(FR_PRIVATE)` 本地字体、`HpeFont` 按名缓存与 `unicode-range` 回退）
+> 与表单校验 API（`src/js/hpe_js_form_api.c/.h`：ValidityState / validationMessage /
+> reportValidity / FormData / formdata 事件）。顺带修复 `dm_set_attribute()` 把旧属性值的
+> 内部指针传给 `attributeChangedCallback` 的悬垂指针缺陷——旧值先拷入栈缓冲再写回。
 > 以下为**当前**仍存在的缺口：
 
 0. **HTML 解析**：仍不是完整 HTML5 状态机——未实现 `<frameset>`、`<form>` 的隐式闭合细节、
@@ -1225,8 +1290,11 @@ cmake --build build
 9. **`<details>` / `<dialog>`**（v0.26 已覆盖主体，剩余）：点击 backdrop 关闭模态 dialog、
    Esc 键关闭、dialog 自动居中与 `::backdrop` 伪元素选择器样式（`showModal()` 目前在文档流
    静态位置绘制遮罩）、`returnValue` / `close()` 参数。
-10. **`<canvas>` 2D**（v0.27 已覆盖主体，剩余）：文本绘制（fillText/strokeText/measureText）、
-    drawImage、渐变与图案样式、lineCap/lineJoin/setLineDash、非零环绕填充、3D context、toDataURL。
+10. **`<canvas>` 2D**（v0.34 已覆盖主体，剩余）：3D context（`getContext('webgl')` 恒 `null`）；
+    `fillStyle`/`strokeStyle` 赋值渐变或图案后
+    getter 仍回读最近一次纯色（无反向映射）；`drawImage` 为最近邻采样、无图像平滑开关；
+    `toDataURL` 忽略 MIME 与质量参数并恒用 stored deflate（体积偏大）；
+    `isPointInPath` / `isPointInStroke` / `willReadFrequently` 未实现。
 11. **滚动 / 导航**（v0.28 已覆盖主体，剩余）：平滑滚动与 `scrollIntoView` 对齐选项、
     `scrollWidth` / `clientHeight` 等尺寸属性、嵌套滚动容器链、真实历史栈与
     `popstate.state`、资源加载 `error`、`beforeunload` 阻止卸载语义。

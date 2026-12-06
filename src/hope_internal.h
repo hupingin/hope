@@ -138,6 +138,16 @@ struct HpeEngine {
     HpeJs *js;
     float scroll_y;
     float painted_scroll; /* scroll offset actually present in the pixmap */
+    /* smooth scrolling (`scroll-behavior: smooth`, 批次 H): the page and one
+     * element container can each animate at most one scroll at a time */
+    int ss_page_active;
+    float ss_page_from;
+    float ss_page_target;
+    double ss_page_start; /* animation-clock second the page scroll started at */
+    HpeBox *ss_elem;      /* animating element container, NULL when none */
+    float ss_elem_from;
+    float ss_elem_target;
+    double ss_elem_start;
     int painted;          /* 1 once a full frame exists in the pixmap */
     int dirty;
     HpeDomNode *hover_node; /* element currently under the pointer (:hover) */

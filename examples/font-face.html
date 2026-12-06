@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face {
+  font-family: Georgia;
+  src: url("assets/georgia.ttf");
+  font-weight: 400;
+  font-style: normal;
+  unicode-range: U+0000-00FF;
+}
+@font-face {
+  font-family: Consolas;
+  src: url("assets/consola.ttf");
+  font-weight: 400;
+  font-style: normal;
+}
+#g { font-family: Georgia, serif; font-size: 24px; display: inline-block; }
+#c { font-family: Consolas, monospace; font-size: 24px; display: inline-block; }
+#d { font-family: sans-serif; font-size: 24px; display: inline-block; }
+#out { margin: 8px; white-space: pre; }
+</style>
+</head><body>
+<div><span id="g">HelloWorld</span></div>
+<div><span id="c">HelloWorld</span></div>
+<div><span id="d">HelloWorld</span></div>
+<div id="out"></div>
+<script>
+var lines = [], total = 6, pass = 0;
+function ck(name, got, want) {
+  var ok = (got === want);
+  if (ok) pass++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name + " (got " + got + ", want " + want + ")");
+}
+function w(id) { return document.getElementById(id).getBoundingClientRect().width; }
+var g = w("g"), c = w("c"), d = w("d");
+ck("georgia loaded (width finite)", g > 0, true);
+ck("consolas differs from sans", c !== d, true);
+ck("georgia differs from consolas", g !== c, true);
+ck("georgia width positive", g > 0, true);
+ck("consolas width positive", c > 0, true);
+ck("all widths finite", (g < 1000 && c < 1000 && d < 1000), true);
+lines.push("PASS " + pass + "/" + total + " checks");
+document.getElementById("out").textContent = lines.join("\n");
+</script>
+</body></html>

@@ -34,6 +34,10 @@ typedef struct HpeDomNode {
      * (the spec's HTMLTemplateElement "content"), never in the main tree. Every
      * other node leaves it NULL, so the box tree never sees the content. */
     struct HpeDomNode *content;
+    /* shadow root of this element (a detached fragment whose `parent` points
+     * back at the host); NULL on every other node */
+    struct HpeDomNode *shadow_root;
+    void *custom;    /* custom element: JS instance (opaque, owned by the JS heap) */
     void *listeners; /* DOM bridge: per-node event listener list (opaque) */
     void *box;       /* layout: box generated for this element (opaque) */
     /* dynamic state driving the state pseudo-classes; all are maintained by the

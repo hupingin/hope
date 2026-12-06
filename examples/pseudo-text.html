@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body { margin: 8px; font-size: 16px; }
+h3 { margin: 8px 0 2px; font-size: 14px; }
+p { margin: 2px 0; }
+p.fl::first-line { color: rgb(0,128,0); font-size: 20px; }
+p.fl2::first-line { color: rgb(0,0,0); }
+p.lt::first-letter { font-size: 32px; color: rgb(192,0,0); font-weight: bold; }
+p.ul::first-line { text-decoration: underline; color: rgb(255,0,255); }
+p.selbox::selection { background-color: rgb(255,204,0); color: rgb(0,0,255); }
+</style>
+</head>
+<body>
+<h3>first-line</h3>
+<p class="fl" id="p1" style="width:200px">GREENFIRST SECONDTOKEN THIRDTOKEN FOURTHTOKEN FIFTHTOKEN SIXTHTOKEN</p>
+<p class="fl2" id="p6" style="width:200px">GREENFIRST SECONDTOKEN THIRDTOKEN FOURTHTOKEN FIFTHTOKEN SIXTHTOKEN</p>
+<h3>first-letter</h3>
+<p class="lt" id="p2" style="width:220px">Dropcap word here to fill more lines of plain text</p>
+<p id="p5" style="width:220px">Dropcap word here to fill more lines of plain text</p>
+<h3>first-line underline</h3>
+<p class="ul" id="p3" style="width:200px">Magenta first line and plain second line wrapped here</p>
+<h3>selection</h3>
+<p class="selbox" id="p4" style="width:300px">Selectable custom palette text for the drag test band</p>
+<div id="rects"></div>
+<div id="out"></div>
+<script>
+var res = [];
+function check(name, cond) {
+    res.push((cond ? "ok " : "FAIL ") + name);
+}
+var p1 = document.getElementById("p1").getBoundingClientRect();
+var p6 = document.getElementById("p6").getBoundingClientRect();
+var p2 = document.getElementById("p2").getBoundingClientRect();
+var p5 = document.getElementById("p5").getBoundingClientRect();
+var p4 = document.getElementById("p4").getBoundingClientRect();
+/* the 20px first line must make the pseudo paragraph taller than its plain twin */
+check("first-line taller", p1.height > p6.height);
+/* the 32px drop cap must raise the first line of its paragraph */
+check("first-letter taller", p2.height > p5.height);
+check("selection box visible", p4.height > 10 && p4.width > 10);
+check("first-line wraps to 3+ lines", p1.height > 3 * 19);
+var all = res.join("|");
+var ids = ["p1","p6","p2","p5","p3","p4"];
+var parts = [];
+for (var j = 0; j < ids.length; j++) {
+    var r = document.getElementById(ids[j]).getBoundingClientRect();
+    parts.push(ids[j] + ":" + Math.round(r.top) + "+" + Math.round(r.height));
+}
+document.getElementById("rects").textContent = parts.join(" ");
+var pass = 0, total = 0;
+for (var i = 0; i < res.length; i++) {
+    total++;
+    if (res[i].indexOf("FAIL") !== 0)
+        pass++;
+}
+document.getElementById("out").textContent = all + " PASS " + pass + "/" + total;
+</script>
+</body>
+</html>

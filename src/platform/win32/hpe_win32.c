@@ -1488,11 +1488,95 @@ HpePlatFont *hpe_plat_font_create(float pixel_size, int weight, HpeFontFamily fa
  */
 HpePlatFont *hpe_plat_font_create_face(float pixel_size, int weight, const char *face_utf8)
 {
-    wchar_t wface[64] = {0};
+    wchar_t wface[WIN_FACENAME_MAX] = {0};
     if (!face_utf8 || !face_utf8[0])
         return plat_font_create_named(pixel_size, weight, face_for_family(HPE_FONT_SANS));
     utf8_to_wide(face_utf8, wface, WIN_FACENAME_MAX);
     return plat_font_create_named(pixel_size, weight, wface);
+}
+
+/* @font-face 私有字体文件的登记上限与路径容量 / Caps for privately registered @font-face files */
+#define WIN_FONT_FILE_MAX 16
+#define WIN_FONT_PATH_MAX 512
+static wchar_t g_font_files[WIN_FONT_FILE_MAX][WIN_FONT_PATH_MAX] = {{0}};
+static int g_font_file_count = 0;
+
+/**
+ * @brief 查找已登记的字体文件路径 / Find a registered font-file path
+ *
+ * @param[in] path 宽字符路径 / Wide-character path
+ *
+ * @return 找到返回下标，否则 -1 / Index when found, -1 otherwise
+ */
+static int font_file_find(const wchar_t *path)
+{
+    int i = 0;
+    for (i = 0; i < g_font_file_count; i++)
+        if (!wcscmp(g_font_files[i], path))
+            return i;
+    return -1;
+}
+
+/**
+ * @brief 把本地字体文件注册为当前进程可用的字体族 / Register a local font file for this process
+ *
+ * @param[in] path_utf8 字体文件路径（UTF-8）/ Font file path in UTF-8
+ *
+ * @return 成功返回 1，失败返回 0 / 1 on success, 0 on failure
+ *
+ * @note 用 `FR_PRIVATE` 私有注册，重复路径去重 / Uses `FR_PRIVATE`; duplicate paths are ignored
+ *
+ * @see hpe_plat_font_file_unregister
+ */
+int hpe_plat_font_file_register(const char *path_utf8)
+{
+    wchar_t wpath[WIN_FONT_PATH_MAX] = {0};
+    if (!path_utf8 || !*path_utf8)
+        return 0;
+    utf8_to_wide(path_utf8, wpath, WIN_FONT_PATH_MAX);
+    if (font_file_find(wpath) >= 0)
+        return 1;
+    if (g_font_file_count >= WIN_FONT_FILE_MAX)
+        return 0;
+    if (AddFontResourceExW(wpath, FR_PRIVATE, 0) <= 0)
+        return 0;
+    wcscpy(g_font_files[g_font_file_count++], wpath);
+    return 1;
+}
+
+/**
+ * @brief 注销此前注册的本地字体文件 / Unregister a previously registered font file
+ *
+ * @param[in] path_utf8 字体文件路径（UTF-8）/ Font file path in UTF-8
+ */
+void hpe_plat_font_file_unregister(const char *path_utf8)
+{
+    wchar_t wpath[WIN_FONT_PATH_MAX] = {0};
+    int i = 0;
+    if (!path_utf8 || !*path_utf8)
+        return;
+    utf8_to_wide(path_utf8, wpath, WIN_FONT_PATH_MAX);
+    i = font_file_find(wpath);
+    if (i < 0)
+        return;
+    RemoveFontResourceExW(wpath, FR_PRIVATE, 0);
+    for (; i + 1 < g_font_file_count; i++)
+        wcscpy(g_font_files[i], g_font_files[i + 1]);
+    g_font_file_count--;
+    g_font_files[g_font_file_count][0] = L'\0';
+}
+
+/**
+ * @brief 注销全部本地字体文件 / Unregister every locally registered font file
+ */
+void hpe_plat_font_file_unregister_all(void)
+{
+    int i = 0;
+    for (i = 0; i < g_font_file_count; i++) {
+        RemoveFontResourceExW(g_font_files[i], FR_PRIVATE, 0);
+        g_font_files[i][0] = L'\0';
+    }
+    g_font_file_count = 0;
 }
 
 /**

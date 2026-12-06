@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>picture / srcset v0.35</title>
+<style>
+  body { margin: 0; background: #ffffff; font-family: sans-serif; font-size: 11px; }
+  img { width: 16px; height: 16px; }
+  #out { margin: 8px; font-family: monospace; font-size: 11px; white-space: pre; }
+</style>
+</head>
+<body>
+  <!-- viewport is 400px in the regression run -->
+  <picture id="p1">
+    <source media="(min-width: 600px)" srcset="assets/logo.png">
+    <img id="i1" src="assets/stamp.bmp">
+  </picture>
+
+  <picture id="p2">
+    <source media="(min-width: 300px)" srcset="assets/logo.png">
+    <img id="i2" src="assets/stamp.bmp">
+  </picture>
+
+  <picture id="p3">
+    <source media="(max-width: 100px)" srcset="assets/logo.png">
+    <source media="(min-width: 300px)" srcset="assets/alpha.png">
+    <img id="i3" src="assets/stamp.bmp">
+  </picture>
+
+  <img id="i4" src="assets/stamp.bmp"
+       srcset="assets/tile.png 1x, assets/alpha.png 2x">
+  <img id="i5" src="assets/stamp.bmp"
+       srcset="assets/tile.png 100w, assets/alpha.png 200w" sizes="100px">
+  <img id="i6" src="assets/stamp.bmp">
+  <img id="i7">
+  <div id="d1"></div>
+
+  <div id="out"></div>
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+}
+function src(id) { return document.getElementById(id).currentSrc; }
+function finish() {
+  lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+  document.getElementById("out").textContent = lines.join("\n");
+  document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+}
+
+ck("picture media mismatch falls back to img src", src("i1"), "assets/stamp.bmp");
+ck("picture media match picks source srcset", src("i2"), "assets/logo.png");
+ck("picture skips nonmatching source", src("i3"), "assets/alpha.png");
+ck("img srcset x descriptor at dpr 1", src("i4"), "assets/tile.png");
+ck("img srcset w descriptor", src("i5"), "assets/tile.png");
+ck("img without srcset keeps src", src("i6"), "assets/stamp.bmp");
+ck("img without any source is empty", src("i7"), "");
+ck("currentSrc on non-img is empty", document.getElementById("d1").currentSrc, "");
+
+finish();
+</script>
+</body>
+</html>

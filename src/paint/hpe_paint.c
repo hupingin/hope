@@ -10,10 +10,14 @@
 #include "paint/hpe_paint_details.h"
 #include "canvas/hpe_canvas.h"
 #include "dom/hpe_dom.h"
+#include "html/hpe_html_picture.h"
 #include "base/hpe_util.h"
 #include "render/hpe_emoji.h"
 #include "render/hpe_image.h"
 #include "render/hpe_raster.h"
+#include "paint/hpe_paint_effects.h"
+#include "paint/hpe_paint_media.h"
+#include "css/hpe_css_fontface.h"
 
 #define MAX_OPACITY_DEPTH 3
 
@@ -173,6 +177,40 @@ static int sel_line_fully_selected(const HpeLine *line)
 }
 
 /**
+ * @brief 沿盒树向上找带 `::selection` 配色的样式 / Walk up the box tree for a style carrying a `::selection` palette
+ *
+ * @param[in] box 起点文本盒 / Starting text box
+ *
+ * @return 命中的样式，未命中返回 NULL / The matching style, or NULL when none
+ *
+ * @note `::selection` 规则落在祖先元素的层叠样式上，文本盒自身通常没有该位 /
+ *       `::selection` rules land on an ancestor's cascaded style; text boxes
+ *       themselves usually lack the bit
+ */
+static const HpeStyle *sel_style_of(const HpeBox *box)
+{
+    const HpeBox *b = box;
+    for (; b; b = b->parent) {
+        if (b->style.set3 & HPE_PROP3_SELECTION)
+            return &b->style;
+    }
+    return NULL;
+}
+
+/**
+ * @brief 求一段文本的选区高亮色 / Resolve the selection highlight colour for a text box
+ *
+ * @param[in] box 文本盒 / The text box
+ *
+ * @return 自定义高亮色，未提供时用引擎默认色 / The custom colour, or the engine default when none
+ */
+static HpeColor sel_highlight_of(const HpeBox *box)
+{
+    const HpeStyle *st = sel_style_of(box);
+    return st ? st->selection_color : HPE_SEL_COLOR;
+}
+
+/**
  * @brief 绘制一个 run 内被选中的部分 / Paint the selected part of one run
  *
  * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
@@ -181,11 +219,12 @@ static int sel_line_fully_selected(const HpeLine *line)
  * @param[in]     fx run 起点设备 x / Device x of the run's start
  * @param[in]     line_top 行顶设备 y / Device y of the line's top
  * @param[in]     line_h 行高 / Line height
+ * @param[in]     hl 高亮色 / Highlight colour
  *
  * @note 高亮矩形先于字形绘制，因此文字压在高亮之上；区间边界按码点对齐 / The highlight rect is painted before the glyphs so the text sits on top; range edges snap to code-point boundaries
  */
 static void paint_sel_run(HpePixmap *pm, const HpePaintSelEntry *e, const HpeTextRun *run,
-                          float fx, float line_top, float line_h)
+                          float fx, float line_top, float line_h, HpeColor hl)
 {
     int rb = (int)(run->text - e->box->text);
     int lo = e->start > rb ? e->start : rb;
@@ -195,7 +234,7 @@ static void paint_sel_run(HpePixmap *pm, const HpePaintSelEntry *e, const HpeTex
         return;
     x0 = fx + sel_run_x_to(run, lo - rb);
     x1 = fx + sel_run_x_to(run, hi - rb);
-    hpe_fill_rect(pm, hpe_rect(x0, line_top, x1 - x0, line_h), HPE_SEL_COLOR);
+    hpe_fill_rect(pm, hpe_rect(x0, line_top, x1 - x0, line_h), hl);
 }
 
 /**
@@ -356,6 +395,24 @@ static void paint_marker_circle(HpePixmap *pm, HpeBox *box, float marker_x, floa
 }
 
 /**
+ * @brief 按计算样式取字体，应用 @font-face 匹配 / Fetch a font for a computed style, applying @font-face matching
+ *
+ * @param[in] st 计算样式 / Computed style
+ *
+ * @return 字体对象 / The matching font object
+ */
+static HpeFont *paint_font_for(const HpeStyle *st)
+{
+    const HpeFontFace *face = NULL;
+    if (st->set3 & HPE_PROP3_FONT_FACE)
+        face = hpe_font_face_match(st->font_face, st->font_weight, 0, 'A');
+    if (face)
+        return hpe_font_get_named(st->font_size, face->weight, face->face_name,
+                                  face->ranges, face->range_count);
+    return hpe_font_get(st->font_size, st->font_weight, st->family);
+}
+
+/**
  * @brief 绘制列表项的标记 / Paint a list item's marker
  *
  * @param[in]     ctx 绘制上下文 / Paint context
@@ -378,7 +435,7 @@ static void paint_list_marker(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float s
     type = effective_list_type(box);
     if (type == HPE_LIST_NONE)
         return;
-    font = hpe_font_get(box->style.font_size, box->style.font_weight, box->style.family);
+    font = paint_font_for(&box->style);
     if (!font)
         return;
     baseline = snap_y(ctx_dev_y(ctx, box->lines[0].y + box->lines[0].baseline, scroll));
@@ -417,53 +474,74 @@ static void paint_list_marker(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float s
 /* text decoration                                                     */
 
 /**
- * @brief 绘制文本装饰线 / Paint text decoration lines
+ * @brief 绘制一行内的文本装饰线 / Paint text decoration lines for one line
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 含文本行的盒 / Box holding the text lines
+ * @param[in]     line 目标行 / The line to decorate
+ * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
+ * @param[in]     dec 装饰位掩码 / Decoration bit mask
+ * @param[in]     color 装饰线颜色 / Decoration line colour
+ *
+ * @note 下划线、上划线、删除线各画一条 1px 线，覆盖行内非原子 run 的水平范围 / Draws one 1px line each for underline, overline and line-through spanning the horizontal extent of the line's non-atomic runs
+ */
+static void paint_line_decorations(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, HpeLine *line,
+                                   float scroll, HpeTextDecoration dec, HpeColor color)
+{
+    float baseline = snap_y(ctx_dev_y(ctx, line->y + line->baseline, scroll));
+    float run_x0 = HPE_COORD_SENTINEL, run_x1 = -HPE_COORD_SENTINEL;
+    int r = 0;
+    for (r = 0; r < line->run_count; r++) {
+        HpeTextRun *run = &line->runs[r];
+        float x0 = 0, x1 = 0;
+        if (run->atomic || !run->font || run->color.a == 0)
+            continue;
+        x0 = box->content_box.x + ctx->dev_x + run->x;
+        x1 = x0 + run->width;
+        if (x0 < run_x0)
+            run_x0 = x0;
+        if (x1 > run_x1)
+            run_x1 = x1;
+    }
+    if (run_x1 <= run_x0)
+        return;
+    if (dec & HPE_TD_UNDERLINE)
+        hpe_fill_rect(pm, hpe_rect(run_x0, baseline + 1.0f, run_x1 - run_x0, 1.0f), color);
+    if (dec & HPE_TD_OVERLINE)
+        hpe_fill_rect(pm,
+                      hpe_rect(run_x0, ctx_dev_y(ctx, line->y, scroll), run_x1 - run_x0, 1.0f),
+                      color);
+    if (dec & HPE_TD_LINE_THROUGH)
+        hpe_fill_rect(pm,
+                      hpe_rect(run_x0, baseline - box->style.font_size * HPE_MARKER_BULLET_SCALE,
+                               run_x1 - run_x0, 1.0f),
+                      color);
+}
+
+/**
+ * @brief 绘制文本装饰线（可选只画首行）/ Paint text decoration lines, optionally first line only
  *
  * @param[in]     ctx 绘制上下文 / Paint context
  * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
  * @param[in]     box 含文本行的盒 / Box holding the text lines
  * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
  * @param[in]     dec 装饰位掩码 / Decoration bit mask
+ * @param[in]     color 装饰线颜色 / Decoration line colour
+ * @param[in]     first_only 1 = 只画第一行 / 1 to decorate the first line only
  *
- * @note 下划线、上划线、删除线各画一条 1px 线，覆盖行内非原子 run 的水平范围 / Draws one 1px line each for underline, overline and line-through spanning the horizontal extent of the line's non-atomic runs
+ * @note `first_only` 供 `::first-line` 的装饰线使用；逐行遍历共用 paint_line_decorations /
+ *       `first_only` serves the `::first-line` decoration; the per-line loop shares paint_line_decorations
  */
-static void paint_text_decorations(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll,
-                                   HpeTextDecoration dec)
+static void paint_text_decorations_ex(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll,
+                                      HpeTextDecoration dec, HpeColor color, int first_only)
 {
-    int i = 0, r = 0;
+    int i = 0, limit = 0;
     if (dec == HPE_TD_NONE || box->line_count == 0)
         return;
-    for (i = 0; i < box->line_count; i++) {
-        HpeLine *line = &box->lines[i];
-        float baseline = snap_y(ctx_dev_y(ctx, line->y + line->baseline, scroll));
-        float run_x0 = HPE_COORD_SENTINEL, run_x1 = -HPE_COORD_SENTINEL;
-        for (r = 0; r < line->run_count; r++) {
-            HpeTextRun *run = &line->runs[r];
-            float x0 = 0, x1 = 0;
-            if (run->atomic || !run->font || run->color.a == 0)
-                continue;
-            x0 = box->content_box.x + ctx->dev_x + run->x;
-            x1 = x0 + run->width;
-            if (x0 < run_x0)
-                run_x0 = x0;
-            if (x1 > run_x1)
-                run_x1 = x1;
-        }
-        if (run_x1 <= run_x0)
-            continue;
-        if (dec & HPE_TD_UNDERLINE)
-            hpe_fill_rect(pm, hpe_rect(run_x0, baseline + 1.0f, run_x1 - run_x0, 1.0f),
-                          box->style.color);
-        if (dec & HPE_TD_OVERLINE)
-            hpe_fill_rect(pm,
-                          hpe_rect(run_x0, ctx_dev_y(ctx, line->y, scroll), run_x1 - run_x0, 1.0f),
-                          box->style.color);
-        if (dec & HPE_TD_LINE_THROUGH)
-            hpe_fill_rect(pm,
-                          hpe_rect(run_x0, baseline - box->style.font_size * HPE_MARKER_BULLET_SCALE,
-                                   run_x1 - run_x0, 1.0f),
-                          box->style.color);
-    }
+    limit = first_only ? 1 : box->line_count;
+    for (i = 0; i < box->line_count && i < limit; i++)
+        paint_line_decorations(ctx, pm, box, &box->lines[i], scroll, dec, color);
 }
 /* ------------------------------------------------------------------ */
 
@@ -897,14 +975,25 @@ static void object_fit_rects(HpeObjectFit fit, const HpeBgPos *pos, int iw, int 
  * @param[in]     box 已排版的 `<img>` 盒 / The laid-out `<img>` box
  * @param[in]     scroll 纵向滚动偏移 / Vertical scroll offset
  *
- * @note 内容盒为空、`src` 缺失或解码失败时静默跳过 / Silently skipped when the content box is empty, `src` is missing or the decode failed
+ * @note 内容盒为空、`src` 缺失或解码失败时静默跳过；媒体元素改由媒体模块画占位控件 /
+ *       Silently skipped when the content box is empty, `src` is missing or the decode failed;
+ *       media elements are painted by the media module instead
  *
- * @see blit_image object_fit_rects
+ * @see blit_image object_fit_rects hpe_paint_media
  */
 static void paint_image_box(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll)
 {
     HpeStyle *bs = &box->style;
-    const char *src = box->node ? hpe_dom_attr(box->node, "src") : NULL;
+    const char *src = NULL;
+    if (box->node && box->node->tag &&
+        (!strcmp(box->node->tag, "audio") || !strcmp(box->node->tag, "video"))) {
+        HpeRect r = box->content_box;
+        r.x += ctx->dev_x;
+        r.y = ctx_dev_y(ctx, r.y, scroll);
+        hpe_paint_media(pm, box->node, r);
+        return;
+    }
+    src = hpe_html_picture_src(box->node, 0, 1.0f);
     const HpeImage *img = NULL;
     char path[1024] = {0};
     float x = 0, y = 0, w = 0, h = 0, sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0;
@@ -1502,8 +1591,15 @@ static void paint_group(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float scroll,
     sub.elem_scroll = ctx->elem_scroll;
     sub.group_depth = ctx->group_depth + 1;
     paint_box_inner(&sub, &scratch, box, scroll);
-
-    group_composite(pm, &scratch, x0, y0, w, h, opacity, xf, anchor_x, anchor_y);
+    /* v0.35 effects operate on the isolated subtree before it is composited */
+    hpe_paint_effects_filter(&scratch, &box->style.filter);
+    hpe_paint_effects_clip(&scratch, &box->style.clip_path,
+                           (int)floorf(bbox.x) - x0, (int)floorf(bbox.y) - y0,
+                           (int)ceilf(bbox.w), (int)ceilf(bbox.h));
+    if (box->style.blend_mode != HPE_BLEND_NORMAL)
+        hpe_paint_effects_blend(pm, &scratch, x0, y0, opacity, box->style.blend_mode);
+    else
+        group_composite(pm, &scratch, x0, y0, w, h, opacity, xf, anchor_x, anchor_y);
     hpe_free(scratch.pixels);
 }
 
@@ -1570,7 +1666,8 @@ static HpeRect transform_bounds(HpeRect bb, HpeTransform *xf)
  */
 static int box_needs_group(const HpeStyle *bs)
 {
-    return (bs->opacity < 1.0f) || !bs->transform.identity || bs->position == HPE_POS_STICKY ||
+    return hpe_paint_effects_needs_group(bs) || (bs->opacity < 1.0f) ||
+           !bs->transform.identity || bs->position == HPE_POS_STICKY ||
            (bs->contain & HPE_CONTAIN_PAINT) || bs->isolate ||
            (bs->will_change & (HPE_WILL_TRANSFORM | HPE_WILL_OPACITY));
 }
@@ -1828,10 +1925,66 @@ static void paint_vert_glyph(HpePixmap *pm, HpeFont *font, const char *ch, int n
  *       the vertical start; CJK stays upright, Latin rotates 90° clockwise, and
  *       glyphs advance downward column by column
  */
+/**
+ * @brief 绘制 text-combine-upright 的一组数字 / Paint a tate-chu-yoko digit group
+ *
+ * @param[in,out] pm 像素缓冲 / Pixel buffer
+ * @param[in] run 文本 run / Text run
+ * @param[in] p 起始字节 / Start byte
+ * @param[in] end run 末尾 / Run end
+ * @param[in] n 首字符字节数 / First character's byte length
+ * @param[in] upright 直立标志 / Upright flag
+ * @param[in] col_x,col_w 列位置与宽度 / Column position and width
+ * @param[in] pen_y 纵向笔位置 / Vertical pen position
+ *
+ * @return 下一字符位置 / Next character position
+ */
+static const char *paint_tcu_digits(HpePixmap *pm, const HpeTextRun *run, const char *p,
+                                    const char *end, int n, int upright, float col_x,
+                                    float col_w, float pen_y)
+{
+    int cnt = 1, k = 0;
+    const char *q = p + n;
+    uint32_t nx = 0;
+    float adv = 0;
+    while (cnt < 4 && q < end) {
+        int m = hpe_utf8_next(q, &nx);
+        if (m <= 0 || nx < '0' || nx > '9')
+            break;
+        cnt++;
+        q += m;
+    }
+    adv = hpe_font_advance(run->font, (uint32_t)*p) / (float)cnt;
+    for (k = 0; k < cnt; k++) {
+        const char *digit = p + k;
+        uint32_t tmp = 0;
+        int dn = hpe_utf8_next(digit, &tmp);
+        if (dn <= 0)
+            break;
+        paint_vert_glyph(pm, run->font, digit, dn, upright, col_x + (float)k * adv,
+                         col_w / (float)cnt, pen_y, run->color);
+    }
+    HPE_UNUSED(end);
+    return q;
+}
+
+/**
+ * @brief 绘制竖排文本行 / Paint the line runs of a vertical-writing box
+ *
+ * @param[in,out] ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 盒 / Box
+ * @param[in]     own_scroll 该盒自身的滚动偏移 / Scroll offset local to this box
+ *
+ * @note 处理 `text-orientation: upright` 与 `text-combine-upright: all` /
+ *       Handles `text-orientation: upright` and `text-combine-upright: all`
+ */
 static void paint_box_line_runs_vertical(PaintCtx *ctx, HpePixmap *pm, HpeBox *box,
                                          float own_scroll)
 {
     int i = 0, r = 0;
+    int upright_all = box->style.text_orientation == 1;
+    int tcu = box->style.text_combine == 1;
     for (i = 0; i < box->line_count; i++) {
         HpeLine *line = &box->lines[i];
         float col_x = box->content_box.x + ctx->dev_x + line->col_x;
@@ -1851,11 +2004,22 @@ static void paint_box_line_runs_vertical(PaintCtx *ctx, HpePixmap *pm, HpeBox *b
             while (p < end) {
                 uint32_t cp = 0;
                 int n = hpe_utf8_next(p, &cp);
+                float adv = 0;
+                int upright = 0;
                 if (n <= 0)
                     break;
-                paint_vert_glyph(pm, run->font, p, n, vert_upright(cp), col_x, line->width,
+                upright = upright_all || vert_upright(cp);
+                adv = hpe_font_advance(run->font, cp);
+                /* `text-combine-upright: all`: 2~4 位数字挤进一个字宽 /
+                 * up to four consecutive digits share one glyph cell */
+                if (tcu && cp >= '0' && cp <= '9') {
+                    p = paint_tcu_digits(pm, run, p, end, n, upright, col_x, line->width, pen_y);
+                    pen_y += adv;
+                    continue;
+                }
+                paint_vert_glyph(pm, run->font, p, n, upright, col_x, line->width,
                                  pen_y, run->color);
-                pen_y += hpe_font_advance(run->font, cp);
+                pen_y += adv;
                 p += n;
             }
         }
@@ -1878,7 +2042,7 @@ static void paint_box_line_runs_vertical(PaintCtx *ctx, HpePixmap *pm, HpeBox *b
  * @note 顺延标志表示「选中越过了本 run 末尾」，供下一个字面空格 run 继承 / The carry flag means the selection ran past this run's end, inherited by the next literal space run
  */
 static int paint_line_run_sel(HpePixmap *pm, const HpeTextRun *run, float fx, float line_top,
-                              float line_h, int full, int carry)
+                              float line_h, int full, int carry, HpeColor hl)
 {
     const HpePaintSelEntry *se = NULL;
     if (full)
@@ -1888,12 +2052,12 @@ static int paint_line_run_sel(HpePixmap *pm, const HpeTextRun *run, float fx, fl
         /* a synthetic space inherits the carry from the word before it, so
          * inter-word gaps read as selected */
         if (carry)
-            hpe_fill_rect(pm, hpe_rect(fx, line_top, run->width, line_h), HPE_SEL_COLOR);
+            hpe_fill_rect(pm, hpe_rect(fx, line_top, run->width, line_h), hl);
         return 0;
     }
     if (!se)
         return 0;
-    paint_sel_run(pm, se, run, fx, line_top, line_h);
+    paint_sel_run(pm, se, run, fx, line_top, line_h, hl);
     return se->end > (int)(run->text - se->box->text) + run->len;
 }
 
@@ -1907,9 +2071,67 @@ static int paint_line_run_sel(HpePixmap *pm, const HpeTextRun *run, float fx, fl
  *
  * @note 竖排书写模式走按列逐字形的绘制；按行高跳过裁剪区外的行，整行选中时先整行高亮，再逐 run 画选区、字形掩码与彩色 emoji；原子行内 run 由子盒递归绘制 / A vertical writing mode takes the per-glyph column path; lines outside the clip are skipped by band, a fully selected line is highlighted edge to edge first, then each run paints its selection, glyph mask and colour emoji; atomic inline runs are painted via child recursion
  */
+/**
+ * @brief 绘制一个 run 的选区、字形掩码与彩色 emoji / Paint one run's selection, glyph mask and colour emoji
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     run 文本 run / The text run
+ * @param[in]     fx run 起点设备 x / Device x of the run's start
+ * @param[in]     baseline 行基线设备 y / Device y of the line's baseline
+ * @param[in]     line_top 行顶设备 y / Device y of the line's top
+ * @param[in]     line_h 行高 / Line height
+ * @param[in]     full 整行已被边到边高亮为 1 / 1 when the line is already highlighted
+ * @param[in,out] carry 进入本 run 前的顺延标志 / The carry flag on entry
+ * @param[in]     hl 选区高亮色 / Selection highlight colour
+ * @param[in]     selst 带 `::selection` 配色的样式，可为 NULL / Style carrying the `::selection` palette, may be NULL
+ */
+static void paint_run_glyphs(HpePixmap *pm, HpeTextRun *run, float fx, float baseline,
+                             float line_top, float line_h, int full, int *carry, HpeColor hl,
+                             const HpeStyle *selst)
+{
+    const HpeTextMask *mask = NULL;
+    const HpePaintSelEntry *se = NULL;
+    HpeColor txt = run->color;
+    int x = (int)floorf(fx);
+    int y = (int)floorf(baseline);
+
+    if (run->color.a == 0 || x > pm->clip_x1)
+        return;
+    *carry = paint_line_run_sel(pm, run, fx, line_top, line_h, full, *carry, hl);
+    /* a fully covered run takes the `::selection` text colour */
+    se = sel_entry_of_run(run);
+    if (selst && se && se->start <= (int)(run->text - se->box->text) &&
+        se->end >= (int)(run->text - se->box->text) + run->len)
+        txt = selst->selection_text;
+    /* sub-pixel positioning: the quantised fractional phase is baked
+     * into the cached mask, so the glyphs keep their AA gradient */
+    mask = hpe_font_mask_phase(run->font, run->text, run->len, fx - (float)x);
+    if (mask)
+        hpe_draw_text_mask(pm, x, y, mask, txt);
+    /* color emoji live in holes the composed mask left blank */
+    paint_run_emoji(pm, run, fx, baseline);
+}
+
+/**
+ * @brief 绘制与裁剪区相交各行的字形 run / Blit the glyph runs of every line whose band intersects the clip
+ *
+ * @param[in]     ctx 绘制上下文 / Paint context
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ * @param[in]     box 含文本行的盒 / Box holding the text lines
+ * @param[in]     own_scroll 本盒的滚动偏移 / The box's own scroll offset
+ *
+ * @note 竖排书写模式走按列逐字形的绘制；按行高跳过裁剪区外的行，整行选中时先整行高亮（用
+ *       `::selection` 自定义配色），再逐 run 画选区、字形掩码与彩色 emoji；原子行内 run 由
+ *       子盒递归绘制 / A vertical writing mode takes the per-glyph column path; lines outside the
+ *       clip are skipped by band, a fully selected line is highlighted edge to edge with the
+ *       `::selection` palette first, then each run paints its selection, glyph mask and colour
+ *       emoji; atomic inline runs are painted via child recursion
+ */
 static void paint_box_line_runs(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float own_scroll)
 {
     int i = 0, r = 0;
+    HpeColor hl = sel_highlight_of(box);
+    const HpeStyle *selst = sel_style_of(box);
     /* vertical writing modes paint per-glyph columns / 竖排按列逐字形绘制 */
     if (box->style.writing_mode != 0) {
         paint_box_line_runs_vertical(ctx, pm, box, own_scroll);
@@ -1929,28 +2151,16 @@ static void paint_box_line_runs(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, float
         /* a fully selected line highlights edge to edge, Chrome-style */
         if (full)
             hpe_fill_rect(pm, hpe_rect(box->content_box.x + ctx->dev_x, line_top,
-                                       box->content_box.w, line->height), HPE_SEL_COLOR);
+                                       box->content_box.w, line->height), hl);
         for (r = 0; r < line->run_count; r++) {
             HpeTextRun *run = &line->runs[r];
-            const HpeTextMask *mask = NULL;
             float fx = 0;
-            int x = 0, y = 0;
             /* atomic inline-block runs are painted via child recursion, not here */
             if (run->atomic || !run->font)
                 continue;
             fx = box->content_box.x + ctx->dev_x + run->x;
-            x = (int)floorf(fx);
-            y = (int)floorf(baseline);
-            if (run->color.a == 0 || x > pm->clip_x1)
-                continue;
-            carry = paint_line_run_sel(pm, run, fx, line_top, line->height, full, carry);
-            /* sub-pixel positioning: the quantised fractional phase is baked
-             * into the cached mask, so the glyphs keep their AA gradient */
-            mask = hpe_font_mask_phase(run->font, run->text, run->len, fx - (float)x);
-            if (mask)
-                hpe_draw_text_mask(pm, x, y, mask, run->color);
-            /* color emoji live in holes the composed mask left blank */
-            paint_run_emoji(pm, run, fx, baseline);
+            paint_run_glyphs(pm, run, fx, baseline, line_top, line->height, full, &carry, hl,
+                             selst);
         }
     }
 }
@@ -2097,6 +2307,10 @@ static void paint_box_own_content(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, flo
         paint_box_shadow(pm, box, bb, radius);
     paint_background(bs, pm, bb, radius);
     paint_borders(bs, pm, bb, radius);
+    if (bs->set3 & HPE_PROP3_OUTLINE)
+        hpe_paint_effects_outline(pm, bb, &bs->outline);
+    if (bs->set3 & HPE_PROP3_BORDER_IMAGE)
+        hpe_paint_effects_border_image(pm, bb, &bs->border_image);
     /* a replaced element paints its decoded content inside the content box,
      * above the background and borders but below any generated text */
     if (box->is_replaced)
@@ -2111,7 +2325,15 @@ static void paint_box_own_content(PaintCtx *ctx, HpePixmap *pm, HpeBox *box, flo
     paint_box_inline_frags(ctx, pm, box, own_scroll);
     paint_box_line_runs(ctx, pm, box, own_scroll);
     if (bs->text_decoration != HPE_TD_NONE)
-        paint_text_decorations(ctx, pm, box, own_scroll, bs->text_decoration);
+        paint_text_decorations_ex(ctx, pm, box, own_scroll, bs->text_decoration, bs->color, 0);
+    /* `::first-line` decoration: first line only, only when the box itself
+     * carries no decoration of its own (the segment-level overlay never wins) */
+    if (bs->text_decoration == HPE_TD_NONE && (bs->set3 & HPE_PROP3_FIRST_LINE) &&
+        (bs->first_line.set & HPE_PSET_DECORATION))
+        paint_text_decorations_ex(ctx, pm, box, own_scroll, bs->first_line.text_decoration,
+                                  (bs->first_line.set & HPE_PSET_COLOR) ? bs->first_line.color
+                                                                        : bs->color,
+                                  1);
 }
 
 /**

@@ -1,4 +1,8 @@
 #include "layout/hpe_layout.h"
+#include "layout/hpe_layout_columns.h"
+#include "layout/hpe_layout_bidi.h"
+#include "dom/hpe_dom_counter.h"
+#include "html/hpe_html_picture.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -98,6 +102,12 @@ static void abspos_queue(LayoutCtx *ctx, HpeBox *box)
 
 static HpeFont *font_for(const HpeStyle *st)
 {
+    const HpeFontFace *face = NULL;
+    if (st->set3 & HPE_PROP3_FONT_FACE)
+        face = hpe_font_face_match(st->font_face, st->font_weight, 0, 'A');
+    if (face)
+        return hpe_font_get_named(st->font_size, face->weight, face->face_name,
+                                  face->ranges, face->range_count);
     return hpe_font_get(st->font_size, st->font_weight, st->family);
 }
 
@@ -379,7 +389,7 @@ static HpeBox *build_svg_box(HpeDomNode *node, HpeStyle style)
  */
 static HpeBox *build_img_box(HpeDomNode *node, HpeStyle style)
 {
-    const char *src = hpe_dom_attr(node, "src");
+    const char *src = hpe_html_picture_src(node, 0, 1.0f);
     const char *aw = hpe_dom_attr(node, "width");
     const char *ah = hpe_dom_attr(node, "height");
     HpeBox *box = NULL;
@@ -538,6 +548,53 @@ static HpeBox *build_form_box(HpeDomNode *node, HpeStyle style)
     return box;
 }
 
+/* 媒体元素缺省固有尺寸 / Default intrinsic sizes of media elements */
+#define HPE_MEDIA_AUDIO_W 300
+#define HPE_MEDIA_AUDIO_H 54
+#define HPE_MEDIA_VIDEO_W 300
+#define HPE_MEDIA_VIDEO_H 150
+
+/**
+ * @brief 为 `<audio>` / `<video>` 构造替换盒 / Build the replaced box for a media element
+ *
+ * @param[in]     node 媒体 DOM 节点 / The media DOM node
+ * @param[in]     style 计算样式 / Computed style
+ *
+ * @return 替换盒 / The replaced box
+ *
+ * @note 缺省固有尺寸 audio 300×54、video 300×150，`width`/`height` 属性可覆盖；
+ *       作者 CSS 尺寸优先 / Defaults are 300x54 for audio and 300x150 for video;
+ *       width/height attributes override them and authored CSS wins
+ */
+static HpeBox *build_media_box(HpeDomNode *node, HpeStyle style)
+{
+    const char *aw = hpe_dom_attr(node, "width");
+    const char *ah = hpe_dom_attr(node, "height");
+    int is_video = node->tag && !strcmp(node->tag, "video");
+    int w = is_video ? HPE_MEDIA_VIDEO_W : HPE_MEDIA_AUDIO_W;
+    int h = is_video ? HPE_MEDIA_VIDEO_H : HPE_MEDIA_AUDIO_H;
+    HpeBox *box = NULL;
+    if (aw && aw[0])
+        w = atoi(aw);
+    if (ah && ah[0])
+        h = atoi(ah);
+    if (style.position == HPE_POS_ABSOLUTE || style.position == HPE_POS_FIXED ||
+        style.display == HPE_DISPLAY_BLOCK || style.display == HPE_DISPLAY_FLEX ||
+        style.display == HPE_DISPLAY_GRID || style.display == HPE_DISPLAY_TABLE ||
+        style.display == HPE_DISPLAY_FLOW_ROOT)
+        box = box_new(HPE_BOX_BLOCK);
+    else
+        box = box_new(HPE_BOX_INLINE_BLOCK);
+    box->node = node;
+    box->is_replaced = 1;
+    box->repl_css_w = style.width;
+    box->repl_css_h = style.height;
+    box->repl_w = w;
+    box->repl_h = h;
+    box->style = style;
+    return box;
+}
+
 /**
  * @brief 为 `<canvas>` 构造替换盒 / Build the replaced box for a `<canvas>`
  *
@@ -593,6 +650,43 @@ static HpeBox *build_canvas_box(HpeDomNode *node, HpeStyle style)
  *
  * @see build_children build_element
  */
+/**
+ * @brief 把 content 中的 @@N@@ 占位替换为 counter 当前值 / Substitute the @@N@@ placeholder with a counter value
+ *
+ * @param[in,out] style 伪元素样式 / Pseudo-element style
+ * @param[in] node 宿主节点 / Host node
+ */
+static void pseudo_resolve_counter(HpeStyle *style, HpeDomNode *node)
+{
+    char joined[HPE_CONTENT_MAX] = {0};
+    char val[32] = {0};
+    const char *at = NULL;
+    int v = 0;
+    size_t pre = 0;
+    if (!style->content_counter[0])
+        return;
+    v = hpe_dom_counter_value(node, style->content_counter);
+    snprintf(val, sizeof(val), "%d", v);
+    at = strstr(style->content, "@@N@@");
+    if (!at)
+        return;
+    pre = (size_t)(at - style->content);
+    snprintf(joined, sizeof(joined), "%.*s%s%s", (int)pre, style->content, val, at + 5);
+    snprintf(style->content, sizeof(style->content), "%s", joined);
+}
+
+/**
+ * @brief 为元素构造生成内容伪元素盒 / Build the box for a generated-content pseudo-element
+ *
+ * @param[in]     node 宿主元素 / Host element
+ * @param[in]     sheet 样式表 / Stylesheet
+ * @param[in]     parent_style 父元素计算样式 / Parent computed style
+ * @param[in]     which 伪元素种类 / Pseudo-element kind
+ *
+ * @return 伪元素盒；无 `content` 返回 NULL / The pseudo box, or NULL when there is no `content`
+ *
+ * @see hpe_css_compute_pseudo pseudo_resolve_counter
+ */
 static HpeBox *build_pseudo_box(HpeDomNode *node, HpeStylesheet *sheet, const HpeStyle *parent_style,
                                 int which)
 {
@@ -612,6 +706,8 @@ static HpeBox *build_pseudo_box(HpeDomNode *node, HpeStylesheet *sheet, const Hp
         style.attr_content[0] = '\0';
         txt = style.content;
     }
+    pseudo_resolve_counter(&style, node);
+    txt = style.content;
     if (!txt[0])
         return NULL;
     /* A generated box carries text directly, so it has to be a text box: the
@@ -654,17 +750,50 @@ static HpeBox *build_pseudo_box(HpeDomNode *node, HpeStylesheet *sheet, const Hp
  *
  * @see build_pseudo_box build_element
  */
+/**
+ * @brief 求盒树构建时应遍历的 DOM 子节点容器 / Resolve whose children a box should build
+ *
+ * @param[in] node 当前 DOM 节点 / Current DOM node
+ *
+ * @return shadow host 用 shadow root；`<slot>` 用宿主的 light children；其余用自身 /
+ *         The shadow root for a host, the host's light children for `<slot>`, otherwise the node
+ */
+static HpeDomNode *build_child_source(const HpeDomNode *node)
+{
+    if (node->shadow_root)
+        return node->shadow_root;
+    if (node->tag && !strcmp(node->tag, "slot") && node->parent &&
+        node->parent->type == HPE_NODE_FRAGMENT && node->parent->parent)
+        return node->parent->parent;
+    return (HpeDomNode *)node;
+}
+
+/**
+ * @brief 递归构建节点的子盒 / Recursively build the child boxes of a node
+ *
+ * @param[in,out] box 父盒 / Parent box
+ * @param[in]     node 父 DOM 节点 / Parent DOM node
+ * @param[in]     sheet 样式表 / Stylesheet
+ * @param[in]     style 父元素样式 / Parent style
+ *
+ * @note shadow host 用 shadow root 的内容、`<slot>` 用 light children；首尾各尝试一次
+ *       `::before` / `::after` / A shadow host uses its shadow root and `<slot>` uses the light
+ *       children; `::before` / `::after` are attempted at the head and tail
+ *
+ * @see build_child_source build_pseudo_box build_element
+ */
 static void build_children(HpeBox *box, HpeDomNode *node, HpeStylesheet *sheet,
                            const HpeStyle *style)
 {
     HpeDomNode *child = NULL;
+    HpeDomNode *src = build_child_source(node);
     HpeBox *gen = NULL;
     int closed_details = node->tag && !strcmp(node->tag, "details") &&
                          !hpe_dom_attr(node, "open");
     gen = build_pseudo_box(node, sheet, style, HPE_PE_BEFORE);
     if (gen)
         box_append(box, gen);
-    for (child = node->first_child; child; child = child->next_sibling) {
+    for (child = src->first_child; child; child = child->next_sibling) {
         HpeBox *cb = NULL;
         /* a closed <details> exposes only its <summary> / 关闭的 details 只呈现 summary */
         if (closed_details && !(child->tag && !strcmp(child->tag, "summary")))
@@ -722,6 +851,8 @@ static HpeBox *build_element(HpeDomNode *node, HpeStylesheet *sheet, const HpeSt
         return build_svg_box(node, style);
     if (!strcmp(node->tag, "img"))
         return build_img_box(node, style);
+    if (!strcmp(node->tag, "audio") || !strcmp(node->tag, "video"))
+        return build_media_box(node, style);
     if (!strcmp(node->tag, "canvas"))
         return build_canvas_box(node, style);
     if (form_is_replaced_control(node))
@@ -1187,6 +1318,11 @@ typedef struct {
     int pending_space;    /* a collapsed space waits to be emitted before the next word */
     float indent;
     int indent_pending;   /* text-indent shifts only the first line */
+    /* ::first-line / ::first-letter wiring: `fl_eff` is the segment style with
+     * the pseudo subset overlaid (reused scratch, valid until the next call);
+     * `fl_letter_pending` marks the first glyph of the block's first line */
+    HpeStyle fl_eff;
+    int fl_letter_pending;
     /* stack of inline boxes currently open, for per-line fragment recording */
     HpeBox *open_b[HPE_INLINE_OPEN_MAX];
     float open_x0[HPE_INLINE_OPEN_MAX];    /* fragment left edge of the current line */
@@ -1195,6 +1331,9 @@ typedef struct {
     int open_n;
     float pad_carry;      /* inline pad/border advances made while no line is open */
 } ParaState;
+
+/* ::first-line overlay resolver; defined right after the pseudo style helpers */
+static const HpeStyle *para_first_line_style(ParaState *ps, const HpeStyle *seg);
 
 /**
  * @brief 开启一条新行并固定其浮动感知的可用范围 / Open a new line and fix its float-aware available span
@@ -1231,6 +1370,53 @@ static void para_open_line(ParaState *ps, float lh_est)
             ps->open_x0[i] = ps->x - ps->open_carry[i];
     }
     ps->line_idx = line_begin(ps->block);
+}
+
+/**
+ * @brief 判断当前放置位置是否落在块的首个格式化行上 / Whether the current placement lands on the block's first formatted line
+ *
+ * @param[in] ps 段落排版状态 / Paragraph layout state
+ *
+ * @return 在首行（或即将开启首行）返回 1 / 1 when on the first line (or about to open it)
+ *
+ * @note 行下标 0 是块的第一条行；行尚未开启且块还没有任何行时同样算首行 /
+ *       Line index 0 is the block's first line; a pending line with no lines
+ *       emitted yet counts as the first line too
+ */
+static int para_on_first_line(const ParaState *ps)
+{
+    return ps->line_idx == 0 || (ps->line_idx < 0 && ps->block->line_count == 0);
+}
+
+/**
+ * @brief 把 `::first-line` / `::first-letter` 子集覆盖到片段样式上 / Overlay the `::first-line` / `::first-letter` subset onto a segment style
+ *
+ * @param[in,out] ps 段落排版状态（`fl_eff` 作暂存）/ Paragraph state (`fl_eff` as scratch)
+ * @param[in]     seg 片段样式 / Segment style
+ * @param[in]     pt 伪元素文本子集 / The pseudo-element's text subset
+ *
+ * @return 覆盖后的样式指针（下次调用前有效）/ The overlaid style (valid until the next call)
+ *
+ * @note 只覆盖声明过的字段，未声明的字段保持片段自己的层叠值；片段自身的装饰线
+ *       优先于首行装饰线 /
+ *       Only declared fields are overlaid; undeclared ones keep the segment's own
+ *       cascaded values. The segment's own decoration wins over the first-line one
+ */
+static const HpeStyle *para_pseudo_style(ParaState *ps, const HpeStyle *seg,
+                                         const HpePseudoText *pt)
+{
+    if (!pt->set)
+        return seg;
+    ps->fl_eff = *seg;
+    if (pt->set & HPE_PSET_COLOR)
+        ps->fl_eff.color = pt->color;
+    if (pt->set & HPE_PSET_FONT_SIZE)
+        ps->fl_eff.font_size = pt->font_size;
+    if (pt->set & HPE_PSET_FONT_WEIGHT)
+        ps->fl_eff.font_weight = pt->font_weight;
+    if ((pt->set & HPE_PSET_DECORATION) && ps->fl_eff.text_decoration == HPE_TD_NONE)
+        ps->fl_eff.text_decoration = pt->text_decoration;
+    return &ps->fl_eff;
 }
 
 /**
@@ -1471,27 +1657,40 @@ static const char *text_measure_cluster(HpeFont *font, const char *p, const char
  * @param[in]     chunk_len 簇字节长度 / Cluster byte length
  * @param[in]     chunk_w 簇宽度 / Cluster width
  */
-static void para_emit_word(ParaState *ps, const HpeSegment *seg, HpeFont *font, float asc,
-                           float desc, float lh, int preserve, int wrap, TextSpacing sp,
+static void para_emit_word(ParaState *ps, const HpeStyle *seg_st, const HpeStyle *st, HpeFont *font,
+                           float asc, float desc, float lh, int preserve, int wrap, TextSpacing sp,
                            const char *chunk, int chunk_len, float chunk_w)
 {
     float space_w = (!preserve && ps->pending_space && ps->x > ps->line_x0 + 0.01f)
                         ? hpe_font_advance(font, ' ') + sp.word + sp.letter
                         : 0.0f;
+    int wrapped = 0;
 
     if (wrap && ps->x > ps->line_x0 + 0.01f && ps->x + space_w + chunk_w > ps->line_x1 + 0.5f) {
         para_close_line(ps);
         space_w = 0.0f;
         ps->pending_space = 0;
+        wrapped = 1;
+    }
+    if (wrapped) {
+        /* the cluster was measured and styled for the first line, but it now
+         * opens the next one: re-resolve the style (the ::first-line overlay
+         * no longer applies) and re-measure in the resulting font */
+        st = para_first_line_style(ps, seg_st);
+        font = font_for(st);
+        asc = hpe_font_ascent(font);
+        desc = hpe_font_descent(font);
+        lh = style_line_height(st, font);
+        text_measure_cluster(font, chunk, chunk + chunk_len, sp.letter, &chunk_w);
     }
     if (ps->line_idx < 0)
         para_open_line(ps, lh);
     if (space_w > 0.0f) {
-        line_add_run(ps->block, ps->line_idx, " ", 1, seg->style, font, ps->x, space_w, asc,
+        line_add_run(ps->block, ps->line_idx, " ", 1, st, font, ps->x, space_w, asc,
                      desc, lh);
         ps->x += space_w;
     }
-    line_add_run(ps->block, ps->line_idx, chunk, chunk_len, seg->style, font, ps->x, chunk_w,
+    line_add_run(ps->block, ps->line_idx, chunk, chunk_len, st, font, ps->x, chunk_w,
                  asc, desc, lh);
     ps->x += chunk_w;
     ps->pending_space = 0;
@@ -1505,52 +1704,249 @@ static void para_emit_word(ParaState *ps, const HpeSegment *seg, HpeFont *font, 
  *
  * @note 源文本中的换行在 pre/pre-wrap/pre-line 下断行 / Source newlines break the line under pre, pre-wrap and pre-line
  */
+/**
+ * @brief 处理段落中的空白与换行 / Handle whitespace and newlines in a paragraph
+ *
+ * @param[in,out] ps 段落状态 / Paragraph state
+ * @param[in] use 实际段 / Effective segment
+ * @param[in] cp 码点 / Code point
+ * @param[in] n 字节数 / Byte length
+ * @param[in,out] p 读指针 / Read pointer
+ * @param[in] font 字体 / Font
+ * @param[in] lh,asc,desc 行度量 / Line metrics
+ * @param[in] sp 字距 / Text spacing
+ * @param[in] preserve 保留空白 / Preserve whitespace
+ * @param[in] break_nl 换行断行 / Newline breaks the line
+ *
+ * @return 已消费返回 1 / 1 when consumed
+ */
+/**
+ * @brief 为 RTL 段准备视觉重排文本 / Prepare visually reordered text for RTL
+ *
+ * @param[in] seg 原段 / Original segment
+ * @param[out] buf 缓冲 / Buffer
+ * @param[in] cap 容量 / Capacity
+ * @param[out] bidi_seg 替换段 / Substituted segment
+ *
+ * @return 替换段指针，或原段 / The substituted or original segment
+ */
+static const HpeSegment *para_bidi_prepare(const HpeSegment *seg, char *buf, int cap,
+                                          HpeSegment *bidi_seg)
+{
+    int n = 0;
+    if (!hpe_bidi_is_rtl(seg->style) || seg->len >= cap)
+        return seg;
+    n = hpe_bidi_reverse_words(seg->text, seg->len, buf, cap - 1);
+    if (n <= 0)
+        return seg;
+    *bidi_seg = *seg;
+    bidi_seg->text = buf;
+    bidi_seg->len = n;
+    return bidi_seg;
+}
+
+/**
+ * @brief 放置一个空白码点（含换行）/ Place one whitespace code point, including newlines
+ *
+ * @param[in,out] ps 段落排版状态 / Paragraph layout state
+ * @param[in]     use 实际使用的文本段 / The effective text segment
+ * @param[in]     cp 码点 / Code point
+ * @param[in]     n 码点的 UTF-8 字节数 / UTF-8 byte length of the code point
+ * @param[in,out] p 当前读取位置 / Current read cursor
+ * @param[in]     font 当前字体 / Current font
+ * @param[in]     lh 行高 / Line height
+ * @param[in]     asc  ascent 高度 / Ascent
+ * @param[in]     desc descent 高度 / Descent
+ * @param[in]     sp 字距/词距参数 / Letter and word spacing
+ * @param[in]     preserve 是否保留空白 / Whether whitespace is preserved
+ * @param[in]     break_nl 换行是否断行 / Whether a newline breaks the line
+ *
+ * @return 已处理返回 1，非空白返回 0 / 1 when handled, 0 for a non-whitespace code point
+ */
+static int para_place_blank(ParaState *ps, const HpeSegment *use, uint32_t cp, int n,
+                            const char **p, HpeFont *font, float lh, float asc, float desc,
+                            TextSpacing sp, int preserve, int break_nl)
+{
+    int is_ws = (cp == ' ' || cp == '\t' || cp == '\r' || cp == HPE_UNI_NO_BREAK_SPACE);
+    int is_nl = (cp == '\n');
+    if (is_nl && break_nl) {
+        if (ps->line_idx < 0)
+            para_open_line(ps, lh);
+        para_close_line(ps);
+        ps->x = 0.0f;
+        ps->pending_space = 0;
+        *p += n;
+        return 1;
+    }
+    if (is_ws || (is_nl && !break_nl)) {
+        para_place_space(ps, use, font, preserve, lh, asc, desc, sp, cp);
+        *p += n;
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief 求当前放置位置应采用的片段样式（含 ::first-line 覆盖）/ Resolve the style for the current placement, including the ::first-line overlay
+ *
+ * @param[in,out] ps 段落排版状态 / Paragraph state
+ * @param[in]     seg 片段样式 / Segment style
+ *
+ * @return 生效样式指针（`fl_eff` 暂存，下次调用前有效）/ The effective style (scratch, valid until the next call)
+ */
+static const HpeStyle *para_first_line_style(ParaState *ps, const HpeStyle *seg)
+{
+    if (!(ps->block->style.set3 & HPE_PROP3_FIRST_LINE) || !para_on_first_line(ps))
+        return seg;
+    return para_pseudo_style(ps, seg, &ps->block->style.first_line);
+}
+
+/**
+ * @brief 把簇的首字母拆出来用 ::first-letter 样式先行输出 / Split a cluster's first letter off and emit it with the ::first-letter style
+ *
+ * @param[in,out] ps 段落排版状态 / Paragraph state
+ * @param[in]     seg 片段原始样式（换行重解算用）/ Original segment style (wrap re-resolution)
+ * @param[in]     eff 首行生效样式 / Effective first-line style
+ * @param[in]     sp 字距 / Spacing
+ * @param[in]     preserve 保留空白为 1 / 1 in whitespace-preserve mode
+ * @param[in]     wrap 允许换行为 1 / 1 to allow wrapping
+ * @param[in,out] chunk 簇起点，拆分后推进过首字母 / Cluster start, advanced past the letter
+ * @param[in]     cluster_end 簇终点 / Cluster end
+ * @param[out]    rest_w 剩余部分按首行字体量出的宽度 / Remainder width in the first-line font
+ *
+ * @return 拆出了首字母返回 1，否则 0（`chunk` 不动）/ 1 when a letter was split off, otherwise 0 (`chunk` untouched)
+ *
+ * @note 每个块只在首个格式化行拆一次；`::first-letter` 覆盖在 `::first-line`
+ *       之上（首字母同时拿到两组样式，字母侧声明的字段获胜）；
+ *       引号/破折号等前置标点不并入首字母（已知子集） /
+ *       The split happens once per block, on its first formatted line only. The
+ *       `::first-letter` overlay sits on top of `::first-line` (the letter sees
+ *       both subsets; letter-side fields win). Leading quotes/dashes are not
+ *       merged into the letter (known subset)
+ */
+static int para_split_first_letter(ParaState *ps, const HpeStyle *seg, const HpeStyle *eff,
+                                   TextSpacing sp, int preserve, int wrap, const char **chunk,
+                                   const char *cluster_end, float *rest_w)
+{
+    const HpeStyle *leff = NULL;
+    HpeFont *lfont = NULL;
+    uint32_t lcp = 0;
+    int ln = 0;
+    float lw = 0.0f;
+
+    if (!ps->fl_letter_pending || !para_on_first_line(ps))
+        return 0;
+    ps->fl_letter_pending = 0;
+    ln = hpe_utf8_next(*chunk, &lcp);
+    if (ln <= 0)
+        return 0;
+    leff = para_pseudo_style(ps, eff, &ps->block->style.first_letter);
+    lfont = font_for(leff);
+    lw = hpe_font_advance(lfont, lcp) + sp.letter;
+    para_emit_word(ps, seg, leff, lfont, hpe_font_ascent(lfont), hpe_font_descent(lfont),
+                   style_line_height(leff, lfont), preserve, wrap, sp, *chunk, ln, lw);
+    if (*chunk + ln >= cluster_end) {
+        *chunk = cluster_end;
+        *rest_w = 0.0f;
+        return 1;
+    }
+    *chunk += ln;
+    /* the pre-split measurement counted the letter in the unsplit font, so the
+     * remainder is re-measured in the first-line font */
+    text_measure_cluster(font_for(eff), *chunk, cluster_end, sp.letter, rest_w);
+    return 1;
+}
+
+/**
+ * @brief 度量并输出一个非空白文本簇（含首行样式与首字母拆分）/ Measure and emit one non-space cluster (first-line style and first-letter split included)
+ *
+ * @param[in,out] ps 段落排版状态 / Paragraph state
+ * @param[in]     use 所属文本段 / Owning text segment
+ * @param[in]     sp 字距 / Spacing
+ * @param[in]     preserve 保留空白为 1 / 1 in whitespace-preserve mode
+ * @param[in]     wrap 允许换行为 1 / 1 to allow wrapping
+ * @param[in,out] pp 读指针，推进过整个簇 / Read cursor, advanced past the cluster
+ * @param[in]     end 文本结束指针 / Text end pointer
+ */
+static void para_place_word(ParaState *ps, const HpeSegment *use, TextSpacing sp, int preserve,
+                            int wrap, const char **pp, const char *end)
+{
+    const HpeStyle *eff = para_first_line_style(ps, use->style);
+    HpeFont *eff_font = font_for(eff);
+    float eff_asc = hpe_font_ascent(eff_font);
+    float eff_desc = hpe_font_descent(eff_font);
+    float eff_lh = style_line_height(eff, eff_font);
+    const char *chunk = *pp;
+    float chunk_w = 0.0f;
+    float rest_w = 0.0f;
+
+    *pp = text_measure_cluster(eff_font, *pp, end, sp.letter, &chunk_w);
+    if (para_split_first_letter(ps, use->style, eff, sp, preserve, wrap, &chunk, *pp, &rest_w)) {
+        chunk_w = rest_w;
+        /* the split overwrote the `fl_eff` scratch with the letter style;
+         * re-derive the pointer so the remainder keeps the first-line one */
+        eff = para_first_line_style(ps, use->style);
+        eff_font = font_for(eff);
+    }
+    if (*pp > chunk)
+        para_emit_word(ps, use->style, eff, eff_font, eff_asc, eff_desc, eff_lh, preserve, wrap,
+                       sp, chunk, (int)(*pp - chunk), chunk_w);
+}
+
+/**
+ * @brief 把一个文本段逐码点排入行盒 / Place one text segment into line boxes code point by code point
+ *
+ * @param[in,out] ps 段落排版状态 / Paragraph layout state
+ * @param[in]     seg 文本段 / Text segment
+ *
+ * @note RTL 段先经 para_bidi_prepare 换成视觉顺序；首行内的词使用
+ *       `::first-line` 覆盖后的样式与字体度量，首字母按 `::first-letter` 拆分 /
+ *       RTL segments are first reordered by para_bidi_prepare; words on the first
+ *       line take the `::first-line`-overlaid style and font metrics, and the
+ *       first letter is split off per `::first-letter`
+ *
+ * @see para_place_blank para_bidi_prepare
+ */
 static void para_place_text(ParaState *ps, const HpeSegment *seg)
 {
-    HpeFont *font = font_for(seg->style);
-    float lh = style_line_height(seg->style, font);
+    char bidi_buf[1024] = {0};
+    HpeSegment bidi_seg = {0};
+    const HpeSegment *use = seg;
+    HpeFont *font = NULL;
+    float lh = 0;
+    use = para_bidi_prepare(seg, bidi_buf, (int)sizeof(bidi_buf), &bidi_seg);
+    font = font_for(use->style);
+    lh = style_line_height(use->style, font);
     float asc = hpe_font_ascent(font);
     float desc = hpe_font_descent(font);
-    HpeWhiteSpace ws = seg->style->white_space;
-    TextSpacing sp = text_spacing(ps->ctx, seg->style, ps->inner_w);
+    HpeWhiteSpace ws = use->style->white_space;
+    TextSpacing sp = text_spacing(ps->ctx, use->style, ps->inner_w);
     int preserve = (ws == HPE_WS_PRE || ws == HPE_WS_PRE_WRAP);
     int wrap = (ws == HPE_WS_NORMAL || ws == HPE_WS_PRE_WRAP || ws == HPE_WS_PRE_LINE);
     int break_nl = (ws == HPE_WS_PRE || ws == HPE_WS_PRE_WRAP || ws == HPE_WS_PRE_LINE);
-    const char *p = seg->text;
-    const char *end = seg->text + seg->len;
+    const char *p = use->text;
+    const char *end = use->text + use->len;
 
     while (p < end) {
         uint32_t cp = 0;
         int n = hpe_utf8_next(p, &cp);
         int is_ws = (cp == ' ' || cp == '\t' || cp == '\r' || cp == HPE_UNI_NO_BREAK_SPACE);
         int is_nl = (cp == '\n');
-        const char *chunk = NULL;
-        float chunk_w = 0.0f;
 
         if (n <= 0)
             break;
 
-        /* source newlines break the line in pre / pre-wrap / pre-line */
-        if (is_nl && break_nl) {
-            if (ps->line_idx < 0)
-                para_open_line(ps, lh);
-            para_close_line(ps);
-            ps->x = 0.0f;
-            ps->pending_space = 0;
-            p += n;
+        if (para_place_blank(ps, use, cp, n, &p, font, lh, asc, desc, sp,
+                             preserve, break_nl))
             continue;
-        }
 
         if (is_ws || (is_nl && !break_nl)) {
-            para_place_space(ps, seg, font, preserve, lh, asc, desc, sp, cp);
+            para_place_space(ps, use, font, preserve, lh, asc, desc, sp, cp);
             p += n;
             continue;
         }
 
-        chunk = p;
-        p = text_measure_cluster(font, p, end, sp.letter, &chunk_w);
-        para_emit_word(ps, seg, font, asc, desc, lh, preserve, wrap, sp, chunk, (int)(p - chunk),
-                       chunk_w);
+        para_place_word(ps, use, sp, preserve, wrap, &p, end);
     }
 }
 
@@ -1585,6 +1981,10 @@ static void flush_paragraph(LayoutCtx *ctx, HpeBox *block, HpeParagraph *para, f
     ps.line_x1 = inner_w;
     ps.indent = resolve_len(ctx, &block->style, block->style.text_indent, inner_w);
     ps.indent_pending = (ps.indent != 0.0f);
+    /* `::first-letter` styles the first glyph of the block's first formatted
+     * line; pending only while that line has not been emitted yet */
+    ps.fl_letter_pending = (block->style.set3 & HPE_PROP3_FIRST_LETTER) != 0 &&
+                           block->style.first_letter.set != 0 && block->line_count == 0;
 
     for (i = 0; i < para->count; i++) {
         HpeSegment *seg = &para->items[i];
@@ -4888,16 +5288,27 @@ static float block_flow_children(LayoutCtx *ctx, HpeBox *box, float inner_w, flo
                                    &special_bottom))
         return special_bottom;
 
+    /* 多栏容器按单栏宽度断行，随后由 hpe_layout_columns 把行盒分配到各栏 */
+    float flow_w = inner_w;
+    int multicol = box->style.columns.count > 1 || box->style.columns.width > 0.0f;
+    if (multicol) {
+        int n = 0;
+        float cw = 0;
+        hpe_layout_columns_resolve(&box->style, inner_w, &n, &cw);
+        flow_w = cw;
+    }
     fl.cur_y = box->content_box.y;
     fl.prev_bottom = 0.0f;
     fl.first = 1;
     fl.had_block = 0;
     memset(&para, 0, sizeof(para));
     for (child = box->first_child; child; child = child->next)
-        block_flow_child(ctx, box, child, inner_w, inner_h_base, m, b, no_top_sep, &fl, &para);
-    flush_paragraph(ctx, box, &para, &fl.cur_y, inner_w);
+        block_flow_child(ctx, box, child, flow_w, inner_h_base, m, b, no_top_sep, &fl, &para);
+    flush_paragraph(ctx, box, &para, &fl.cur_y, flow_w);
     if (para.items)
         hpe_free(para.items);
+    if (multicol)
+        fl.cur_y = box->content_box.y + hpe_layout_columns(box);
     *out_had_block = fl.had_block;
     *out_prev_bottom = fl.prev_bottom;
     return fl.cur_y;
@@ -5471,6 +5882,7 @@ HpeBox *hpe_layout_rebuild(HpeDomNode *document, HpeStylesheet *sheet, float vie
      * the caller can fall back to a full build without leaking it. */
     if (!document || !old_root || !reflow_root)
         return NULL;
+    hpe_html_picture_set_viewport((int)viewport_width);
     html = hpe_dom_find_tag(document, "html");
     if (!html || old_root->node != html)
         return NULL;
@@ -5506,6 +5918,7 @@ HpeBox *hpe_layout_build(HpeDomNode *document, HpeStylesheet *sheet, float viewp
 
     if (!document)
         return NULL;
+    hpe_html_picture_set_viewport((int)viewport_width);
     html = hpe_dom_find_tag(document, "html");
     if (!html)
         return NULL;

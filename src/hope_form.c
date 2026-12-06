@@ -631,6 +631,9 @@ static int button_activate(HpeEngine *engine, HpeDomNode *btn)
     if (!type || !*type || !strcmp(type, "submit") || !strcmp(type, "button")) {
         if (type && !strcmp(type, "button"))
             return 0;
+        /* the formdata event precedes submit; listeners can snapshot form
+         * entries via new FormData(event.target) */
+        fire_event(engine, form, "formdata", NULL);
         fire_event(engine, form, "submit", &prevented);
         if (prevented)
             return 1;

@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>body { margin: 8px; font-family: monospace; font-size: 11px; } #out { white-space: pre; }</style>
+</head><body>
+<form id="f">
+  <input id="req" name="user" required value="">
+  <input id="mail" name="email" type="email" value="bad">
+  <input id="num" name="age" type="number" min="1" max="10" value="20">
+  <textarea name="bio">hello</textarea>
+  <button id="go" type="submit">Go</button>
+</form>
+<div id="out"></div>
+<script>
+var lines = [], total = 13, pass = 0;
+var formdataFired = 0;
+function ck(name, got, want) {
+  var ok = (got === want);
+  if (ok) pass++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name + " (got " + got + ", want " + want + ")");
+}
+var req = document.getElementById("req");
+var mail = document.getElementById("mail");
+var num = document.getElementById("num");
+var f = document.getElementById("f");
+f.addEventListener("formdata", function(e){ formdataFired++; });
+
+ck("required valueMissing", req.validity.valueMissing, true);
+ck("required valid flag", req.validity.valid, false);
+ck("required checkValidity", req.checkValidity(), false);
+ck("required reportValidity", req.reportValidity(), false);
+ck("valueMissing message", req.validationMessage, "Please fill out this field.");
+ck("email typeMismatch", mail.validity.typeMismatch, true);
+ck("email message", mail.validationMessage, "Please enter a valid value.");
+ck("number rangeOverflow", num.validity.rangeOverflow, true);
+ck("number rangeUnderflow", num.validity.rangeUnderflow, false);
+f.submit();
+var fd = new FormData(f);
+ck("FormData get user", fd.get("user"), "");
+ck("FormData get email", fd.get("email"), "bad");
+ck("FormData has bio", fd.has("bio"), true);
+ck("formdata event fired on submit", formdataFired, 1);
+lines.push("PASS " + pass + "/" + total + " checks");
+document.getElementById("out").textContent = lines.join("\n");
+</script>
+</body></html>

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>canvas 2d extended</title>
+<style>
+body { font: 13px sans-serif; margin: 16px; }
+#out { font: 12px monospace; white-space: pre; }
+.ok { color: #0a7a0a; font-weight: bold; }
+.fail { color: #d93025; font-weight: bold; }
+</style>
+</head>
+<body>
+<h3>Canvas 2D - paths, paint, text, images</h3>
+<canvas id="c" width="200" height="200"></canvas>
+<canvas id="src" width="4" height="4"></canvas>
+<div id="out"></div>
+
+<script>
+var lines = [], total = 0, passCount = 0;
+function ck(name, got, want) {
+  var ok = got === want;
+  total++;
+  lines.push((ok ? "  ok  " : "  FAIL") + " " + name +
+             (ok ? "" : " (got " + JSON.stringify(got) + ", want " + JSON.stringify(want) + ")"));
+  if (ok) passCount++;
+  return ok;
+}
+function px(ctx, x, y) {
+  var d = ctx.getImageData(x, y, 1, 1).data;
+  return d[0] + "," + d[1] + "," + d[2] + "," + d[3];
+}
+function chan(ctx, x, y, i) { return ctx.getImageData(x, y, 1, 1).data[i]; }
+function ink(ctx, x, y, w, h) {
+  var d = ctx.getImageData(x, y, w, h).data, n = 0;
+  for (var i = 3; i < d.length; i += 4) { if (d[i] > 0) n++; }
+  return n;
+}
+/* 有墨迹像素的横向跨度 / Horizontal span of the inked pixels */
+function inkWidth(ctx, x, y, w, h) {
+  var d = ctx.getImageData(x, y, w, h).data, lo = -1, hi = -1;
+  for (var yy = 0; yy < h; yy++) {
+    for (var xx = 0; xx < w; xx++) {
+      if (d[(yy * w + xx) * 4 + 3] > 0) { if (lo < 0 || xx < lo) lo = xx; if (xx > hi) hi = xx; }
+    }
+  }
+  return hi < 0 ? 0 : hi - lo + 1;
+}
+
+var canvas = document.getElementById("c");
+var ctx = canvas.getContext("2d");
+
+/* ---- 1. subpaths + fill rules ---- */
+ctx.fillStyle = "#ff0000";
+ctx.beginPath();
+ctx.rect(10, 10, 40, 40);
+ctx.rect(20, 20, 20, 20);
+ctx.fill();
+ck("nonzero fills inner subpath", px(ctx, 30, 30), "255,0,0,255");
+ctx.clearRect(0, 0, 200, 80);
+ctx.beginPath();
+ctx.rect(10, 10, 40, 40);
+ctx.rect(20, 20, 20, 20);
+ctx.fill("evenodd");
+ck("evenodd leaves a hole", px(ctx, 30, 30), "0,0,0,0");
+ck("evenodd fills the ring", px(ctx, 15, 15), "255,0,0,255");
+ctx.clearRect(0, 0, 200, 80);
+
+/* ---- 2. curves ---- */
+ctx.fillStyle = "#0000ff";
+ctx.beginPath();
+ctx.moveTo(10, 60);
+ctx.bezierCurveTo(10, 20, 60, 20, 60, 60);
+ctx.closePath();
+ctx.fill();
+ck("bezier fills under the arch", px(ctx, 35, 55), "0,0,255,255");
+ck("bezier leaves the top empty", px(ctx, 35, 25), "0,0,0,0");
+ctx.clearRect(0, 0, 200, 80);
+
+ctx.beginPath();
+ctx.moveTo(10, 60);
+ctx.quadraticCurveTo(35, 10, 60, 60);
+ctx.closePath();
+ctx.fill();
+ck("quadratic fills", px(ctx, 35, 50), "0,0,255,255");
+ctx.clearRect(0, 0, 200, 80);
+
+/* ---- 3. ellipse / arcTo ---- */
+ctx.beginPath();
+ctx.ellipse(40, 40, 30, 15, 0, 0, 6.2831853);
+ctx.fill();
+ck("ellipse centre", px(ctx, 40, 40), "0,0,255,255");
+ck("ellipse wide side", px(ctx, 65, 40), "0,0,255,255");
+ck("ellipse top gap", px(ctx, 40, 20), "0,0,0,0");
+ctx.clearRect(0, 0, 200, 80);
+
+ctx.beginPath();
+ctx.moveTo(10, 60);
+ctx.arcTo(10, 10, 60, 10, 20);
+ctx.lineTo(60, 60);
+ctx.closePath();
+ctx.fill();
+ck("arcTo rounds the corner", px(ctx, 40, 30), "0,0,255,255");
+ck("arcTo cuts the corner", px(ctx, 12, 12), "0,0,0,0");
+ctx.clearRect(0, 0, 200, 80);
+
+/* ---- 4. transform / getTransform ---- */
+ctx.fillStyle = "#00aa00";
+ctx.transform(1, 0, 0, 1, 20, 0);
+ck("getTransform e", ctx.getTransform().e, 20);
+ctx.fillRect(0, 0, 10, 10);
+ck("transform shifts fill", px(ctx, 25, 5), "0,170,0,255");
+ck("transform leaves origin", px(ctx, 5, 5), "0,0,0,0");
+ctx.setTransform(1, 0, 0, 1, 0, 0);
+ck("setTransform resets", ctx.getTransform().e, 0);
+ctx.clearRect(0, 0, 200, 80);
+
+/* ---- 5. line caps, dash, joins ---- */
+ctx.strokeStyle = "#000000";
+ctx.lineWidth = 10;
+ctx.lineCap = "butt";
+ctx.beginPath();
+ctx.moveTo(20, 40);
+ctx.lineTo(60, 40);
+ctx.stroke();
+ck("butt cap stops at the end", px(ctx, 14, 40), "0,0,0,0");
+ctx.lineCap = "round";
+ctx.beginPath();
+ctx.moveTo(100, 40);
+ctx.lineTo(140, 40);
+ctx.stroke();
+ck("round cap extends past the end", px(ctx, 96, 40), "0,0,0,255");
+ck("lineCap getter", ctx.lineCap, "round");
+ctx.lineCap = "butt";
+ctx.clearRect(0, 0, 200, 80);
+
+ctx.lineWidth = 2;
+ctx.setLineDash([4, 6]);
+ck("getLineDash length", ctx.getLineDash().length, 2);
+ck("getLineDash first", ctx.getLineDash()[0], 4);
+ctx.lineDashOffset = 0;
+ck("lineDashOffset roundtrip", ctx.lineDashOffset, 0);
+ctx.beginPath();
+ctx.moveTo(10, 40);
+ctx.lineTo(90, 40);
+ctx.stroke();
+ck("dash draws an on-run", px(ctx, 12, 40), "0,0,0,255");
+ck("dash skips a gap", px(ctx, 18, 40), "0,0,0,0");
+ctx.setLineDash([]);
+ck("setLineDash([]) clears", ctx.getLineDash().length, 0);
+ctx.clearRect(0, 0, 200, 80);
+
+ctx.lineJoin = "round";
+ck("lineJoin getter", ctx.lineJoin, "round");
+ctx.miterLimit = 0.5;
+ck("miterLimit clamps to 1", ctx.miterLimit, 1);
+ctx.miterLimit = 10;
+ctx.lineJoin = "miter";
+ctx.clearRect(0, 0, 200, 80);
+
+/* ---- 6. gradients ---- */
+var lg = ctx.createLinearGradient(0, 0, 100, 0);
+lg.addColorStop(0, "#ff0000");
+lg.addColorStop(1, "#0000ff");
+ctx.fillStyle = lg;
+ctx.fillRect(0, 0, 100, 20);
+ck("linear left is red", chan(ctx, 2, 10, 0) > 200, true);
+ck("linear right is blue", chan(ctx, 97, 10, 2) > 200, true);
+ck("linear mid is mixed", chan(ctx, 50, 10, 0) > 90 && chan(ctx, 50, 10, 0) < 170, true);
+ctx.clearRect(0, 0, 200, 40);
+
+var rg = ctx.createRadialGradient(50, 50, 0, 50, 50, 40);
+rg.addColorStop(0, "#ffffff");
+rg.addColorStop(1, "#000000");
+ctx.fillStyle = rg;
+ctx.fillRect(10, 10, 80, 80);
+ck("radial centre is white", chan(ctx, 50, 50, 0) > 200, true);
+ck("radial rim is dark", chan(ctx, 12, 50, 0) < 60, true);
+ctx.clearRect(0, 0, 200, 100);
+
+var cg = ctx.createConicGradient(0, 50, 50);
+cg.addColorStop(0, "#ff0000");
+cg.addColorStop(0.5, "#00ff00");
+ctx.fillStyle = cg;
+ctx.fillRect(10, 10, 80, 80);
+ck("conic start is red", chan(ctx, 80, 50, 0) > 200, true);
+ck("conic half turn is green", chan(ctx, 20, 50, 1) > 200, true);
+ctx.clearRect(0, 0, 200, 100);
+
+/* ---- 7. pattern ---- */
+var sc = document.getElementById("src");
+var sctx = sc.getContext("2d");
+sctx.fillStyle = "#123456";
+sctx.fillRect(0, 0, 4, 4);
+var pat = ctx.createPattern(sc, "repeat");
+ck("createPattern returns object", typeof pat, "object");
+ctx.fillStyle = pat;
+ctx.fillRect(0, 0, 40, 40);
+ck("pattern tiles", px(ctx, 21, 21), "18,52,86,255");
+ctx.clearRect(0, 0, 200, 60);
+
+/* ---- 8. text ---- */
+ck("measureText empty is 0", ctx.measureText("").width, 0);
+ck("measureText width > 0", ctx.measureText("Hello").width > 0, true);
+ctx.font = "bold 20px serif";
+ck("font roundtrip", ctx.font, "bold 20px serif");
+ck("font size applied", ctx.measureText("Hello").width > 0, true);
+ctx.textAlign = "center";
+ck("textAlign roundtrip", ctx.textAlign, "center");
+ctx.textAlign = "start";
+ctx.textBaseline = "top";
+ck("textBaseline roundtrip", ctx.textBaseline, "top");
+ctx.textBaseline = "alphabetic";
+ctx.fillStyle = "#000000";
+ctx.font = "20px sans-serif";
+ctx.fillText("Hi", 10, 40);
+ck("fillText puts ink down", ink(ctx, 0, 0, 100, 60) > 20, true);
+ctx.clearRect(0, 0, 200, 60);
+ctx.strokeStyle = "#000000";
+ctx.lineWidth = 1;
+ctx.strokeText("Hi", 10, 40);
+ck("strokeText puts ink down", ink(ctx, 0, 0, 100, 60) > 10, true);
+ctx.clearRect(0, 0, 200, 60);
+
+/* ---- 8b. fillText / strokeText 的 maxWidth 横向压缩 ---- */
+ctx.fillStyle = "#000000";
+ctx.font = "20px sans-serif";
+var mw = ctx.measureText("Hello").width;
+ck("maxWidth: measureText is non-zero", mw > 10, true);
+ctx.fillText("Hello", 10, 40);
+var fullW = inkWidth(ctx, 0, 5, 200, 50);
+ck("maxWidth: plain run has ink", fullW > 10, true);
+ctx.clearRect(0, 0, 200, 60);
+var target = Math.round(mw / 2);
+ctx.fillText("Hello", 10, 40, target);
+var halfW = inkWidth(ctx, 0, 5, 200, 50);
+ck("maxWidth condenses the run", halfW <= target + 1, true);
+ck("maxWidth keeps the run visible", halfW > Math.round(target / 2), true);
+ctx.clearRect(0, 0, 200, 60);
+ctx.fillText("Hello", 10, 40, mw * 10);
+ck("maxWidth above the natural width is a no-op",
+   inkWidth(ctx, 0, 5, 200, 50), fullW);
+ctx.clearRect(0, 0, 200, 60);
+ctx.fillText("Hello", 10, 40, 0);
+ck("maxWidth 0 means unlimited", inkWidth(ctx, 0, 5, 200, 50), fullW);
+ctx.clearRect(0, 0, 200, 60);
+ctx.strokeStyle = "#000000";
+ctx.lineWidth = 1;
+ctx.strokeText("Hello", 10, 40);
+var sFull = inkWidth(ctx, 0, 5, 200, 50);
+ck("maxWidth: stroked run has ink", sFull > 10, true);
+ctx.clearRect(0, 0, 200, 60);
+ctx.strokeText("Hello", 10, 40, Math.round(sFull / 2));
+ck("maxWidth condenses strokeText", inkWidth(ctx, 0, 5, 200, 50) <= Math.round(sFull / 2) + 2, true);
+ctx.clearRect(0, 0, 200, 60);
+
+/* ---- 9. drawImage ---- */
+ctx.drawImage(sc, 20, 20);
+ck("drawImage 3-arg", px(ctx, 21, 21), "18,52,86,255");
+ctx.clearRect(0, 0, 200, 60);
+ctx.drawImage(sc, 0, 0, 4, 4, 40, 40, 40, 40);
+ck("drawImage 9-arg scales", px(ctx, 60, 60), "18,52,86,255");
+ctx.clearRect(0, 0, 200, 100);
+
+/* ---- 10. save / restore of the new state ---- */
+ctx.lineCap = "round";
+ctx.font = "16px monospace";
+ctx.save();
+ctx.lineCap = "square";
+ctx.font = "24px serif";
+ctx.restore();
+ck("restore brings lineCap back", ctx.lineCap, "round");
+ck("restore brings font back", ctx.font, "16px monospace");
+
+/* ---- 11. toDataURL ---- */
+var url = ctx.toDataURL();
+ck("toDataURL is a PNG data url", url.indexOf("data:image/png;base64,") === 0, true);
+ck("toDataURL has payload", url.length > 100, true);
+
+lines.unshift((passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total + " checks");
+var cls = passCount === total ? "ok" : "fail";
+var el = document.getElementById("out");
+for (var li = 0; li < lines.length; li++) {
+  var row = document.createElement("div");
+  row.className = "row " + (li === 0 ? cls : "");
+  row.textContent = lines[li];
+  el.appendChild(row);
+}
+document.title = (passCount === total ? "PASS " : "FAIL ") + passCount + "/" + total;
+</script>
+</body>
+</html>
