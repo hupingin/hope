@@ -481,6 +481,11 @@ static JsValue node_value(HpeJs *js, HpeDomNode *node)
         return js_make_host(js, node, HPE_HOST_FRAGMENT, &g_fragment_vt);
     if (node->type == HPE_NODE_TEXT)
         return js_make_host(js, node, HPE_HOST_TEXT, &g_text_vt);
+    if (node->type == HPE_NODE_DOCUMENT)
+        /* 文档根走 document vt，否则 ownerDocument 等返回的包装没有 nodeType/方法 /
+         * document roots use the document vt, else ownerDocument wrappers lack
+         * nodeType and methods */
+        return js_make_host(js, node, HPE_HOST_DOCUMENT, &g_document_vt);
     return js_make_host(js, node, HPE_HOST_ELEMENT, &g_element_vt);
 }
 
@@ -2985,6 +2990,23 @@ static JsValue eg_node_type(HpeJs *js, HpeDomNode *node, const char *prop)
 }
 
 /**
+ * @brief `ownerDocument` 读取器，沿父链走到文档根 / `ownerDocument` getter, walk parents to the document root
+ *
+ * @param[in,out] js   JS 运行时上下文 / JS runtime context
+ * @param[in,out] node DOM 节点 / DOM node
+ * @param[in]     prop CSS 属性名 / CSS property name
+ *
+ * @return 文档根节点值；无父链时为 `null` / The document root value, or `null` when unparented
+ */
+static JsValue eg_owner_document(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    HPE_UNUSED(prop);
+    while (node && node->parent)
+        node = node->parent;
+    return node ? node_value(js, node) : js_null();
+}
+
+/**
  * @brief `tagName`/`nodeName` 读取器 / `tagName`/`nodeName` getter
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
@@ -3973,11 +3995,87 @@ static JsValue eg_form_elements(HpeJs *js, HpeDomNode *node, const char *prop)
     return js_objval(arr);
 }
 
+/**
+ * @brief 标签名到 DOM 接口构造器名的映射表 / Tag name to DOM interface constructor name map
+ *
+ * @note 按规范 `element.constructor` 返回节点对应的接口构造函数；引擎未内置接口类，
+ *       但宿主脚本可能在全局上定义（如兼容垫片），故读取时按表查全局。
+ *       Per spec, `element.constructor` returns the node's interface constructor.
+ *       The engine has no built-in interface classes, but host scripts may define
+ *       them on the global object (compat shims), so the getter looks them up.
+ */
+static const struct {
+    const char *tag;
+    const char *iface;
+} k_tag_iface_table[] = {
+    { "html",     "HTMLHtmlElement" },     { "head",    "HTMLHeadElement" },
+    { "body",     "HTMLBodyElement" },     { "div",     "HTMLDivElement" },
+    { "span",     "HTMLSpanElement" },     { "input",   "HTMLInputElement" },
+    { "textarea", "HTMLTextAreaElement" }, { "button",  "HTMLButtonElement" },
+    { "form",     "HTMLFormElement" },     { "select",  "HTMLSelectElement" },
+    { "option",   "HTMLOptionElement" },   { "optgroup","HTMLOptGroupElement" },
+    { "img",      "HTMLImageElement" },    { "a",       "HTMLAnchorElement" },
+    { "p",        "HTMLParagraphElement" },{ "ul",      "HTMLUListElement" },
+    { "ol",       "HTMLOListElement" },    { "li",      "HTMLLIElement" },
+    { "label",    "HTMLLabelElement" },    { "canvas",  "HTMLCanvasElement" },
+    { "table",    "HTMLTableElement" },    { "iframe",  "HTMLIFrameElement" },
+    { "script",   "HTMLScriptElement" },   { "style",   "HTMLStyleElement" },
+    { "link",     "HTMLLinkElement" },     { "audio",   "HTMLAudioElement" },
+    { "video",    "HTMLVideoElement" },    { "dialog",  "HTMLDialogElement" },
+    { "template", "HTMLTemplateElement" }, { "section", "HTMLElement" },
+    { "article",  "HTMLElement" },         { "aside",   "HTMLElement" },
+    { "nav",      "HTMLElement" },         { "header",  "HTMLElement" },
+    { "footer",   "HTMLElement" },         { "main",    "HTMLElement" },
+    { "h1",       "HTMLHeadingElement" },  { "h2",      "HTMLHeadingElement" },
+    { "h3",       "HTMLHeadingElement" },  { "h4",      "HTMLHeadingElement" },
+    { "h5",       "HTMLHeadingElement" },  { "h6",      "HTMLHeadingElement" },
+    { NULL, NULL }
+};
+
+/**
+ * @brief `constructor` 读取器：返回节点对应的 DOM 接口构造函数 / The `constructor` getter
+ *
+ * @param[in,out] js   JS 运行时上下文 / JS runtime context
+ * @param[in]     node 元素节点 / Element node
+ * @param[in]     prop 属性名（恒为 "constructor"，未使用）/ Property name (always
+ *                     "constructor", unused)
+ *
+ * @return 全局上存在的接口构造函数，退化到 `HTMLElement`，都没有则 `undefined`
+ *         / The interface constructor found on the global object, falling back
+ *         to `HTMLElement`, or `undefined` when neither exists
+ */
+static JsValue eg_constructor(HpeJs *js, HpeDomNode *node, const char *prop)
+{
+    const char *iface = NULL;
+    int i = 0;
+
+    HPE_UNUSED(prop);
+    for (i = 0; k_tag_iface_table[i].tag; i++) {
+        if (node->tag && !strcmp(node->tag, k_tag_iface_table[i].tag)) {
+            iface = k_tag_iface_table[i].iface;
+            break;
+        }
+    }
+    if (iface) {
+        JsValue v = js_obj_get(js, js->global_obj, iface);
+        if (v.t != JS_UNDEF && v.t != JS_NULL)
+            return v;
+    }
+    {
+        JsValue v = js_obj_get(js, js->global_obj, "HTMLElement");
+        if (v.t != JS_UNDEF && v.t != JS_NULL)
+            return v;
+    }
+    return js_undef();
+}
+
 static const struct {
     const char *name;
     ElemGetFn fn;
 } elem_get_table[] = {
     { "nodeType",     eg_node_type },
+    { "constructor",  eg_constructor },
+    { "ownerDocument", eg_owner_document },
     { "tagName",      eg_tag_name },
     { "nodeName",     eg_tag_name },
     { "id",           eg_id },
@@ -4454,24 +4552,31 @@ static int style_vt_set(HpeJs *js, void *target, const char *prop, JsValue value
 static const HpeJsHostVt g_style_vt = {style_vt_get, style_vt_set};
 
 /**
- * @brief document 宿主的属性读取虚函数 / Property-get virtual for the document host
+ * @brief `document` 的节点与树查找类属性读取 / Node and tree-lookup properties of `document`
  *
- * @param[in,out] js JS 运行时上下文 / JS runtime context
- * @param[in]     target 文档根节点指针 / Document root node
+ * @param[in,out] js   JS 运行时上下文 / JS runtime context
+ * @param[in]     doc  文档根节点 / Document root node
  * @param[in]     prop 属性名 / Property name
- * @param[out]    out 接收读取结果的值 / Receives the read value
+ * @param[out]    out  接收读取结果 / Receives the read value
  *
- * @return 已处理返回 1，未识别返回 0 / 1 when handled, 0 when the property is unknown
+ * @return 已处理返回 1，未识别返回 0 / 1 when handled, 0 when unknown
  *
- * @note `body`/`head`/`documentElement` 按标签查找；随后是方法绑定与 `on*` / `body`/`head`/`documentElement` are looked up by tag, followed by method binding and `on*`
- *
- * @see document_vt_set
+ * @note 覆盖 `nodeType`/`ownerDocument`/`body`/`head`/`documentElement`/
+ *       `activeElement`/`fullscreenElement`/`fullscreenEnabled` / Covers
+ *       `nodeType`, `ownerDocument`, `body`, `head`, `documentElement`,
+ *       `activeElement`, `fullscreenElement` and `fullscreenEnabled`
  */
-static int document_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
+static int document_vt_get_node(HpeJs *js, HpeDomNode *doc, const char *prop, JsValue *out)
 {
-    HpeDomNode *doc = (HpeDomNode *)target;
-    if (!doc)
-        return 0;
+    if (!strcmp(prop, "nodeType")) {
+        *out = js_num(9); /* DOCUMENT_NODE，React 等库以此识别文档根 / DOCUMENT_NODE */
+        return 1;
+    }
+    if (!strcmp(prop, "ownerDocument")) {
+        /* 文档根的 ownerDocument 按规范是 null（而非自身或 undefined） */
+        *out = js_null();
+        return 1;
+    }
     if (!strcmp(prop, "body")) {
         *out = node_value(js, hpe_dom_find_tag(doc, "body"));
         return 1;
@@ -4496,6 +4601,30 @@ static int document_vt_get(HpeJs *js, void *target, const char *prop, JsValue *o
         *out = js_bool(1);
         return 1;
     }
+    return 0;
+}
+
+/**
+ * @brief document 宿主的属性读取虚函数 / Property-get virtual for the document host
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in]     target 文档根节点指针 / Document root node
+ * @param[in]     prop 属性名 / Property name
+ * @param[out]    out 接收读取结果的值 / Receives the read value
+ *
+ * @return 已处理返回 1，未识别返回 0 / 1 when handled, 0 when the property is unknown
+ *
+ * @note `body`/`head`/`documentElement` 按标签查找；随后是方法绑定与 `on*` / `body`/`head`/`documentElement` are looked up by tag, followed by method binding and `on*`
+ *
+ * @see document_vt_set
+ */
+static int document_vt_get(HpeJs *js, void *target, const char *prop, JsValue *out)
+{
+    HpeDomNode *doc = (HpeDomNode *)target;
+    if (!doc)
+        return 0;
+    if (document_vt_get_node(js, doc, prop, out))
+        return 1;
     if (!strcmp(prop, "forms")) {
         JsObj *arr = js_array_new(js);
         int count = 0;
@@ -5633,21 +5762,16 @@ static void install_node_filter(HpeJs *js, JsObj *win)
 }
 
 /**
- * @brief 注册 location/navigator/window 等浏览器全局对象 / Register browser globals such as `location`, `navigator` and `window`
+ * @brief 填充 `location` 对象的属性与方法 / Populate the `location` object's properties and methods
  *
- * @param[in,out] js JS 运行时上下文 / JS runtime context
- * @param[in,out] document 文档根节点 / Document root node
+ * @param[in,out] js  JS 运行时上下文 / JS runtime context
+ * @param[in,out] loc 空的 location 对象 / The empty location object
  *
- * @note 引擎无网络也无导航，所有网络类方法都是空实现；只让检测这些对象的页面脚本继续运行 / The engine has no network or navigation, so network-ish methods are no-ops; this only keeps scripts that probe them running
- *
- * @see hpe_js_dom_install, set_prop, nat
+ * @note 引擎无导航能力，`reload`/`replace`/`assign` 均为空实现 / The engine cannot
+ *       navigate, so `reload`, `replace` and `assign` are no-ops
  */
-static void install_window_builtins(HpeJs *js, HpeDomNode *document)
+static void install_location_props(HpeJs *js, JsObj *loc)
 {
-    JsObj *win = js_object_new(js);
-    JsObj *loc = js_object_new(js);
-    JsObj *nav = js_object_new(js);
-
     set_prop(js, loc, "protocol", js_string(js, "file:"));
     set_prop(js, loc, "host", js_string(js, ""));
     set_prop(js, loc, "hostname", js_string(js, ""));
@@ -5662,10 +5786,44 @@ static void install_window_builtins(HpeJs *js, HpeDomNode *document)
     set_prop(js, loc, "replace", nat(js, native_noop, NULL));
     set_prop(js, loc, "assign", nat(js, native_noop, NULL));
     set_prop(js, loc, "toString", nat(js, loc_toString, NULL));
+}
 
+/**
+ * @brief 填充 `navigator` 对象的属性 / Populate the `navigator` object's properties
+ *
+ * @param[in,out] js  JS 运行时上下文 / JS runtime context
+ * @param[in,out] nav 空的 navigator 对象 / The empty navigator object
+ */
+static void install_navigator_props(HpeJs *js, JsObj *nav)
+{
     set_prop(js, nav, "userAgent", js_string(js, "Hope/1.0 (local)"));
     set_prop(js, nav, "platform", js_string(js, "local"));
     set_prop(js, nav, "language", js_string(js, "zh-CN"));
+}
+
+/**
+ * @brief 注册 location/navigator/window 等浏览器全局对象 / Register browser globals such as `location`, `navigator` and `window`
+ *
+ * @param[in,out] js JS 运行时上下文 / JS runtime context
+ * @param[in,out] document 文档根节点 / Document root node
+ *
+ * @note 引擎无网络也无导航，所有网络类方法都是空实现；只让检测这些对象的页面脚本继续运行 / The engine has no network or navigation, so network-ish methods are no-ops; this only keeps scripts that probe them running
+ *
+ * @see hpe_js_dom_install, set_prop, nat
+ */
+static void install_window_builtins(HpeJs *js, HpeDomNode *document)
+{
+    /* 按浏览器规范 `window === globalThis`：window 内建直接装在词法全局对象上，
+     * `window` / `self` 属性自引用；独立 window 对象会让全局垫片写到词法环境外。
+     * Per the browser spec `window === globalThis`: window builtins are installed
+     * on the lexical global object itself, with `window` / `self` self-referencing;
+     * a separate window object would divert global shims outside the lexical scope. */
+    JsObj *win = js->global_obj;
+    JsObj *loc = js_object_new(js);
+    JsObj *nav = js_object_new(js);
+
+    install_location_props(js, loc);
+    install_navigator_props(js, nav);
 
     set_prop(js, win, "innerWidth", js_num(0.0));
     set_prop(js, win, "innerHeight", js_num(0.0));

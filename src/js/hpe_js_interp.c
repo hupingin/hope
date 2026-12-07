@@ -3621,8 +3621,22 @@ static JsValue eval_unary(HpeJs *js, JsEnv *env, JsNode *n)
 {
     if (n->op == JS_OP_DELETE)
         return eval_delete(js, env, n->kids[0]);
-    if (n->op == JS_OP_TYPEOF)
-        return js_string(js, typeof_name(eval_expr(js, env, n->kids[0])));
+    if (n->op == JS_OP_TYPEOF) {
+        /* 规范（ECMA-262 typeof UnaryExpression）：操作数是无法解析的标识符引用时
+         * 返回 "undefined" 而不抛 ReferenceError，React 等库用 `typeof X=="function"`
+         * 探测可选全局，必须不抛错。
+         * Spec: an unresolvable identifier reference yields "undefined" instead of
+         * throwing — libraries probe optional globals with `typeof X=="function"`. */
+        JsNode *kid = n->kids[0];
+        if (kid->kind == JS_N_IDENT) {
+            JsValue *slot = NULL;
+            JsObj *wobj = NULL;
+            int b = env_find_binding(js, env, kid->str, &slot, &wobj);
+            if (b == BIND_NONE && !js_obj_has(js->global_obj, kid->str))
+                return js_string(js, "undefined");
+        }
+        return js_string(js, typeof_name(eval_expr(js, env, kid)));
+    }
     return eval_unary_arithmetic(js, n, eval_expr(js, env, n->kids[0]));
 }
 
@@ -3937,7 +3951,8 @@ static void hoist_decls(HpeJs *js, JsEnv *env, JsNode *n)
  *
  * @note 与 `let`/`const` 的 `js_env_declare` 相对：后者只在当前环境建绑定以形成遮蔽 / The counterpart of `js_env_declare` for `let`/`const`, which binds in the current environment only so it shadows
  */
-static void declare_var_upward(HpeJs *js, JsEnv *env, const char *name, JsValue v)
+static void declare_var_upward(HpeJs *js, JsEnv *env, const char *name, JsValue v,
+                               int has_init)
 {
     /* Prefer a slot already hoisted in this very environment; only then follow the
      * chain, which handles the block case where hoisting put the slot in the
@@ -3945,7 +3960,10 @@ static void declare_var_upward(HpeJs *js, JsEnv *env, const char *name, JsValue 
     JsEnv *scope = var_scope_of(env);
     JsValue *slot = js_env_has_local(scope, name) ? js_env_lookup(scope, name) : NULL;
     if (slot) {
-        *slot = v;
+        /* 规范：无初值的 `var x;` 不得覆盖提升时已存在的绑定（`x=5; var x;` 应保住 5）。
+         * Spec: a bare `var x;` must not clobber the hoisted binding (`x=5; var x;` keeps 5). */
+        if (has_init)
+            *slot = v;
         return;
     }
     js_env_define(js, scope, name, v);
@@ -3975,7 +3993,7 @@ static void exec_var_decl(HpeJs *js, JsEnv *env, JsNode *n)
             v = eval_expr(js, env, one->kids[1]);
         if (one->kids[0]->kind == JS_N_IDENT) {
             if (n->str && !strcmp(n->str, "var"))
-                declare_var_upward(js, env, one->kids[0]->str, v);
+                declare_var_upward(js, env, one->kids[0]->str, v, one->kids[1] != NULL);
             else
                 js_env_declare(js, env, one->kids[0]->str, v);
         } else {
@@ -4925,7 +4943,11 @@ static Flow exec_return(HpeJs *js, JsEnv *env, JsNode *n)
     Flow flow = flow_none();
 
     flow.action = FLOW_RETURN;
-    flow.ret = n->kids[0] ? eval_expr(js, env, n->kids[0]) : js_undef();
+    /* 裸 `return;` 无子节点（kids 为 NULL），必须先查 kid_count 再解引用 /
+     * a bare `return;` has no children (kids == NULL) — check kid_count before deref */
+    flow.ret = (n->kid_count > 0 && n->kids[0])
+                   ? eval_expr(js, env, n->kids[0])
+                   : js_undef();
     if (flow.ret.t == JS_OBJ && flow.ret.obj && flow.ret.obj->kind == JS_OBJ_PROMISE)
         hpe_js_drain_jobs(js);
     return flow;
@@ -5142,7 +5164,13 @@ static void hoist_decls_into(HpeJs *js, JsEnv *env, JsNode *n, int with_funcs)
             js_env_define(js, env, n->str, js_objval(js_func_new(js, n, env)));
         return;
     case JS_N_VAR:
-        if (n->str && !strcmp(n->str, "var")) {
+        /* 第二趟（with_funcs=1，把函数声明留在块环境）**不得**再建 var 槽位：
+         * 块环境里预置 undefined 槽位会遮蔽执行期 declare_var_upward 写入的
+         * 函数级槽位，导致 `var aa=30` 赋值后读回 undefined。
+         * The second pass (with_funcs=1, funcs stay in the block) must NOT also
+         * pre-create `var` slots: an undefined block-local slot would shadow the
+         * function-level slot that declare_var_upward writes at execution time. */
+        if (n->str && !strcmp(n->str, "var") && (!with_funcs || env->is_var_scope)) {
             for (i = 0; i < n->kid_count; i++) {
                 JsNode *one = n->kids[i];
                 JsNode *id = NULL;
@@ -5158,6 +5186,9 @@ static void hoist_decls_into(HpeJs *js, JsEnv *env, JsNode *n, int with_funcs)
         }
         return;
     case JS_N_LABEL:
+    case JS_N_BLOCK: /* 函数体/裸块本身是块节点，必须下钻否则块内 var 提不到函数层 /
+                      * function bodies and bare blocks are block nodes — descend or
+                      * inner `var`s never reach the function scope */
     case JS_N_IF:
     case JS_N_WHILE:
     case JS_N_DO:
@@ -8856,13 +8887,16 @@ static JsValue object_get_property_descriptor(HpeJs *js, JsValue thisv, JsValue 
  */
 static JsValue object_has_own(HpeJs *js, JsValue thisv, JsValue *a, int argc, void *ud)
 {
-    JsValue v = arg_at(a, argc, 0);
-    JsValue k = arg_at(a, argc, 1);
-    HPE_UNUSED(thisv);
+    /* `thisv` 是被查询的对象，`a[0]` 才是键名；旧实现误把 a[0] 当对象、a[1] 当键，
+     * 导致 `obj.hasOwnProperty(k)` 恒为 false（React 依赖它过滤自身属性）。
+     * `thisv` is the object being queried and `a[0]` the key; the old code read
+     * a[0] as the object and a[1] as the key, so `obj.hasOwnProperty(k)` was
+     * always false (React filters own properties through it). */
+    JsValue k = arg_at(a, argc, 0);
     HPE_UNUSED(ud);
-    if (v.t != JS_OBJ || !v.obj)
+    if (thisv.t != JS_OBJ || !thisv.obj)
         return js_bool(0);
-    return js_bool(js_obj_own_has(v.obj, js_to_string(js, k)));
+    return js_bool(js_obj_own_has(thisv.obj, js_to_string(js, k)));
 }
 
 /**
