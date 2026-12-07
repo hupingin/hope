@@ -1265,6 +1265,11 @@ cmake --build build
 > 与表单校验 API（`src/js/hpe_js_form_api.c/.h`：ValidityState / validationMessage /
 > reportValidity / FormData / formdata 事件）。顺带修复 `dm_set_attribute()` 把旧属性值的
 > 内部指针传给 `attributeChangedCallback` 的悬垂指针缺陷——旧值先拷入栈缓冲再写回。
+> v0.37（批次 H）把解析层已就位但绘制/交互未接线的项目补齐：`::first-line` /
+> `::first-letter` 在段落排版中逐行/逐字应用并重测换行落点，`::selection` 使用自定义
+> 高亮与文字色；`border-image` 增加 repeat/round/space 平铺与 outset 外扩；
+> `scroll-behavior: smooth` 由动画时钟驱动页面与元素容器滚动，用户输入可取消；
+> `reportValidity()` 失败时绘制 validationMessage 气泡，并在超时或页面按键/点击时关闭。
 > 以下为**当前**仍存在的缺口：
 
 0. **HTML 解析**：仍不是完整 HTML5 状态机——未实现 `<frameset>`、`<form>` 的隐式闭合细节、
@@ -1279,9 +1284,9 @@ cmake --build build
    （`hpe_time_monotonic`）——两项为显式豁免项。
 5. **内存**：DOM 游离节点（JS 侧创建后脱离文档树）与 SVG 派生上下文 `cov_scratch`
    指针复制模式存在各 ≤4KB 的既有小泄漏，可用 `HPE_ALLOC_STATS=1` 复现。
-6. **表单**（v0.23 已覆盖主体，剩余）：number/date/email/url 的专用校验与微调 UI、color 拾色器、
-   file 选择对话框、`<datalist>` 候选下拉、ValidityState 对象与 `validationMessage`、
-   `reportValidity()` 气泡、`FormData` 构造与遍历、`formdata` 事件、`form` 属性跨层级关联。
+6. **表单**（v0.23 已覆盖主体，v0.36 补齐校验 API，v0.37 补齐校验气泡，剩余）：
+   number/date 的专用微调 UI、color 拾色器、file 选择对话框、`<datalist>` 候选下拉、
+   `FormData.append/set/delete/entries()`、`form` 属性跨层级关联。
 7. **自定义属性**（v0.24 已覆盖主体，剩余）：`var()` 参与 `calc()` 组合与按 `syntax` 的类型校验、
    单元素自定义属性 / var() 声明各 8 项上限、同一声明块内同名属性混合 `!important` 的覆盖次序。
 8. **Selection / Range**（v0.25 已覆盖主体，剩余）：`compareBoundaryPoints()` / `modify()` /
@@ -1295,7 +1300,7 @@ cmake --build build
     getter 仍回读最近一次纯色（无反向映射）；`drawImage` 为最近邻采样、无图像平滑开关；
     `toDataURL` 忽略 MIME 与质量参数并恒用 stored deflate（体积偏大）；
     `isPointInPath` / `isPointInStroke` / `willReadFrequently` 未实现。
-11. **滚动 / 导航**（v0.28 已覆盖主体，剩余）：平滑滚动与 `scrollIntoView` 对齐选项、
+11. **滚动 / 导航**（v0.28 已覆盖主体，v0.37 补齐平滑滚动，剩余）：`scrollIntoView` 对齐选项、
     `scrollWidth` / `clientHeight` 等尺寸属性、嵌套滚动容器链、真实历史栈与
     `popstate.state`、资源加载 `error`、`beforeunload` 阻止卸载语义。
 12. **DOM 遍历 / `document.write`**（v0.28 已覆盖主体，剩余）：真正的解析器重入与跨
@@ -1308,6 +1313,28 @@ cmake --build build
     `touchend` 与 `touches`）、`pointerrawupdate` / `gotpointercapture` / `lostpointercapture`、
     `DataTransfer.items` 的 `File`/`Blob` 真实对象、`dragenter` / `dragleave` 与自定义拖放图像、
     `composition*` 的 `isComposing` 标志与取消提交语义。
+
+### 批次 H（v0.37）：绘制与交互接线
+
+- **文本伪元素**：`pseudo_text_extract()` 只在声明过对应字段时覆盖宿主样式；段落状态保存
+  `fl_eff` 与首字母待拆标志，换行后重新求解首行样式并重测落点簇。`::first-letter` 覆盖在
+  `::first-line` 之上，拆分后重新取回有效样式，避免字母样式污染剩余文本。
+- **选区伪元素**：`sel_style_of()` 沿盒树上溯读取 `HPE_PROP3_SELECTION`，未命中回退默认蓝；
+  选中 run 使用 `selection_text`，`::first-line` 装饰线只在首行绘制。
+- **border-image**：修复带引号 `url()` 与 shorthand 数值 token 混用导致的 slice 归零；
+  `eff_tile_run()` 实现 stretch/repeat/round/space，outset 按 T R B L 外扩绘制矩形。
+- **平滑滚动**：页面与单元素容器各一组在途状态，0.5 秒 ease-in-out 三次曲线；
+  `hpe_engine_tick()` 推进并在结束时写入精确目标，滚轮/新文档取消动画。
+- **校验气泡**：JS `reportValidity()` 经 `hpe_js_dom_set_validity_hook()` 回传引擎；
+  `hpe_paint_form.c` 在普通内容之上绘制圆角气泡、指向控件的尖点与自动换行文本。
+  动画时钟 4 秒到期，或页面发生按键/点击时关闭；节点被移除时自动关闭。
+
+**验证**：`examples/pseudo-text.html`（4/4 + 选区像素扫描）、`examples/border-image.html`
+（四模式勾列数 1/4/5/4 + outset 角点）、`examples/smooth-scroll.html`（3 tick=298、10 tick=400，
+页面与元素动画均确定性）、`examples/form-bubble.html`（显示/到期/点击三态，边框像素
+309/38/38）；四页均入像素基线，`docs/run_tests.sh` 与 `build/tmp/runtests.py` 同步回归。
+
+---
 
 ## 18. 事件模型补全（v0.29，§14.4）
 

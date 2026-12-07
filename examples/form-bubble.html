@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>validation bubble</title>
+<style>
+html, body { margin: 0; background: rgb(232,232,232); font: 14px sans-serif; }
+.card { margin: 40px; width: 360px; padding: 18px; background: white; border: 1px solid #ccc; }
+label { display: block; margin-bottom: 8px; }
+input { width: 220px; height: 24px; font: 14px sans-serif; }
+#out { margin-top: 18px; white-space: pre; }
+</style>
+</head>
+<body>
+<div class="card">
+  <label for="req">Required field</label>
+  <input id="req" required>
+  <div id="out"></div>
+</div>
+<script>
+/* reportValidity() must both return false and expose the same message that
+ * the engine paints into its validation bubble. */
+var req = document.getElementById("req");
+var returnedFalse = req.reportValidity() === false;
+var messageOk = req.validationMessage === "Please fill out this field.";
+var r = req.getBoundingClientRect();
+document.getElementById("out").textContent =
+    (returnedFalse && messageOk ? "PASS 2/2" : "FAIL") +
+    " rect=" + r.x + "," + r.y + "+" + r.width + "x" + r.height;
+</script>
+</body>
+</html>

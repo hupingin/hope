@@ -13,6 +13,11 @@
 static const HpeDomNode *g_focus_node = NULL;
 static int g_focus_caret = 0;
 
+/* the validation bubble for this frame (set by the engine) */
+static HpeRect g_bubble_anchor = {0};
+static char g_bubble_msg[HPE_BUBBLE_MSG_MAX] = {0};
+static int g_bubble_active = 0;
+
 /* control chrome palette (Chrome-ish defaults) */
 #define FORM_BORDER hpe_rgb(118, 118, 118)
 #define FORM_TRACK hpe_rgb(210, 210, 210)
@@ -20,6 +25,10 @@ static int g_focus_caret = 0;
 #define FORM_PLACEHOLDER hpe_rgb(160, 160, 160)
 #define FORM_TICK hpe_rgb(0, 100, 200)
 #define FORM_FILL hpe_rgb(0, 128, 0)
+#define FORM_BUBBLE_BG hpe_rgb(255, 255, 255)
+#define FORM_BUBBLE_BORDER hpe_rgb(154, 154, 154)
+#define FORM_BUBBLE_TEXT hpe_rgb(32, 32, 32)
+#define FORM_BUBBLE_SHADOW hpe_rgba(0, 0, 0, 45)
 
 /**
  * @brief 记录本帧获得焦点的可编辑控件与插入符位置 / Remember this frame's focused editable control and its caret position
@@ -33,6 +42,191 @@ void hpe_paint_form_set_focus(const HpeDomNode *node, int caret)
 {
     g_focus_node = node;
     g_focus_caret = caret;
+}
+
+/**
+ * @brief 记录本帧校验气泡的锚点与文本 / Set this frame's validation-bubble anchor and text
+ *
+ * @param[in] anchor 设备坐标下的控件边框盒；`NULL` 清除气泡 / Control border box in device coordinates; NULL clears the bubble
+ * @param[in] msg    校验提示文本 / Validation message
+ *
+ * @note 文本复制到帧作用域缓冲，避免引擎状态在绘制期间变化 / The text is copied into a frame-scoped buffer so engine state cannot change mid-paint
+ */
+void hpe_paint_form_set_validity_bubble(const HpeRect *anchor, const char *msg)
+{
+    g_bubble_active = anchor && msg && msg[0];
+    if (g_bubble_active) {
+        g_bubble_anchor = *anchor;
+        snprintf(g_bubble_msg, sizeof(g_bubble_msg), "%s", msg);
+    } else {
+        g_bubble_msg[0] = '\0';
+    }
+}
+
+/**
+ * @brief 按码点把校验消息折成有限行 / Wrap a validation message into a bounded number of lines
+ *
+ * @param[in]     msg    原始消息 / Source message
+ * @param[in]     font   气泡字体 / Bubble font
+ * @param[in]     max_w  单行最大宽度 / Maximum line width
+ * @param[out]    lines  输出行缓冲 / Output line buffers
+ *
+ * @return 实际行数 / Number of lines produced
+ *
+ * @note 以 UTF-8 码点为边界，避免切坏多字节字符 / Breaks on UTF-8 code-point boundaries
+ */
+static int bubble_wrap_lines(const char *msg, HpeFont *font, float max_w,
+                             char lines[HPE_BUBBLE_MAX_LINES][HPE_BUBBLE_MSG_MAX])
+{
+    const char *p = msg;
+    int line = 0, used = 0, count = 1;
+    float width = 0.0f;
+    lines[0][0] = '\0';
+    while (*p && line < HPE_BUBBLE_MAX_LINES) {
+        uint32_t cp = 0;
+        int k = hpe_utf8_next(p, &cp);
+        float cw = 0.0f;
+        if (k <= 0)
+            break;
+        cw = hpe_font_measure(font, p, k);
+        if (*p == '\n' || (width + cw > max_w && used > 0)) {
+            if (*p == '\n')
+                p++;
+            line++;
+            used = 0;
+            width = 0.0f;
+            if (line >= HPE_BUBBLE_MAX_LINES)
+                break;
+            lines[line][0] = '\0';
+            while (*p == ' ')
+                p++;
+            continue;
+        }
+        if (used + k < HPE_BUBBLE_MSG_MAX) {
+            memcpy(lines[line] + used, p, (size_t)k);
+            used += k;
+            lines[line][used] = '\0';
+        }
+        p += k;
+        width += cw;
+    }
+    count = line + 1;
+    if (!lines[line][0] && line > 0)
+        count = line;
+    return count;
+}
+
+/**
+ * @brief 计算气泡主体矩形与文本行宽 / Measure the bubble body and its text lines
+ *
+ * @param[in,out] lines  文本行，同时返回最大行宽 / Text lines; receives the maximum line width
+ * @param[in]     count  行数 / Line count
+ * @param[in]     font   气泡字体 / Bubble font
+ * @param[out]    body   气泡主体矩形 / Bubble body rectangle
+ *
+ * @note 主体限制在视口内，并位于控件下方 / The body stays inside the viewport below the control
+ */
+static void bubble_layout(char lines[HPE_BUBBLE_MAX_LINES][HPE_BUBBLE_MSG_MAX], int count,
+                          HpeFont *font, HpeRect *body)
+{
+    float text_w = 0.0f, line_h = 0.0f;
+    int i = 0;
+    for (i = 0; i < count; i++) {
+        float w = hpe_font_measure(font, lines[i], (int)strlen(lines[i]));
+        if (w > text_w)
+            text_w = w;
+    }
+    line_h = hpe_font_ascent(font) + hpe_font_descent(font);
+    body->w = text_w + HPE_BUBBLE_PAD_X * 2.0f;
+    if (body->w < HPE_BUBBLE_MIN_W)
+        body->w = HPE_BUBBLE_MIN_W;
+    if (body->w > HPE_BUBBLE_MAX_W)
+        body->w = HPE_BUBBLE_MAX_W;
+    body->h = line_h * (float)count + HPE_BUBBLE_PAD_Y * 2.0f;
+    body->x = g_bubble_anchor.x + g_bubble_anchor.w * 0.5f - body->w * 0.5f;
+    body->y = g_bubble_anchor.y + g_bubble_anchor.h + HPE_BUBBLE_GAP + HPE_BUBBLE_ARROW_H;
+}
+
+/**
+ * @brief 绘制气泡指向控件的尖点 / Draw the bubble arrow pointing at its control
+ *
+ * @param[in,out] pm    目标像素缓冲 / Target pixel buffer
+ * @param[in]     body  气泡主体矩形 / Bubble body rectangle
+ *
+ * @note 先画灰色外三角，再画内嵌白色三角形成描边 / A grey outer triangle and inset white triangle form the border
+ */
+static void bubble_draw_arrow(HpePixmap *pm, const HpeRect *body)
+{
+    float cx = body->x + body->w * 0.5f;
+    int i = 0;
+    for (i = 0; i < (int)HPE_BUBBLE_ARROW_H; i++) {
+        float t = ((float)i + 1.0f) / HPE_BUBBLE_ARROW_H;
+        float half = HPE_BUBBLE_ARROW_W * 0.5f * t;
+        int y = (int)(body->y - HPE_BUBBLE_ARROW_H + (float)i);
+        hpe_fill_rect_i(pm, (int)(cx - half), y, (int)(half * 2.0f), 1, FORM_BUBBLE_BORDER);
+        if (i > 0) {
+            float inner = half - HPE_BUBBLE_BORDER_W;
+            hpe_fill_rect_i(pm, (int)(cx - inner), y, (int)(inner * 2.0f), 1, FORM_BUBBLE_BG);
+        }
+    }
+}
+
+/**
+ * @brief 绘制气泡内的校验文本 / Draw the validation text inside the bubble
+ *
+ * @param[in,out] pm    目标像素缓冲 / Target pixel buffer
+ * @param[in]     body  气泡主体矩形 / Bubble body rectangle
+ * @param[in]     lines 文本行 / Text lines
+ * @param[in]     count 行数 / Line count
+ * @param[in]     font  气泡字体 / Bubble font
+ */
+static void bubble_draw_text(HpePixmap *pm, const HpeRect *body,
+                             char lines[HPE_BUBBLE_MAX_LINES][HPE_BUBBLE_MSG_MAX], int count,
+                             HpeFont *font)
+{
+    float line_h = hpe_font_ascent(font) + hpe_font_descent(font);
+    int i = 0;
+    for (i = 0; i < count; i++) {
+        const HpeTextMask *mask = hpe_font_mask(font, lines[i], (int)strlen(lines[i]));
+        int x = (int)(body->x + HPE_BUBBLE_PAD_X);
+        int y = (int)(body->y + HPE_BUBBLE_PAD_Y + hpe_font_ascent(font) + line_h * (float)i);
+        if (mask)
+            hpe_draw_text_mask(pm, x, y, mask, FORM_BUBBLE_TEXT);
+    }
+}
+
+/**
+ * @brief 绘制当前帧的校验气泡 / Paint the current frame's validation bubble
+ *
+ * @param[in,out] pm 目标像素缓冲 / Target pixel buffer
+ *
+ * @note 先画投影、尖点和圆角主体，再画文本；无气泡时直接返回 / Paints shadow, arrow, rounded body and text; returns when inactive
+ */
+void hpe_paint_validity_bubble(HpePixmap *pm)
+{
+    HpeFont *font = NULL;
+    HpeRect body = {0};
+    char lines[HPE_BUBBLE_MAX_LINES][HPE_BUBBLE_MSG_MAX] = {{0}};
+    int count = 0;
+    if (!g_bubble_active || !pm || !pm->pixels)
+        return;
+    font = hpe_font_get(HPE_BUBBLE_FONT_SIZE, HPE_BUBBLE_FONT_WEIGHT, HPE_FONT_DEFAULT);
+    if (!font)
+        return;
+    count = bubble_wrap_lines(g_bubble_msg, font,
+                              HPE_BUBBLE_MAX_W - HPE_BUBBLE_PAD_X * 2.0f, lines);
+    bubble_layout(lines, count, font, &body);
+    if (body.x < HPE_BUBBLE_VIEW_MARGIN)
+        body.x = HPE_BUBBLE_VIEW_MARGIN;
+    if (body.x + body.w > (float)pm->width - HPE_BUBBLE_VIEW_MARGIN)
+        body.x = (float)pm->width - body.w - HPE_BUBBLE_VIEW_MARGIN;
+    if (body.y + body.h > (float)pm->height - HPE_BUBBLE_VIEW_MARGIN)
+        body.y = (float)pm->height - body.h - HPE_BUBBLE_VIEW_MARGIN;
+    hpe_fill_shadow(pm, body, HPE_BUBBLE_RADIUS, HPE_BUBBLE_SHADOW_BLUR, FORM_BUBBLE_SHADOW);
+    bubble_draw_arrow(pm, &body);
+    hpe_fill_round_rect(pm, body, HPE_BUBBLE_RADIUS, FORM_BUBBLE_BG);
+    hpe_stroke_round_rect(pm, body, HPE_BUBBLE_RADIUS, HPE_BUBBLE_BORDER_W, FORM_BUBBLE_BORDER);
+    bubble_draw_text(pm, &body, lines, count, font);
 }
 
 /**

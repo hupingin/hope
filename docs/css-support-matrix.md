@@ -1,10 +1,10 @@
 # Hope UI Engine — CSS 支持矩阵
 
-> 引擎版本基线：**v0.36**（`docs/需求.md` 最后更新 2026-12-06）
+> 引擎版本基线：**v0.37**（`docs/需求.md` 最后更新 2026-12-07）
 > 本表按 `docs/需求.md` §4/§5/§6 各条目整理，并抽样回源码核对（`src/css/hpe_css.c`、`src/layout/hpe_layout.c`）。
 > 状态图例：✅ 支持 ｜ 🟡 部分支持（缺口见说明）｜ ❌ 不支持
 
-**统计：71 支持 / 7 部分支持 / 3 不支持，共 81 条**
+**统计：74 支持 / 7 部分支持 / 3 不支持，共 84 条**
 
 ---
 
@@ -19,7 +19,8 @@
 | 结构伪类 | `:first-child` / `:last-child` / `:nth-child()` / `:not()` | ✅ | — |
 | 逻辑伪类 | `:is()` / `:where()`（含优先级细化） | ✅ | — |
 | 伪元素 | `::before` / `::after` | ✅ | — |
-| 其余伪类 / 伪元素 | `:checked` / `:disabled` 已支持；`:nth-of-type`、`::selection` 等 | 🟡 | 状态伪类 `:checked` / `:disabled` 已用于表单控件样式（v0.23）；其余仍未覆盖 |
+| 文本伪元素 | `::first-line` / `::first-letter` / `::selection` | ✅ | v0.37 接线：首行/首字母排版应用与换行重测、选区自定义高亮/文字色、首行装饰线；验证 examples/pseudo-text.html |
+| 其余伪类 / 伪元素 | `:checked` / `:disabled` 已支持；`:nth-of-type` 等 | 🟡 | 状态伪类 `:checked` / `:disabled` 已用于表单控件样式（v0.23）；其余仍未覆盖 |
 
 ## 2. 层叠与继承
 
@@ -53,6 +54,7 @@
 | `border` / `border-width` / `border-color` | 四边同值 | ✅ | — |
 | `border-top/right/bottom/left` | 按边独立宽度与颜色 | ✅ | 颜色 1~4 值按 T R B L 展开 |
 | `border-radius` | px / %，抗锯齿圆角 | ✅ | 缺口：行内碎片圆角按直角绘制（需求 §6 #183） |
+| `border-image` | source/slice/width、stretch/repeat/round/space、outset | ✅ | v0.35 解析与九宫格骨架，v0.37 补齐平铺/外扩并修复 url 引号与 shorthand slice；验证 examples/border-image.html |
 | `box-sizing` | `content-box` / `border-box` | ✅ | — |
 | `overflow` | `visible` / `hidden` / `auto` / `scroll` | ✅ | `scroll`/`auto` 建立元素级滚动容器 |
 | `scrollbar-width` | `auto`(12px) / `thin`(8px) / `none` / 具体长度 | ✅ | — |
@@ -94,6 +96,7 @@
 |---|---|---|---|
 | `position` | `static` / `relative` / `absolute` / `fixed` | ✅ | abspos 延迟定位 pass 支持跨多层静态祖先的包含块几何 |
 | `position: sticky` | 粘性定位（`top` / `bottom` / 水平 inset） | ✅ | v0.31 落地；布局期记录钳制边、绘制期折算位移，`getBoundingClientRect` 同步吸附结果；含包含块限制；含 sticky 盒的页面滚动回退整帧重绘（条带平移无法擦除被顶出的残留像素） |
+| `scroll-behavior` | `auto` / `smooth` | ✅ | v0.37：页面与元素容器滚动由动画时钟驱动，0.5 秒 ease-in-out；用户滚轮/新文档取消；验证 examples/smooth-scroll.html |
 | `top` / `right` / `bottom` / `left` / `inset` | 长度 / %，`top+bottom` 拉伸 | ✅ | 缺口：transform / filter 建立包含块、行内祖先下的 abspos 收集（需求 §5 #151） |
 | `z-index` | 定位盒 + opacity/transform 分组盒排序 | ✅ | 缺口：z-index 参与命中测试逆序、fixed 强制建立上下文（需求 §5 #152） |
 | `isolation` / `will-change` | 层叠上下文控制 | ✅ | v0.31 落地；`isolation:isolate` 与 `will-change: transform\|opacity` 参与分组判定 |

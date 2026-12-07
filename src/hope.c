@@ -35,6 +35,7 @@
 static void hope_form_hook(void *ud, HpeDomNode *form, int kind);
 static void hope_dialog_hook(void *ud, HpeDomNode *dialog, int kind);
 static void hope_scroll_hook(void *ud, HpeDomNode *node, int kind, float x, float y);
+static void hope_validity_hook(void *ud, HpeDomNode *node, const char *msg);
 static float hope_scroll_getter(void *ud, HpeDomNode *node, int axis);
 static void hope_canvas_invalidate(void);
 static HpeDomNode *find_element_by_id(HpeEngine *engine, const char *id);
@@ -734,6 +735,11 @@ void hpe_engine_refresh_status(HpeEngine *engine)
     if (engine->error[0] && n > 0 && n < (int)sizeof(engine->status))
         snprintf(engine->status + n, sizeof(engine->status) - (size_t)n, "  |  ERR: %s",
                  engine->error);
+    if (engine->bubble_node) {
+        size_t used = strlen(engine->status);
+        snprintf(engine->status + used, sizeof(engine->status) - used, "  |  bubble %s",
+                 engine->bubble_msg);
+    }
 }
 
 /**
@@ -1033,6 +1039,8 @@ static void install_script_hooks(HpeEngine *engine)
     /* scrollTo/scrollBy/scrollIntoView/scrollTop route back into the engine */
     hpe_js_dom_set_scroll_hook(hope_scroll_hook, engine);
     hpe_js_dom_set_scroll_getter(hope_scroll_getter, engine);
+    /* reportValidity() failures paint the engine-owned validation bubble */
+    hpe_js_dom_set_validity_hook(hope_validity_hook, engine);
     /* 2D canvas drawing marks the frame dirty even without a DOM mutation */
     hpe_canvas_set_invalidate(hope_canvas_invalidate);
     /* document.write / writeln re-enter the parser as an inserted fragment */
@@ -1343,6 +1351,84 @@ static HpeBox *hope_box_for_node(HpeBox *root, const HpeDomNode *node)
         root = root->next;
     }
     return NULL;
+}
+
+/**
+ * @brief 接收 JS 的校验失败报告并显示气泡 / Receive a JS validity failure and show its bubble
+ *
+ * @param[in,out] ud   引擎实例 / Engine instance
+ * @param[in]     node 未通过约束的控件 / Control that failed its constraints
+ * @param[in]     msg  校验提示文本 / Validation message
+ *
+ * @note 以动画时钟计时，重复报告会刷新到期时刻 / Timed by the animation clock; a repeated report refreshes the expiry
+ */
+static void hope_validity_hook(void *ud, HpeDomNode *node, const char *msg)
+{
+    HpeEngine *engine = (HpeEngine *)ud;
+    if (!engine || !node || !msg)
+        return;
+    engine->bubble_node = node;
+    snprintf(engine->bubble_msg, sizeof(engine->bubble_msg), "%s", msg);
+    engine->bubble_until = engine->anim.clock + HPE_BUBBLE_SECS;
+    engine->dirty = HPE_DIRTY_FULL;
+}
+
+/**
+ * @brief 立即关闭校验气泡 / Dismiss the validation bubble immediately
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ */
+static void hope_bubble_dismiss(HpeEngine *engine)
+{
+    if (!engine || !engine->bubble_node)
+        return;
+    engine->bubble_node = NULL;
+    engine->bubble_msg[0] = '\0';
+    engine->dirty = HPE_DIRTY_FULL;
+}
+
+/**
+ * @brief 推进校验气泡的到期计时 / Advance the validation bubble's expiry timer
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @return 气泡在本 tick 消失返回 1，否则 0 / 1 when the bubble expired this tick, otherwise 0
+ */
+static int hope_bubble_tick(HpeEngine *engine)
+{
+    if (engine->bubble_node && engine->anim.clock >= engine->bubble_until) {
+        hope_bubble_dismiss(engine);
+        return 1;
+    }
+    return 0;
+}
+
+/**
+ * @brief 为当前帧设置校验气泡的绘制锚点 / Prepare the validation-bubble anchor for this frame
+ *
+ * @param[in,out] engine 引擎实例 / Engine instance
+ *
+ * @note 把页面坐标换算为设备坐标；节点已移除时顺手关闭气泡 / Converts page coordinates to device coordinates and dismisses the bubble if its node is gone
+ */
+static void hope_bubble_prepare_paint(HpeEngine *engine)
+{
+    HpeBox *box = NULL;
+    HpeRect anchor = {0};
+    if (!engine->bubble_node) {
+        hpe_paint_form_set_validity_bubble(NULL, NULL);
+        return;
+    }
+    box = hope_box_for_node(engine->root, engine->bubble_node);
+    if (!box) {
+        hope_bubble_dismiss(engine);
+        hpe_paint_form_set_validity_bubble(NULL, NULL);
+        return;
+    }
+    anchor = box->border_box;
+    if (box->style.position != HPE_POS_FIXED)
+        anchor.y -= engine->scroll_y;
+    anchor.y += (float)engine->chrome_h;
+    hpe_paint_form_set_validity_bubble(&anchor, engine->bubble_msg);
 }
 
 /**
@@ -2096,6 +2182,8 @@ static int load_source(HpeEngine *engine, char *src, size_t size, const char *pa
     /* a fresh document cancels any smooth scroll left over from the old one */
     engine->ss_page_active = 0;
     engine->ss_elem = NULL;
+    /* a fresh document also drops any validation bubble from the old one */
+    hope_bubble_dismiss(engine);
     /* form fixup: default-value snapshots + button label injection, before the
      * first layout so buttons render their labels */
     hpe_form_install(engine);
@@ -2984,6 +3072,8 @@ int hpe_engine_key_event(HpeEngine *engine, int vk, int printable, int mods, int
     int editable_focus = 0;
     if (!engine || !engine->js || phase < 0 || phase > 2)
         return 0;
+    if (phase == 0)
+        hope_bubble_dismiss(engine);
     node = engine->focus_node;
     editable_focus = hpe_editable_is(node);
     if (!node) {
@@ -3361,11 +3451,14 @@ void hpe_engine_render(HpeEngine *engine)
     hpe_sel_prepare(engine);
     /* the caret of the focused form control (box pointers may have changed) */
     hpe_paint_form_set_focus(engine->form_focus, engine->form_caret);
+    /* the validation bubble is anchored to the live box tree each frame */
+    hope_bubble_prepare_paint(engine);
     /* the modal <dialog> whose backdrop must be painted this frame */
     hpe_paint_set_modal_dialog(hpe_dialog_modal());
     if (engine->dirty == HPE_DIRTY_CHROME && engine->painted)
         hpe_chrome_paint(engine);
-    else if (engine->dirty == HPE_DIRTY_SCROLL && engine->root && !dirty_disabled())
+    else if (engine->dirty == HPE_DIRTY_SCROLL && engine->root && !dirty_disabled() &&
+             !engine->bubble_node)
         render_scrolled(engine);
     else {
         hpe_paint_document(&engine->pm, engine->root, engine->scroll_y, hpe_rgb(255, 255, 255),
@@ -3991,12 +4084,16 @@ int hpe_engine_tick(HpeEngine *engine)
     int caret_repaint = 0;
     int anim_active = 0;
     int smooth_active = 0;
+    int bubble_active = 0;
     if (!engine)
         return 0;
     caret_repaint = hpe_engine_caret_advance(engine);
     if (caret_repaint && engine->dirty == HPE_DIRTY_NONE)
         engine->dirty = HPE_DIRTY_CHROME;
     anim_active = hpe_anim_tick(engine);
+    bubble_active = hope_bubble_tick(engine);
+    if (bubble_active && engine->dirty == HPE_DIRTY_NONE)
+        engine->dirty = HPE_DIRTY_FULL;
     if (anim_active && engine->reflow_need < engine->anim.reflow_need)
         engine->reflow_need = engine->anim.reflow_need;
     if (anim_active) {
@@ -4019,14 +4116,14 @@ int hpe_engine_tick(HpeEngine *engine)
         }
     }
     if (!engine->js)
-        return caret_repaint || anim_active || smooth_active;
+        return caret_repaint || anim_active || smooth_active || bubble_active;
     hpe_js_run_timers(engine->js, hpe_time_seconds(), &fired);
     hpe_js_observers_pump(engine->js);
     if (fired) {
         hpe_engine_flush(engine, 0); /* only relayout if a timer touched the DOM */
         hpe_engine_refresh_status(engine);
     }
-    return fired || caret_repaint || anim_active || smooth_active;
+    return fired || caret_repaint || anim_active || smooth_active || bubble_active;
 }
 
 /**
@@ -4285,6 +4382,9 @@ int hpe_engine_mouse_event_mods(HpeEngine *engine, int x, int y, int button, int
     if (!engine || !engine->root)
         return 0;
     page_cursor_update(engine, x, y);
+    /* any page press dismisses the transient validation bubble */
+    if (down)
+        hope_bubble_dismiss(engine);
 
     /* the page scrollbar is chrome: it takes precedence over the page */
     if (page_scrollbar_mouse(engine, x, y, down))

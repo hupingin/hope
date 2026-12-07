@@ -184,8 +184,9 @@ examples/                hello.html（浅色卡片页） boxes.html（盒模型/
                          observer-fullscreen.html / pointer-events.html / ime-drag.html / js-runtime.html /
                          css-effects.html / picture-srcset.html / image-map.html / media.html /
                          shadow-dom.html / custom-elements.html / contenteditable.html /
-                         font-face.html / form-api.html
-                         （v0.22~v0.36 各批次断言页：动画时钟、表单、自定义属性、Selection/Range、
+                         font-face.html / form-api.html / pseudo-text.html / border-image.html /
+                         smooth-scroll.html / form-bubble.html
+                         （v0.22~v0.37 各批次断言页：动画时钟、表单、自定义属性、Selection/Range、
                          details/dialog、canvas 2D（canvas2：路径/填充规则/描边几何/渐变/图案/文字/
                          drawImage/toDataURL/文字压缩 共 57 项）、滚动与导航事件、DOM 遍历与 document.write、
                          Observer 与 Fullscreen、Pointer/Wheel/contextmenu、正文 IME 与拖放、JS 运行时缺口）
@@ -417,6 +418,14 @@ HTML 解析 → CSS 层叠 → 块/行内布局 → 软件光栅 → 上屏。
   逐码点决定范围外回退。Win32 后端用 `AddFontResourceExW(FR_PRIVATE)` 私有注册字体文件。
   断言页 `font-face.html` 6/6、`form-api.html` 13/13；顺带修复 `setAttribute` 旧值悬垂指针导致的
   `attributeChangedCallback` 偶发失败（连续 30 次运行验证）。
+
+- **批次 H：绘制与交互接线（v0.37）**：`::first-line` / `::first-letter` 在段落排版中
+  逐行/逐字应用并在换行后重测落点簇，`::selection` 使用自定义高亮与文字色；
+  `border-image` 补齐 repeat/round/space 与 outset；`scroll-behavior: smooth` 由动画时钟
+  驱动页面与元素容器滚动；`reportValidity()` 失败经 `hpe_js_dom_set_validity_hook()` 回传
+  引擎，由 `src/paint/hpe_paint_form.c` 绘制校验气泡，4 秒到期或页面按键/点击时关闭。
+  验证页 `pseudo-text.html` 4/4、`border-image.html`（平铺 1/4/5/4）、`smooth-scroll.html`
+  （3 tick=298、10 tick=400）、`form-bubble.html`（显示/到期/点击三态），均入像素基线。
 
 - **滚动 API / 导航事件 / DOM 遍历 / `document.write` / Observer / Fullscreen（v0.28）**：
   `src/js/hpe_js_dom.c/.h`、`src/js/hpe_js_traversal.c/.h`、`src/js/hpe_js_observer.c/.h`

@@ -2688,6 +2688,9 @@ void hpe_paint_document(HpePixmap *pm, HpeBox *root, float scroll_y, HpeColor pa
         paint_box(&ctx, pm, root, scroll_y);
         hpe_pixmap_reset_clip(pm);
     }
+    /* 校验气泡是视口级覆盖层，画在普通文档内容之上 /
+     * The validation bubble is a viewport-level overlay above document content. */
+    hpe_paint_validity_bubble(pm);
 }
 
 /**

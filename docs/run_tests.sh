@@ -33,7 +33,7 @@ fail=0
 # `--dump` is headless and chrome-less, so identical geometry gives identical bytes.
 # A non-zero exit is a hard failure: the engine must tear down cleanly even on
 # pages that register timers (a bad free() there once corrupted the heap at exit).
-for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas canvas2 css-effects scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients fireworks picture-srcset image-map media shadow-dom custom-elements contenteditable font-face form-api pseudo-text border-image smooth-scroll; do
+for f in boxes css css-cascade css-props dom-api dom-mutation event flex globals hello hover html-parse image inline-fx cursor js-arrow js-features js js-builtins grid layout scroll svg-shapes svg-text svg-fx stack table timers bfc js-gc vertical emoji anim form css-vars sel-api details-dialog canvas canvas2 css-effects scroll-nav dom-traversal observer-fullscreen pointer-events ime-drag js-runtime sticky gradients fireworks picture-srcset image-map media shadow-dom custom-elements contenteditable font-face form-api pseudo-text border-image smooth-scroll form-bubble; do
   html="examples/$f.html"
   [ -f "$html" ] || continue
   bmp="$OUT/$f.bmp"
@@ -386,7 +386,7 @@ for yy in range(h):
 print(ny, nb)
 PYEOF
 )"
-if [ "$selcnt" = "$(echo "$selcnt" | awk '$1>200 && $2>50 {print "ok"}')" ]; then
+if [ "$(printf '%s\n' "$selcnt" | awk '$1>200 && $2>50 {print "ok"}')" = "ok" ]; then
   echo "  pseudo-sel     ::selection palette OK ($selcnt)"
 else
   echo "  pseudo-sel     FAIL ($selcnt)"; fail=1
@@ -424,12 +424,13 @@ fi
 # Both scrolls on the page start animated; ANIM_STEP/TICKS advance the clock
 # deterministically: 3 ticks land mid-flight (~298 of a 400px target, the exact
 # ease-in-out value), 10 ticks land on the exact target.
-sscheck() {  # $1 = ticks ; echoes "<scroll> <redtop>"
+sscheck() {  # $1 = ticks ; echoes "<scroll> <redtop> <passcount>"
   HOPE_TEST_ANIM_STEP=0.1 HOPE_TEST_TICKS="$1" HOPE_TEST_TEXT=out "$BIN" \
     examples/smooth-scroll.html --width 400 --height 600 \
     --dump "$OUT/smooth-scroll.bmp" 2>&1 \
-  | { ssout="$(cat)"; echo "$ssout" | grep -o 'scroll [0-9]*' | head -1 | cut -d' ' -f2
-      python3 - "$OUT/smooth-scroll.bmp" <<'PYEOF'
+  | { ssout="$(cat)"
+      ssval="$(printf '%s\n' "$ssout" | grep -o 'scroll [0-9]*' | head -1 | cut -d' ' -f2)"
+      ssred="$(python3 - "$OUT/smooth-scroll.bmp" <<'PYEOF'
 import struct, sys
 d = open(sys.argv[1], "rb").read()
 off = struct.unpack("<I", d[10:14])[0]
@@ -444,15 +445,64 @@ for yy in range(h):
             print(yy); raise SystemExit
 print(-1)
 PYEOF
-      printf '%s\n' "$ssout" | grep -c 'PASS 1/1'
+)"
+      sspass="$(printf '%s\n' "$ssout" | grep -c 'PASS 1/1')"
+      echo "$ssval $ssred $sspass"
     }
 }
 ss3="$(sscheck 3)"; ss10="$(sscheck 10)"
-if [ "$(echo "$ss3" | awk '$1>=290 && $1<=305 && $2>0 && $3==1 {print "ok"}')" = "ok" ] \
-   && [ "$(echo "$ss10" | awk '$1>=399 && $2>0 && $2<'"$(echo "$ss3" | awk '{print $2}')" && $3==1 {print "ok"}')" = "ok" ]; then
-  echo "  smooth-scroll  page+element anim OK ($(echo "$ss3" | awk '{print $1" / red "$2}') -> $(echo "$ss10" | awk '{print $1" / red "$2}'))"
+ss3red="$(printf '%s\n' "$ss3" | awk '{print $2}')"
+if [ "$(printf '%s\n' "$ss3" | awk '$1>=290 && $1<=305 && $2>0 && $3==1 {print "ok"}')" = "ok" ] \
+   && [ "$(printf '%s\n' "$ss10" | awk -v lim="$ss3red" '$1>=399 && $2>0 && $2<lim && $3==1 {print "ok"}')" = "ok" ]; then
+  echo "  smooth-scroll  page+element anim OK ($(printf '%s' "$ss3" | tr '\n' ' ') -> $(printf '%s' "$ss10" | tr '\n' ' '))"
 else
   echo "  smooth-scroll  FAIL"; fail=1
+fi
+
+# ---------------- 3a6i. reportValidity() validation bubble (批次 H) ----------------
+# Count the bubble's #9a9a9a border below the input; the card border is #ccc and
+# therefore does not collide with this scan.  The same page is dumped visible,
+# after expiry, and after a dismissing page press.
+bubble_count() {
+  python3 - "$1" <<'PYEOF'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+off = struct.unpack("<I", d[10:14])[0]
+w = struct.unpack("<i", d[18:22])[0]
+h = struct.unpack("<i", d[22:26])[0]
+n = 0
+for yy in range(115, 190):
+    row = off + (h - 1 - yy) * w * 4
+    for x in range(80, 261):
+        o = row + x * 4
+        b, g, r, a = d[o:o+4]
+        if abs(r - 154) <= 3 and abs(g - 154) <= 3 and abs(b - 154) <= 3:
+            n += 1
+print(n)
+PYEOF
+}
+bvout="$(HOPE_TEST_TEXT=out HOPE_TEST_ANIM_STEP=0.1 HOPE_TEST_TICKS=1 "$BIN" \
+        examples/form-bubble.html --width 400 --height 600 \
+        --dump "$OUT/form-bubble-visible.bmp" 2>&1)"
+bvcount="$(bubble_count "$OUT/form-bubble-visible.bmp")"
+bxout="$(HOPE_TEST_TEXT=out HOPE_TEST_ANIM_STEP=0.1 HOPE_TEST_TICKS=60 "$BIN" \
+        examples/form-bubble.html --width 400 --height 600 \
+        --dump "$OUT/form-bubble-expired.bmp" 2>&1)"
+bxcount="$(bubble_count "$OUT/form-bubble-expired.bmp")"
+bcout="$(HOPE_TEST_TEXT=out HOPE_TEST_CLICK_AT=200,550 "$BIN" \
+        examples/form-bubble.html --width 400 --height 600 \
+        --dump "$OUT/form-bubble-clicked.bmp" 2>&1)"
+bccount="$(bubble_count "$OUT/form-bubble-clicked.bmp")"
+if printf '%s\n' "$bvout" | grep -q 'PASS 2/2' \
+   && printf '%s\n' "$bvout" | grep -q 'bubble Please fill out this field.' \
+   && [ "$bvcount" -gt 200 ] \
+   && ! printf '%s\n' "$bxout" | grep -q 'bubble Please fill out this field.' \
+   && [ "$bxcount" -lt 100 ] \
+   && ! printf '%s\n' "$bcout" | grep -q 'bubble Please fill out this field.' \
+   && [ "$bccount" -lt 100 ]; then
+  echo "  form-bubble    show/expire/click OK ($bvcount/$bxcount/$bccount)"
+else
+  echo "  form-bubble    FAIL ($bvcount/$bxcount/$bccount)"; fail=1
 fi
 
 # ---------------- 3a7. scroll API + navigation events (v0.28) ----------------

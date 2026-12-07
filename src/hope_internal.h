@@ -12,6 +12,7 @@
 #include "css/hpe_css.h"
 #include "dom/hpe_dom.h"
 #include "js/hpe_js.h"
+#include "js/hpe_js_form_api.h"
 #include "layout/hpe_layout.h"
 #include "paint/hpe_paint.h"
 #include "render/hpe_pixmap.h"
@@ -28,6 +29,8 @@
 #define HPE_MAX_PATH 1024
 /* maximum number of simultaneously open browser tabs */
 #define HPE_TAB_MAX 8
+/* 校验气泡在无交互时保留的秒数（动画时钟）/ Seconds a validation bubble stays visible without interaction. */
+#define HPE_BUBBLE_SECS 4.0
 
 /* 临时缓冲容量（栈上小缓冲，用于格式化与拼接）/ Local scratch buffer capacities. */
 #define HPE_SMALL_BUF 256   /* 错误串/样式串等小缓冲 / Small buffers: error text, style text */
@@ -148,6 +151,11 @@ struct HpeEngine {
     float ss_elem_from;
     float ss_elem_target;
     double ss_elem_start;
+    /* 校验气泡（批次 H）：reportValidity() 失败的控件、提示文本与到期时刻 /
+     * Validation bubble (batch H): the failed control, its message and expiry. */
+    HpeDomNode *bubble_node;
+    char bubble_msg[HPE_VALID_MSG_MAX];
+    double bubble_until;
     int painted;          /* 1 once a full frame exists in the pixmap */
     int dirty;
     HpeDomNode *hover_node; /* element currently under the pointer (:hover) */
