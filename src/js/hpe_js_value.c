@@ -104,6 +104,7 @@ void *hpe_js_alloc_typed(HpeJs *js, size_t size, int tag)
         h = (JsChunkHdr *)(b->mem + b->used);
         b->used += sizeof(JsChunkHdr) + size;
         js->gc_total += sizeof(JsChunkHdr) + size;
+        js->gc_since += sizeof(JsChunkHdr) + size;
         h->size = size;
     } else if (h->size > size + sizeof(JsChunkHdr) + HPE_JS_BITS_32) {
         /* split the leftover of an oversized reused chunk back onto the free
@@ -112,12 +113,19 @@ void *hpe_js_alloc_typed(HpeJs *js, size_t size, int tag)
         JsChunkHdr *rest = (JsChunkHdr *)((char *)(h + 1) + size);
         void **restnext = (void **)((char *)(rest + 1));
         rest->size = h->size - size - sizeof(JsChunkHdr);
-        rest->tag = GC_T_PLAIN;
+        rest->tag = GC_T_FREE;
         rest->mark = 0;
         rest->magic = GC_CHUNK_MAGIC;
         *restnext = js->gc_free;
         js->gc_free = (void *)rest;
         h->size = size;
+        js->gc_since += sizeof(JsChunkHdr) + size;
+    } else {
+        /* 复用整块（含大块余量）同样计入新分配，否则「小对象反复落在大空闲块里」
+         * 会长久不触发收集 / Reusing a whole chunk (tail included) still counts as a
+         * fresh allocation, otherwise a stream of small objects landing in one big
+         * free chunk would never trigger a collection */
+        js->gc_since += sizeof(JsChunkHdr) + h->size;
     }
     /* no split: the reused chunk KEEPS its full free size. Shrinking it here
      * would move the chain walk into the middle of the formerly merged run

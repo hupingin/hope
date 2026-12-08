@@ -1410,4 +1410,25 @@ cmake --build build
 
 ---
 
+## §18.1 — 保守 GC 的两条硬约束（2026-12-07）
+
+长跑动画页（`examples/fireworks.html` 连续播放约 10 秒）会逐渐卡死，根因全在 GC：
+
+1. **空闲块不得被标记**。`sweep` 把连续不可达块合并成一大块挂到 `gc_free`，块内仍残留指向
+   其他块的旧指针。保守扫描若在栈/寄存器里碰到一个**恰好落在已回收区**的字，`chunk_of()`
+   会解析出这块大空闲块的头并标记它，随后扫描它的陈旧载荷，把整片垃圾反向「复活」——
+   实测一次误标就能让 50 MB 垃圾变成 `live`。修法：空闲块打 `GC_T_FREE` 标签，
+   `chunk_mark()` 见标签直接返回；`gc_free_pop` 复用与 split 出的余块分别改回普通标签 /
+   `GC_T_FREE`。（复用整块时其尾部余量不再切分，所以该块按整块大小计入新分配。）
+2. **触发阈值看「新分配量」而非 arena 高水位**。`gc_total` 只增不减，一旦变大，
+   `gc_total < gc_last_live * 2` 就永远成立 → **每个安全点**（每次 `hpe_js_call` 之后）都做一次
+   全堆扫描，扫描成本与 arena 成正比，表现为帧时间从 1 ms 爬到上百 ms、最后几秒一帧。
+   修法：新增 `js->gc_since`，在 `hpe_js_alloc_typed()` 的两条路径累加，收集后清零；
+   `hpe_js_gc_maybe()` 改为 `gc_since >= max(GC_MIN_ALLOC(512KB), gc_last_live / 2)` 才收集。
+
+修复后同一页面 70 秒 8580 帧，帧时间稳定 8 ms（tick ≤ 6 ms、paint ≈ 1.5 ms），
+`live` 稳定在 0.6~0.9 MB 不再膨胀；`docs/run_tests.sh` 全量（含 `js-gc` 与 `fireworks` 基线）通过。
+
+---
+
 *文档与代码同步维护；每次里程碑推进后更新本文件对应章节与 `AGENTS.md`。*

@@ -1156,6 +1156,7 @@ struct HpeJs {
     /* conservative GC state */
     void *gc_free;           /* free-chunk list (payload of a freed chunk holds next) / 空闲块链表 */
     size_t gc_total;         /* bytes allocated in the arena / arena 已分配字节数 */
+    size_t gc_since;         /* bytes allocated since the last collection / 自上次收集以来新分配的字节数 */
     size_t gc_last_live;     /* live bytes at the last collection / 上次回收后的存活字节数 */
     size_t gc_freed;         /* payload bytes reclaimed by the last collection / 上次回收释放的载荷字节 */
     void *stack_base;        /* main-thread stack high address / 主线程栈高端地址 */
@@ -1183,7 +1184,12 @@ typedef struct JsChunkHdr {
     uint32_t magic;
 } JsChunkHdr;
 
-enum { GC_T_PLAIN = 0, GC_T_GEN = 1, GC_T_ASYNC = 2 };
+/* GC_T_FREE 标在空闲链表上的块：它已不含对象，保守扫描到指向它内部的字时必须忽略，
+ * 否则块内残留的旧指针会把整片垃圾反向标记为存活 /
+ * GC_T_FREE marks a chunk that sits on the free list: it holds no object any more, so a
+ * conservative word pointing into it must be ignored -- otherwise the stale pointers left
+ * inside would resurrect the whole reclaimed region as "live" */
+enum { GC_T_PLAIN = 0, GC_T_GEN = 1, GC_T_ASYNC = 2, GC_T_FREE = 3 };
 #define GC_CHUNK_MAGIC 0x31484347u /* "1HCG" */
 
 /**

@@ -26,8 +26,9 @@
 #include "js/hpe_js_internal.h"
 #include "dom/hpe_dom.h"
 
-/* collections start once the arena has grown past this (before any live set) */
-#define GC_MIN_ARENA (512u * 1024u)
+/* 两次收集之间至少新分配这么多字节才会再次收集 / Minimum bytes allocated since the
+ * last collection before another one may run */
+#define GC_MIN_ALLOC (512u * 1024u)
 
 /* stack high-water mark captured at the outermost host frame (main). Eval
  * frames are always *below* their caller, but hpe_js_create and hpe_js_eval
@@ -167,7 +168,12 @@ static void work_push(JsChunkHdr *h)
  */
 static void chunk_mark(HpeJs *js, JsChunkHdr *h)
 {
-    if (!h || h->mark)
+    /* 空闲块不是对象：保守根里指向「已回收区」的字是陈旧垃圾，若照旧标记，它残留的
+     * 旧指针会把整个堆反向复活（一次误标就能让几十 MB 垃圾变「存活」）/
+     * A free chunk holds no object: a conservative root word that happens to point
+     * into reclaimed space is stale garbage, and honouring it would let the stale
+     * payload resurrect the whole heap (one false hit can make tens of MB "live") */
+    if (!h || h->mark || h->tag == GC_T_FREE)
         return;
     h->mark = 1;
     work_push(h);
@@ -344,7 +350,7 @@ static void sweep_free_run(HpeJs *js, JsChunkHdr *first, size_t payload, size_t 
 {
     void **nextp = (void **)((char *)(first + 1));
     first->size = payload;
-    first->tag = GC_T_PLAIN;
+    first->tag = GC_T_FREE; /* 空闲块不得被后续标记认领 / free chunks must stay unmarkable */
     first->mark = 0;
     first->magic = GC_CHUNK_MAGIC;
     *nextp = js->gc_free;
@@ -430,6 +436,7 @@ size_t hpe_js_gc_collect(HpeJs *js)
     }
     live = sweep(js);
     js->gc_last_live = live;
+    js->gc_since = 0; /* 下一轮从零开始累计新分配 / restart the allocation counter */
 #ifdef HPE_GC_DEBUG
     fprintf(stderr, "DBG gc: total=%zu freed=%zu live=%zu\n", js->gc_total, js->gc_freed, live);
 #endif
@@ -441,7 +448,7 @@ size_t hpe_js_gc_collect(HpeJs *js)
  *
  * @param[in,out] js JS 运行时上下文 / JS runtime context
  *
- * @note 协程活跃或尚未安装栈基线时跳过；总分配量超过 512KB 且达到上次存活量的 2 倍时收集 / Skipped while a coroutine is active or before the stack baseline is installed; collects once the arena exceeds 512KB and twice the last live size
+ * @note 协程活跃或尚未安装栈基线时跳过；自上次收集以来新分配不足 512KB，或不足上次存活量的一半时也不收集 / Skipped while a coroutine is active or before the stack baseline is installed; also skipped until 512KB has been allocated since the last collection, or until that amount reaches half the previous live set
  *
  * @return 本次确实执行了收集返回 1，否则 0 / 1 when a collection actually ran, otherwise 0
  */
@@ -451,9 +458,14 @@ int hpe_js_gc_maybe(HpeJs *js)
         return 0;
     if (js->gen_active || js->async_active)
         return 0;
-    if (js->gc_total < GC_MIN_ARENA)
+    /* 触发条件看「自上次收集以来新分配了多少」，而不是 arena 高水位（高水位只增
+     * 不减，一旦变大就会在每个安全点反复做全堆扫描）/ The trigger looks at the bytes
+     * allocated since the last collection, not at the arena high-water mark: that
+     * mark only grows, so a large one would force a full-heap scan at every safe
+     * point */
+    if (js->gc_since < GC_MIN_ALLOC)
         return 0;
-    if (js->gc_last_live && js->gc_total < js->gc_last_live * 2)
+    if (js->gc_last_live && js->gc_since < js->gc_last_live / 2)
         return 0;
     hpe_js_gc_collect(js);
     return 1;
